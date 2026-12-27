@@ -27,7 +27,32 @@ class Test {
   if(SkinPriority(1,true)>=SkinPriority(0,false)||SkinPriority(0,true)>=SkinPriority(1,true)||SkinPriority(0,false)>=SkinPriority(1,false))throw new System.Exception("LOD");
   System.Console.WriteLine("Recovery, use, consecutive hits, interruptions, resets and skin priority passed");
  }
+ static void CheckNumerals(){
+  var a=Numerals.Bake();
+  for(int row=0;row<2;row++)for(int glyph=0;glyph<16;glyph++){
+   int pixels=0;
+   for(int y=0;y<Numerals.Height;y++)for(int x=0;x<Numerals.Cell;x++){
+    if(a[(row*Numerals.Height+y)*Numerals.Width+glyph*Numerals.Cell+x]==0)continue;
+    if(x==0||x==Numerals.Cell-1||y==0||y==Numerals.Height-1)throw new System.Exception("glyph bleed "+glyph);
+    pixels++;
+   }
+   if((pixels==0)!=(glyph==15))throw new System.Exception("empty glyph "+glyph);
+  }
+  for(int i=-720;i<1025;i++){
+   if(Heading(i)!=Bearing(i).ToString("000")+"°"||CountText(i)!=i.ToString()||CountText(i,true)!=(i<0?i.ToString():i.ToString("00")))throw new System.Exception("format");
+  }
+  long start=System.GC.GetAllocatedBytesForCurrentThread();
+  int n=0;
+  for(int i=0;i<100000;i++)n+=Heading(i).Length+CountText(i%100,true).Length+CountText(i%100).Length;
+  long cached=System.GC.GetAllocatedBytesForCurrentThread()-start;
+  start=System.GC.GetAllocatedBytesForCurrentThread();
+  for(int i=0;i<100000;i++)n-=(Bearing(i).ToString("000")+"°").Length+(i%100).ToString("00").Length+(i%100).ToString().Length;
+  long direct=System.GC.GetAllocatedBytesForCurrentThread()-start;
+  if(n!=0)throw new System.Exception("length");
+  System.Console.WriteLine($"Atlas bounds passed. 100k heading and counts: direct {direct} B, cached {cached} B");
+ }
  static void Main(){
+  CheckNumerals();
   var carry=new GrenadeCarry();
   if(carry.WhileSwitching(true,false,0)!="")throw new System.Exception("no weapon at spawn");
   carry.Remember("M4A1",1);

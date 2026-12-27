@@ -11,7 +11,7 @@ static partial class Hud {
  // The native item view owns the sprite and atlas. Never release either.
 
  // Only the small alpha masks belong to the HUD. At most one new icon per frame.
- static readonly Dictionary<(int sprite,int texture,Rect rect), (Texture2D mask,Rect crop)> whiteIcons=new();
+ static readonly Dictionary<(int sprite,int texture,Rect rect), (Texture2D mask,Rect crop,int used)> whiteIcons=new();
  static int bakedFrame=-1;
  static bool bakeUnavailable;
  static float blankRetry;
@@ -22,6 +22,7 @@ static partial class Hud {
  static bool Mask(Sprite sprite,ref Texture2D source,ref Rect rect){
   var key=(sprite.GetInstanceID(),source.GetInstanceID(),rect);
   if(whiteIcons.TryGetValue(key,out var cached)&&cached.mask){
+   whiteIcons[key]=(cached.mask,cached.crop,Time.frameCount);
    source=cached.mask;rect=cached.crop;return true;
   }
   if(bakeUnavailable||now<blankRetry||bakedFrame==Time.frameCount)return false;
@@ -57,9 +58,13 @@ static partial class Hud {
     pixels[i].a=(byte)((alpha[i]*12+sides*2+corners+12)/24);
    }
    mask.SetPixels32(pixels);mask.filterMode=FilterMode.Trilinear;mask.Apply(true,true);
-   if(whiteIcons.Count>=24)ReleaseMasks();
+   if(whiteIcons.Count>=24&&!whiteIcons.ContainsKey(key)){
+    var victim=key;int oldest=int.MaxValue;
+    foreach(var pair in whiteIcons)if(pair.Value.used<oldest){oldest=pair.Value.used;victim=pair.Key;}
+    if(whiteIcons.Remove(victim,out var evicted)&&evicted.mask)Object.Destroy(evicted.mask);
+   }
    rect=new Rect(x,y,width,height);
-   whiteIcons[key]=(mask,rect);source=mask;mask=null;
+   whiteIcons[key]=(mask,rect,Time.frameCount);source=mask;mask=null;
    return true;
   }catch(Exception e){
    bakeUnavailable=true;
@@ -74,22 +79,34 @@ static partial class Hud {
  }
  sealed class NativePicture {
   ItemIcon handle;
-  float retry;
+  float retry,nextCheck;
+  Texture2D ready;
+  Rect uv;
+  float aspect;
   public bool Draw(EFT.InventoryLogic.Item item,Rect slot,float alpha,bool fade=false){
    if(item==null||alpha<=0||now<retry)return false;
    var saved=GUI.color;
    try{
-    handle??=ItemViewFactory.LoadItemIcon(item);
-    var sprite=handle?.Sprite;
-    if(!sprite||!sprite.texture)return false;
-    var src=sprite.texture;var r=sprite.textureRect;
-    if(r.width<=0||r.height<=0)return false;
-    bool white=Mask(sprite,ref src,ref r);
+    // Only retain our immutable mask. Recheck the native atlas when icons settle or change.
+    var src=ready;
+    bool white=src;
+    if(!white||now>=nextCheck){
+     handle??=ItemViewFactory.LoadItemIcon(item);
+     var sprite=handle?.Sprite;
+     if(!sprite)return false;
+     src=sprite.texture;if(!src)return false;
+     var r=sprite.textureRect;
+     if(r.width<=0||r.height<=0)return false;
+     white=Mask(sprite,ref src,ref r);
+     ready=white?src:null;nextCheck=now+.5f;
+     aspect=r.width/r.height;
+     float sw=src.width,sh=src.height;
+     uv=new Rect(r.x/sw,r.y/sh,r.width/sw,r.height/sh);
+    }
     float pad=slot.width>60?4f:2f;
-    float k=Math.Min((slot.width-pad*2)/r.width,(slot.height-pad*2)/r.height);
-    float w=r.width*k,h=r.height*k;
+    float h=Math.Min((slot.width-pad*2)/aspect,slot.height-pad*2);
+    float w=aspect*h;
     Rect dest=new Rect(slot.x+(slot.width-w)/2,slot.y+(slot.height-h)/2,w,h);
-    Rect uv=new Rect(r.x/src.width,r.y/src.height,r.width/src.width,r.height/src.height);
     int slices=fade?10:1;
     for(int i=0;i<slices;i++){
      float a=alpha*(fade?Mathf.Clamp01(1.45f-i*.19f):1);
@@ -104,7 +121,7 @@ static partial class Hud {
      GUI.DrawTextureWithTexCoords(d,src,v);
     }
     return true;
-   }catch(Exception e){handle=null;retry=now+5;IconError(e);return false;}
+   }catch(Exception e){handle=null;ready=null;retry=now+5;IconError(e);return false;}
    finally{GUI.color=saved;}
   }
  }
@@ -137,10 +154,11 @@ static partial class Hud {
   public float effectsAt;
   public Player actor;
   public readonly List<(SkinnedMeshRenderer mesh,int group,int lod)> parts=new();
+  readonly Dictionary<int,(int group,int lod)> slots=new();
   public readonly Dictionary<int,int> selected=new();
   public void RefreshParts(){
    parts.Clear();
-   var slots=new Dictionary<int,(int group,int lod)>();
+   slots.Clear();
    int key=0;
    // A skin's LODs represent alternative poses of the same garment/body part.
    void Skin(Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<Diz.Skinning.AbstractSkin> levels){
@@ -249,7 +267,7 @@ static partial class Hud {
    GUI.color=new Color((tint>>16)/255f,(tint>>8&255)/255f,(tint&255)/255f);
    GUI.DrawTexture(new Rect(x,y,40,34),SlantedTab());
    Box(x+240,y+29,1.5f,5,White,.8f);
-   BarLabel(x+6,y+17,32,f.number,BarFont(18),new Color(.04f,.1f,.12f));
+   BarLabel(x+6,y+17,32,f.number,18,new Color(.04f,.1f,.12f));
    Readout(x+45,y+3,118,f.nick??"—",16);
    Readout(x+188,y+4,47,f.range,14,0xb5fff0,1,true,TextAnchor.MiddleRight);
    var center=new Vector2(x+176,y+15);
@@ -291,7 +309,7 @@ static partial class Hud {
  static void UpdateFriends(){
 
   foreach(var f in friends)f.present=false;
-  if(Plugin.team.Value||Plugin.markers.Value||Plugin.outlines.Value){
+  if(Plugin.team.Value||Plugin.compass.Value&&Plugin.markers.Value||Plugin.outlines.Value){
    var list=world.AllAlivePlayersList;
    for(int i=0;i<list.Count;i++){
     var p=list[i];if(!IsMate(p))continue;
@@ -313,7 +331,9 @@ static partial class Hud {
    }
    ReadMate(f);
   }
-  if(!Plugin.outlines.Value||friends.Count==0)FreeOutline();
+  if(!Plugin.outlines.Value||friends.Count==0){
+   if(outlineCallback!=null||commands!=null)FreeOutline();
+  }
   else if(now>=retryOutline&&outlineCallback==null){
    Camera.CameraCallback cb=(Action<Camera>)RenderFriends;
    Camera.onPostRender+=cb;
@@ -345,9 +365,9 @@ static partial class Hud {
  static void Aim(Camera cam,float w,float h,ref Vector2 anchor){
   try{
    var fc=me.HandsController?.TryCast<Player.FirearmController>();
-   if(fc==null||fc.IsAiming||fc.IsInLauncherMode()||fc.CurrentFireport==null)return;
+   if(fc==null||fc.IsAiming||fc.IsInLauncherMode())return;
    // Track the rendered barrel even during recoil, never the previous projectile.
-   var port=fc.CurrentFireport;
+   var port=fc.CurrentFireport;if(port==null)return;
    var origin=port.position;
    var dir=fc.WeaponDirection.normalized;
    var axis=-port.up.normalized;
@@ -433,7 +453,10 @@ static partial class Hud {
   try{
    if(!cam||!me||friends.Count==0||now<retryOutline||!Plugin.outlines.Value||
       Cursor.visible||cam!=View()||Plugin.mode.Value==HudMode.Vanilla)return;
+   int frame=Time.frameCount,id=cam.GetInstanceID();
    int width=Math.Max(1,Screen.width),height=Math.Max(1,Screen.height);
+   if(silhouette&&HudRules.FreshOutline(outlinedFrame,frame,outlineCamera,id,
+      silhouette.width,silhouette.height,width,height))return;
    if(silhouette&&(silhouette.width!=width||silhouette.height!=height))ReleaseMask();
    var viewport=cam.rect;
    if(viewport.width<=0||viewport.height<=0)return;
@@ -487,8 +510,8 @@ static partial class Hud {
     Graphics.ExecuteCommandBuffer(commands);
     var r=HudRules.Output(viewport.x,viewport.y,viewport.width,viewport.height,width,height,true);
     outlineRect=new Rect(r.x,r.y,r.width,r.height);
-    outlineCamera=cam.GetInstanceID();
-    outlinedFrame=Time.frameCount;
+    outlineCamera=id;
+    outlinedFrame=frame;
    }
   }catch(Exception e){retryOutline=now+10;FreeOutline();Debug.LogWarning("[Resonance HUD] teammate outline "+e.Message);}
  }

@@ -29,8 +29,8 @@ A standalone client HUD for SPT 5.0.x. No server plugin or battle pass required.
 
 ![Squad layout with sample data](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.1/media/squad.png)
 
-**Sample data.** The arrow points towards your teammate relative to your view. The panel shows range, health and supported effects. Use outlines only with your host's permission. Fika compatibility is unverified.  
-**模拟数据。** 指针按视角显示队友方向，列表提供距离、血量和可读取的状态。请征得房主同意后再使用队友轮廓。Fika 兼容性待验证。
+**Sample data.** The arrow points towards your teammate relative to your view. The panel shows range, health and supported effects. Use outlines only with your host's permission. Fika compatibility testing passed for 1.0.3.<br>
+**模拟数据。** 指针按视角显示队友方向，列表提供距离、血量和可读取的状态。请征得房主同意后再使用队友轮廓。1.0.3 已通过 Fika 兼容性测试。
 
 Choose from six muzzle reticles and preview eight hit and kill effects in the main menu. Adjust sounds, size and placement. The reticle follows the muzzle and does not predict bullet drop.  
 可选六种枪口准星，主菜单可预览八种命中和击杀效果并调节音量、大小和位置。准星沿枪口投射，不预测弹道下坠。

@@ -12,8 +12,8 @@ using EFT.Ballistics;
 using EFT.InventoryLogic;
 using HarmonyLib;
 using UnityEngine;
-[assembly: System.Reflection.AssemblyVersion("1.0.2.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.0.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.0.3.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.0.3.0")]
 namespace ResonanceHUD;
 public enum Reticle { Original, Black, Cross, Open, Ring, Cyan }
 public enum HitStyle { Classic, Alternative }
@@ -23,7 +23,7 @@ public sealed class ConfigurationManagerAttributes {
  public bool? Browsable,HideDefaultButton,HideSettingName;
 }
 public enum HudMode { Full, Compact, Vanilla }
-[BepInPlugin("resonance.standalone.hud","Echo-ResonanceHUD","1.0.2")]
+[BepInPlugin("resonance.standalone.hud","Echo-ResonanceHUD","1.0.3")]
 public sealed partial class Plugin:BasePlugin {
  internal static ConfigEntry<Reticle> reticle;
  internal static ConfigEntry<HitStyle> hitStyle;
@@ -184,7 +184,58 @@ public static class HudRules{
  public static float MarkerLife(int kind,bool alternative)=>kind>=6?.48f:alternative?.36f:.28f;
  public static float KillX(float w,int dx,float size)=>Math.Clamp(w*.5f+dx,140*size,w-140*size);
  public static float KillY(float h,int dy,float size,bool compass)=>Math.Clamp(h*(718f/1080)+dy,46*size,h-(compass?112:10)-36*size);
+ // One atlas for status numbers, independent of Unity's IMGUI text cache.
+ public static class Numerals {
+  public const string Symbols="0123456789./kg- ";
+  public const int Cell=40,Height=56,Width=Cell*16;
+  // Polyline strokes in half-cell units. Negative x starts a new stroke.
+  static readonly int[][] strokes={
+   new[]{7,0,3,0,1,1,0,3,0,12,1,14,3,15,7,15,9,14,10,12,10,3,9,1,7,0},
+   new[]{1,4,6,0,6,15},
+   new[]{0,3,1,1,3,0,7,0,9,1,10,3,10,5,9,7,0,15,10,15},
+   new[]{0,1,2,0,7,0,9,1,10,3,10,5,9,6,7,7,4,7,-1,0,7,7,9,8,10,10,10,12,9,14,7,15,2,15,0,14},
+   new[]{6,0,0,10,0,11,11,11,-1,0,8,6,8,15},
+   new[]{10,0,1,0,0,7,3,6,7,6,9,7,10,9,10,12,9,14,7,15,2,15,0,14},
+   new[]{8,0,5,0,2,2,0,6,0,12,1,14,3,15,7,15,9,14,10,12,10,9,9,7,7,6,4,6,0,8},
+   new[]{0,0,10,0,4,15},
+   new[]{3,7,1,6,0,4,0,3,1,1,3,0,7,0,9,1,10,3,10,4,9,6,7,7,3,7,1,8,0,10,0,12,1,14,3,15,7,15,9,14,10,12,10,10,9,8,7,7},
+   new[]{2,15,5,15,8,13,10,9,10,3,9,1,7,0,3,0,1,1,0,3,0,6,1,8,3,9,6,9,10,7},
+   new[]{0,14,0,15},new[]{7,-1,0,16},
+   new[]{0,0,0,15,-1,0,9,5,0,12,-1,0,4,9,9,15},
+   new[]{9,5,9,17,8,19,6,20,1,20,-1,0,9,7,6,5,3,5,1,6,0,8,0,12,1,14,3,15,6,15,9,13},
+   new[]{0,8,8,8}
+  };
+  public static float Step(char c)=>c switch {'.'=>.25f,' '=>.23f,'/'=>.49f,_=>.61f};
+  public static byte[] Bake(){
+   var alpha=new byte[Width*Height*2];
+   for(int row=0;row<2;row++)for(int i=0;i<strokes.Length;i++){
+    var s=strokes[i];
+    float radius=row==0?1.85f:3.4f;
+    for(int j=2;j<s.Length;j+=2){
+     if(s[j-2]<0||s[j]<0)continue;
+     int x0=7+s[j-2]*2,y0=7+s[j-1]*2,dx=s[j]*2+7-x0,dy=s[j+1]*2+7-y0;
+     for(int y=y0+Math.Min(0,dy)-4;y<=y0+Math.Max(0,dy)+4;y++)
+     for(int x=x0+Math.Min(0,dx)-4;x<=x0+Math.Max(0,dx)+4;x++){
+      float t=Math.Clamp(((x-x0)*dx+(y-y0)*dy)/(float)(dx*dx+dy*dy),0,1);
+      float u=x-x0-t*dx,v=y-y0-t*dy;
+      int k=(Height-1-y+row*Height)*Width+i*Cell+x;
+      alpha[k]=Math.Max(alpha[k],(byte)(255*Math.Clamp(radius+.5f-MathF.Sqrt(u*u+v*v),0,1)));
+     }
+    }
+   }
+   return alpha;
+  }
+ }
  public static int Bearing(int degrees)=>((degrees%360)+360)%360;
+ static readonly string[] degreesText=new string[360],counts=new string[512],padded=new string[10];
+ public static string Heading(int value){
+  int i=Bearing(value);return degreesText[i]??=i.ToString("000")+"°";
+ }
+ public static string CountText(int value,bool pad=false){
+  if((uint)value>=counts.Length)return value.ToString();
+  if(pad&&value<10)return padded[value]??=value.ToString("00");
+  return counts[value]??=value.ToString();
+ }
  public const float KillLife=2.02f;
  public static int Chain(int prior,float gap)=>gap>=0&&gap<KillLife?prior+1:1;
  public static float Open(float v){float t=1-Math.Clamp(v,0f,1f);return 1-t*t*t;}
@@ -327,20 +378,6 @@ static partial class Hud{
  const int White=0xeeeadd,Khaki=0xc4b89b,Olive=0xb3bc94;
  static int maxFood,maxWater;
  static float hpRate,foodRate,waterRate;
- static readonly (int value,int size,string digits,float width)[] vitalWidths=new (int,int,string,float)[3];
- static readonly GUIStyle[] numbers=new GUIStyle[32];
- static Font digitFont;
- static bool fontChecked;
- static GUIStyle NumberStyle(int size){
-  if(!fontChecked){
-   fontChecked=true;
-   try{digitFont=Font.CreateDynamicFontFromOSFont("Segoe UI",28);}
-   catch(Exception e){Debug.LogWarning("[Resonance HUD] font "+e.Message);}
-  }
-  var style=new GUIStyle(GUI.skin.label){fontSize=size,alignment=TextAnchor.MiddleLeft,wordWrap=false,clipping=TextClipping.Clip,padding=new RectOffset(0,0,0,0),fontStyle=size>=21?FontStyle.Bold:FontStyle.Normal};
-  if(digitFont)style.font=digitFont;
-  return style;
- }
  internal static void Preview(){
   if(Plugin.vitalStyle.Value==VitalStyle.Standard){
    BarStack(47,183,45,7,true);WeightBar(47,339,45,true);GUI.color=Color.white;return;
@@ -468,25 +505,50 @@ static partial class Hud{
   Box(x+BarWidth-3,ty,1.5f,th,0xeff7f9,.72f);
   if(!classic)SatinTab(x,y,h,true);
   float mid=y+(h-th)*.5f;
-  BarFont(22).fontStyle=FontStyle.Bold;
   var weight=demo?previewWeight:liveWeight;
   if(weight.kg!=kg||weight.cap!=cap){
    weight.digits.Update(kg.ToString("0.0",System.Globalization.CultureInfo.InvariantCulture));
    weight.limit.Update("/ "+cap.ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)+" kg");
-   weight.width=BarFont(22).CalcSize(weight.digits.content).x;
+   weight.width=weight.digits.Width(22);
    weight.kg=kg;weight.cap=cap;
   }
   float left=x+(classic?start:h*1.2f+5);
-  BarLabel(left,mid,weight.width+4,weight.digits,BarFont(22),classic?ink:Color.white);
-  BarLabel(left+weight.width+4,mid+2,BarWidth-(left-x)-weight.width-4,weight.limit,BarFont(15),new Color(.85f,.88f,.89f));
+  BarLabel(left,mid,weight.width+4,weight.digits,22,classic?ink:Color.white);
+  BarLabel(left+weight.width+4,mid+2,BarWidth-(left-x)-weight.width-4,weight.limit,15,new Color(.85f,.88f,.89f));
  }
- // Never use the shared GUIContent.Temp(string) used by GUI.Label for these fields.
- // Keep each native content object alive and distinct from weapon/compass readouts.
  sealed class BarField {
-  public GUIContent content;
+  public string content;
+  float units;
   public void Update(string text){
-   if(content==null)content=new GUIContent(text);
-   else content.text=text;
+   content=text;units=0;
+   foreach(char c in text)units+=HudRules.Numerals.Step(c);
+  }
+  public float Width(int size)=>units*size;
+ }
+ static Texture2D barAtlas;
+ static void BarLabel(float pos,float center,float width,BarField field,int size,Color ink){
+  if(width<=0||string.IsNullOrEmpty(field.content))return;
+  const int w=HudRules.Numerals.Width,h=HudRules.Numerals.Height;
+  if(!barAtlas){
+   var a=HudRules.Numerals.Bake();
+   var pixels=new Color32[a.Length];
+   for(int i=0;i<a.Length;i++){
+    byte shade=i+w<a.Length&&i%40>0&&i/w%h<h-1?a[i+w-1]:(byte)0;
+    int alpha=a[i]+shade*(255-a[i])/320;
+    byte v=alpha>0?(byte)(255*a[i]/alpha):(byte)0;
+    pixels[i]=new Color32(v,v,v,(byte)alpha);
+   }
+   barAtlas=new Texture2D(w,h*2,TextureFormat.RGBA32,true){filterMode=FilterMode.Trilinear,wrapMode=TextureWrapMode.Clamp};
+   barAtlas.SetPixels32(pixels);barAtlas.Apply(true,true);
+  }
+  GUI.color=ink;
+  float scale=Math.Min(1,width/field.Width(size))*size;
+  float x=pos-.1f*scale,y=center-.5f*scale;
+  foreach(char c in field.content){
+   int index=HudRules.Numerals.Symbols.IndexOf(c);
+   if(index>=0&&index<15)GUI.DrawTextureWithTexCoords(new Rect(x,y,scale*40/44,scale*56/44),
+     barAtlas,new Rect(index/16f,size>=18?.5f:0,1/16f,.5f));
+   x+=HudRules.Numerals.Step(c)*scale;
   }
  }
  sealed class WeightText {
@@ -494,12 +556,6 @@ static partial class Hud{
   public readonly BarField digits=new(),limit=new();
  }
  static readonly WeightText liveWeight=new(),previewWeight=new();
- static Font barFace;
- static bool triedFace;
- static void BarLabel(float pos,float center,float width,BarField field,GUIStyle face,Color ink){
-  GUI.color=new Color(0,0,0,.84f);face.Draw(new Rect(pos+1,center-14,width,30),field.content,false,false,false,false);
-  GUI.color=ink;face.Draw(new Rect(pos,center-15,width,30),field.content,false,false,false,false);
- }
  const float BarWidth=222;
  // Cached satin overlays. Leave the lower-right join open to the fill rail.
  static readonly Texture2D[] satin=new Texture2D[3];
@@ -554,17 +610,6 @@ static partial class Hud{
  }
  static readonly BarText[] barText={new(),new(),new()};
  static readonly BarText[] previewText={new(),new(),new()};
- static readonly GUIStyle[] barFonts=new GUIStyle[32];
- static GUIStyle BarFont(int size){
-  if(!triedFace){
-   triedFace=true;
-   try{barFace=Font.CreateDynamicFontFromOSFont("DIN Next LT Pro",24);}catch(Exception){}
-  }
-  var font=barFonts[size]??=NumberStyle(size);
-  if(barFace)font.font=barFace;
-  font.normal.textColor=Color.white;
-  return font;
- }
  static readonly HudRules.VitalMotion[] liveMotion=new HudRules.VitalMotion[3],previewMotion=new HudRules.VitalMotion[3];
  static void BarStack(float x,float y,float h,float gap,bool demo){
   float pitch=h+gap;
@@ -626,14 +671,13 @@ static partial class Hud{
   }finally{GUI.matrix=original;}
   float mid=y+(h-th)*.5f;
   SatinTab(x,y,h,false);
-  var large=BarFont(current>=1000?19:22);
-  large.fontStyle=FontStyle.Bold;
-  var small=BarFont(limit>=1000?13:15);
+  var large=current>=1000?19:22;
+  var small=limit>=1000?13:15;
   var cache=(demo?previewText:barText)[id];
   if(cache.value!=current||cache.limit!=limit){
-   cache.digits.Update(current.ToString());cache.cap.Update("/ "+limit);
-   cache.digitsWidth=large.CalcSize(cache.digits.content).x;
-   cache.capWidth=small.CalcSize(cache.cap.content).x;
+   cache.digits.Update(HudRules.CountText(current));cache.cap.Update("/ "+HudRules.CountText(limit));
+   cache.digitsWidth=cache.digits.Width(large);
+   cache.capWidth=cache.cap.Width(small);
    cache.value=current;cache.limit=limit;
    cache.rate=float.NaN;
   }
@@ -644,11 +688,11 @@ static partial class Hud{
   var tone=rate>0?new Color(.5f,1,.77f):new Color(1,.55f,.46f);
   if(cache.rate!=rate){
    cache.delta.Update(Math.Abs(rate).ToString("0.00",System.Globalization.CultureInfo.InvariantCulture));
-   var content=cache.delta.content;
+   
    cache.deltaSize=15;
-   cache.deltaWidth=BarFont(15).CalcSize(content).x+2;
+   cache.deltaWidth=cache.delta.Width(15)+2;
    if(cache.deltaWidth+17>right-split-cache.capWidth){
-    cache.deltaSize=12;cache.deltaWidth=BarFont(12).CalcSize(content).x+2;
+    cache.deltaSize=12;cache.deltaWidth=cache.delta.Width(12)+2;
    }
    cache.rate=rate;
   }
@@ -656,8 +700,9 @@ static partial class Hud{
   if(arrow<split+cache.capWidth+2)return;
   GUI.color=tone;
   if(!NativeArrow(arrow,mid-6,13,rate>0))GUI.DrawTexture(new Rect(arrow,mid-6,13,13),Icon(rate>0?5:6));
-  BarLabel(right-cache.deltaWidth,mid,cache.deltaWidth,cache.delta,BarFont(cache.deltaSize),tone);
+  BarLabel(right-cache.deltaWidth,mid,cache.deltaWidth,cache.delta,cache.deltaSize,tone);
  }
+ static readonly BarText[] alternateText={new(),new(),new()};
  static void Vital(int icon,float x,float y,int value,int limit,float rate,int color){
   var style=Plugin.vitalStyle.Value;
   bool compact=style==VitalStyle.Compact;
@@ -666,27 +711,19 @@ static partial class Hud{
   if(style==VitalStyle.Icons)return;
   float left=x+(compact?39:48);
   int font=compact?21:27;
-  ref var cached=ref vitalWidths[icon];
-  bool changed=cached.size!=font||cached.value!=value;
-  string digits=changed?value.ToString():cached.digits;
-  void Readout(float px,float py,float width,string str,int size,int tint){
-   var face=numbers[size]??=NumberStyle(size);
-   face.normal.textColor=new Color(0.025f,.06f,.09f,.9f);
-   GUI.color=Color.white;
-   GUI.Label(new Rect(px+1,py+1,width,size+8),str,face);
-   face.normal.textColor=new Color((tint>>16)/255f,(tint>>8&255)/255f,(tint&255)/255f,1);
-   GUI.Label(new Rect(px,py,width,size+8),str,face);
-  }
-  Readout(left,y+(compact?10:12),88,digits,font,color);
-  if(changed)cached=(value,font,digits,numbers[font].CalcSize(new GUIContent(digits)).x);
-  float right=left+cached.width+3;
-  Readout(right,y+(compact?18:24),76,"/"+limit,compact?14:17,0xd5dfe1);
+  var cached=alternateText[icon];
+  if(cached.value!=value){cached.digits.Update(HudRules.CountText(value));cached.value=value;}
+  if(cached.limit!=limit){cached.cap.Update("/"+HudRules.CountText(limit));cached.limit=limit;}
+  float right=left+cached.digits.Width(font)+3;
+  BarLabel(left,y+(compact?24:29),88,cached.digits,font,new Color((color>>16)/255f,(color>>8&255)/255f,(color&255)/255f));
+  BarLabel(right,y+(compact?29:36),76,cached.cap,compact?14:17,new Color(.835f,.875f,.882f));
   if(!(Mathf.Abs(rate)>=.005f)||float.IsInfinity(rate))return;
   int tone=rate>0?0x81f6bd:0xff8c7d;
   float arrow=compact?12:15;
   GUI.color=new Color((tone>>16)/255f,(tone>>8&255)/255f,(tone&255)/255f,1);
   if(!NativeArrow(right,y+2,arrow,rate>0))GUI.DrawTexture(new Rect(right,y+2,arrow,arrow),Icon(rate>0?5:6));
-  Readout(right+arrow+1,y-2,compact?72:86,Math.Abs(rate).ToString("0.00",System.Globalization.CultureInfo.InvariantCulture),compact?13:16,tone);
+  if(cached.rate!=rate){cached.delta.Update(Math.Abs(rate).ToString("0.00",System.Globalization.CultureInfo.InvariantCulture));cached.rate=rate;}
+  BarLabel(right+arrow+1,y+(compact?8:10),compact?72:86,cached.delta,compact?13:16,new Color((tone>>16)/255f,(tone>>8&255)/255f,(tone&255)/255f));
  }
  static float nextInventory;
  static IntPtr lastWeapon;
@@ -819,24 +856,42 @@ static partial class Hud{
   GUI.color=new Color((color>>16)/255f,(color>>8&255)/255f,(color&255)/255f,alpha);
   GUI.DrawTextureWithTexCoords(new Rect(x,y+h*(1-pct),w,h*pct),icon,new Rect(0,0,1,pct));
  }
- static GUIStyle weaponFace;
- static GUIContent measureText;
+ static readonly System.Collections.Generic.Dictionary<(int size,bool bold,TextAnchor align),GUIStyle> faces=new();
+ static GUIStyle ReadoutStyle(int size,bool bold,TextAnchor align){
+  var key=(size,bold,align);
+  if(faces.TryGetValue(key,out var style))return style;
+  style=new GUIStyle(GUI.skin.label){wordWrap=false,clipping=TextClipping.Clip,padding=new RectOffset(0,0,0,0),alignment=align,fontSize=size,fontStyle=bold?FontStyle.Bold:FontStyle.Normal};
+  style.normal.textColor=Color.white;
+  return faces[key]=style;
+ }
+ // Reuse a bounded set of labels, one per draw position in the current repaint.
+ sealed class ReadoutSlot {
+  public GUIContent content;
+  public string text;
+  public float width;
+  public GUIStyle original,fitted;
+ }
+ static readonly ReadoutSlot[] slots=new ReadoutSlot[96];
+ static int slotIndex;
  static Texture2D zeroIcon;
  static void Readout(float x,float y,float width,string text,int size,int color=White,float alpha=1,bool bold=true,TextAnchor align=TextAnchor.MiddleLeft){
   if(string.IsNullOrEmpty(text)||alpha<=0)return;
-  weaponFace??=new GUIStyle(GUI.skin.label){wordWrap=false,clipping=TextClipping.Clip,padding=new RectOffset(0,0,0,0)};
-  var style=weaponFace;
-  style.normal.textColor=Color.white;style.alignment=align;style.fontStyle=bold?FontStyle.Bold:FontStyle.Normal;
-  style.fontSize=size;
-  if(text.Length*size*.76f>width){
-   measureText??=new GUIContent("");measureText.text=text;
-   float measured=style.CalcSize(measureText).x;
-   if(measured>width)style.fontSize=Math.Max(11,(int)(size*width/measured));
+  var style=ReadoutStyle(size,bold,align);
+  var slot=slots[slotIndex++%slots.Length]??=new ReadoutSlot();
+  if(slot.text!=text||slot.original!=style||slot.width!=width){
+   if(slot.content==null)slot.content=new GUIContent(text);
+   else if(slot.text!=text)slot.content.text=text;
+   slot.fitted=style;
+   if(text.Length*size*.76f>width){
+    float measured=style.CalcSize(slot.content).x;
+    if(measured>width)slot.fitted=ReadoutStyle(Math.Max(11,(int)(size*width/measured)),bold,align);
+   }
+   slot.original=style;slot.text=text;slot.width=width;
   }
   GUI.color=new Color(.012f,.025f,.04f,.88f*alpha);
-  GUI.Label(new Rect(x+1,y+1.25f,width,size+6),text,style);
+  GUI.Label(new Rect(x+1,y+1.25f,width,size+6),slot.content,slot.fitted);
   GUI.color=new Color((color>>16)/255f,(color>>8&255)/255f,(color&255)/255f,alpha);
-  GUI.Label(new Rect(x,y,width,size+6),text,style);
+  GUI.Label(new Rect(x,y,width,size+6),slot.content,slot.fitted);
  }
  static Texture2D SightGlyph(){
   if(zeroIcon)return zeroIcon;
@@ -890,7 +945,7 @@ static partial class Hud{
   }
   headingStyle??=new GUIStyle(GUI.skin.label){fontSize=28,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleCenter,padding=new RectOffset(0,0,0,0),wordWrap=false};
   headingStyle.normal.textColor=Color.white;
-  string value=HudRules.Bearing(bearing).ToString("000")+"°";
+  string value=HudRules.Heading(bearing);
   GUI.color=new Color(.015f,.045f,.06f,.9f);
   GUI.Label(new Rect(cx-49,baseline-2,100,39),value,headingStyle);
   GUI.color=new Color(.57f,1,.91f,1);
@@ -911,7 +966,7 @@ static partial class Hud{
    pic.Draw(item,new Rect(x+20-width/2,y,width,36),alpha);
    Box(x+7,y+38,26,1,White,.28f*alpha);
    if(n>0)Box(x+7,y+38,26*ratio,1,col,alpha);
-   Readout(x,y+40,40,n.ToString(),15,col,alpha,true,TextAnchor.MiddleCenter);
+   Readout(x,y+40,40,HudRules.CountText(n),15,col,alpha,true,TextAnchor.MiddleCenter);
   }
   // The whole strip travels one pitch. Shared slots keep their picture throughout.
   int oldCount=Math.Min(3,previous.Count);
@@ -1242,7 +1297,7 @@ static partial class Hud{
   }catch(Exception e){if(!hitWarning)Debug.LogWarning("[Resonance HUD] hit capture "+e);hitWarning=true;}
  }
  static void Clear(){carry=default;currentGrenade=priorGrenade=null;weightMax=0;weightPanel=null;nextPalette=0;Array.Clear(liveMotion,0,liveMotion.Length);zeroWeapon=IntPtr.Zero;zeroMeters=zeroDir=0;Feedback.Cancel();projectionLogged=false;pulseAt=armorTime=selfTime=-10;cracked=false;ResetIcon();friends.Clear();FreeOutline();retryOutline=0;killTime=-10;chain=0;motionStart=-10;previous.Clear();reserves.Clear();found.Clear();lastWeapon=IntPtr.Zero;stance=stanceHead=feetBar=handsBar=null;world=null;me=null;local=null;hitsLogged=0;reportMarker=hitWarning=false;scan=0;gun="";}
- public static void Stop(){Clear();Feedback.Stop();if(mateArrow)UnityEngine.Object.Destroy(mateArrow);foreach(var tex in satin)if(tex)UnityEngine.Object.Destroy(tex);if(barFace)UnityEngine.Object.Destroy(barFace);if(kettlebell)UnityEngine.Object.Destroy(kettlebell);if(tabMask)UnityEngine.Object.Destroy(tabMask);if(zeroIcon)UnityEngine.Object.Destroy(zeroIcon);if(skull)UnityEngine.Object.Destroy(skull);if(killShade)UnityEngine.Object.Destroy(killShade);if(killFont)UnityEngine.Object.Destroy(killFont);caption=null;if(digitFont)UnityEngine.Object.Destroy(digitFont);foreach(var tex in shields)if(tex)UnityEngine.Object.Destroy(tex);foreach(var tex in icons)if(tex)UnityEngine.Object.Destroy(tex);foreach(var tex in strokes)if(tex)UnityEngine.Object.Destroy(tex);if(patched)patches.UnpatchSelf();}
+ public static void Stop(){Clear();Feedback.Stop();if(mateArrow)UnityEngine.Object.Destroy(mateArrow);foreach(var tex in satin)if(tex)UnityEngine.Object.Destroy(tex);if(barAtlas)UnityEngine.Object.Destroy(barAtlas);if(kettlebell)UnityEngine.Object.Destroy(kettlebell);if(tabMask)UnityEngine.Object.Destroy(tabMask);if(zeroIcon)UnityEngine.Object.Destroy(zeroIcon);if(skull)UnityEngine.Object.Destroy(skull);if(killShade)UnityEngine.Object.Destroy(killShade);if(killFont)UnityEngine.Object.Destroy(killFont);caption=null;foreach(var tex in shields)if(tex)UnityEngine.Object.Destroy(tex);foreach(var tex in icons)if(tex)UnityEngine.Object.Destroy(tex);foreach(var tex in strokes)if(tex)UnityEngine.Object.Destroy(tex);if(patched)patches.UnpatchSelf();}
  static float Scale=>Math.Min(Screen.width/1440f,Screen.height/810f);
  public static void Tick(){
   now=Time.unscaledTime;
@@ -1417,7 +1472,7 @@ static partial class Hud{
     if(grenadeSwitch&&a!=null&&a.amount!=b.amount){
      Readout(0,28*t,32,a.amount.ToString(),21);
      Readout(0,28*(t-1),32,b.amount.ToString(),21);
-    }else Readout(0,0,32,(t<.5f&&a!=null?a:view).amount.ToString(),21,White,alpha);
+    }else Readout(0,0,32,HudRules.CountText((t<.5f&&a!=null?a:view).amount),21,White,alpha);
    }finally{GUI.EndGroup();}
  }
  static void WeaponBlock(bool demo,string gun,string caliber,string ammo,int rounds,int capacity){
@@ -1435,10 +1490,10 @@ static partial class Hud{
     if(demo)Readout(right-146,baseY-75,146,"AUTO   |   50 m",16,0x90ffed,1,true,TextAnchor.MiddleRight);else FireLine(right,baseY-75);
     var ratio=HudRules.Ratio(rounds,capacity);
     int tint=rounds==0?0xff6552:ratio<=.33f?0xffd27b:White;
-    Readout(right-139,baseY-51,77,rounds<0?"—":rounds.ToString("00"),40,tint,1,true,TextAnchor.MiddleRight);
+    Readout(right-139,baseY-51,77,rounds<0?"—":HudRules.CountText(rounds,true),40,tint,1,true,TextAnchor.MiddleRight);
     if(demo||chamberBonus)Readout(right-60,baseY-54,30,"+1",15,0x90ffed);
     Readout(right-57,baseY-34,12,"/",21,White,1,false);
-    Readout(right-42,baseY-35,44,capacity>0?capacity.ToString():"—",22);
+    Readout(right-42,baseY-35,44,capacity>0?HudRules.CountText(capacity):"—",22);
     Box(u,baseY,HudRules.PanelWidth,1,White,.74f);
     if(ratio>0)Box(right-139,baseY-1,139*ratio,2.5f,tint==White?0x91ffe7:tint);
     const int reserveWidth=HudRules.PanelWidth-HudRules.ReserveStart;
@@ -1455,6 +1510,7 @@ static partial class Hud{
  }
  internal static readonly Rect[] defaults=new Rect[Plugin.places.Length],placed=new Rect[Plugin.places.Length];
  internal static void Widgets(float W,float H,bool demo){
+   slotIndex=0;
    float k=Scale,x=Plugin.left.Value,y=H-Plugin.bottom.Value;
    var style=Plugin.vitalStyle.Value;
    float step=style==VitalStyle.Compact?46:58;
@@ -1532,7 +1588,8 @@ static partial class Hud{
    }
  }
  public static void Draw(){
-  if(!me||!me.gameObject.activeInHierarchy||me.HealthController?.IsAlive!=true||Screen.width<1||Screen.height<1||Event.current.type!=EventType.Repaint||Cursor.visible||Plugin.mode.Value==HudMode.Vanilla)return;
+  if(Event.current.type!=EventType.Repaint||!me||Cursor.visible||Plugin.mode.Value==HudMode.Vanilla||
+     !me.gameObject.activeInHierarchy||me.HealthController?.IsAlive!=true||Screen.width<1||Screen.height<1)return;
   var old=GUI.matrix;var c=GUI.color;
   try{
    float k=Scale,W=Screen.width/k,H=Screen.height/k,x=Plugin.left.Value,y=H-Plugin.bottom.Value;

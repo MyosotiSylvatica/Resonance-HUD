@@ -9,7 +9,7 @@ static class Feedback {
  static readonly AudioClip[] clips=new AudioClip[5];
  static UnityWebRequest request;
  static AudioSource source;
- static int next,loaded,pending=-1;
+ static int appliedVolume=-1,next,loaded,pending=-1;
  static bool own,failed;
  static float last=-1;
  internal static bool Enabled=>Plugin.hitAudio.Value&&Plugin.volume.Value>0;
@@ -24,11 +24,14 @@ static class Feedback {
   if(failed)return;
   try{
    if(!Enabled){Cancel();if(source&&source.isPlaying)source.Stop();return;}
+   int volume=Plugin.volume.Value;
+   if(next>=clips.Length&&!own&&pending<0&&volume==appliedVolume)return;
    if(!source){
+    appliedVolume=-1;
     source=owner.gameObject.AddComponent<AudioSource>();
     source.playOnAwake=false;source.spatialBlend=0;source.loop=false;
    }
-   source.volume=Plugin.volume.Value*.01f;
+   if(volume!=appliedVolume){source.volume=volume*.01f;appliedVolume=volume;}
    if(next<5)Load();
    if(own)Play(4);
    if(pending>=0&&(pending>=2||Time.unscaledTime-last>.034f)){

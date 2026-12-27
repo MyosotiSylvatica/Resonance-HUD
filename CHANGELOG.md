@@ -1,3 +1,15 @@
+## 1.0.3 · HUD numbers and performance / 状态栏数字与性能优化
+
+**Fika compatibility testing passed. This build still needs more in-raid testing.** Please leave a comment if you see incorrect numbers or frame drops. Include your HUD preset, the action that triggered it and, if possible, a screenshot or before-and-after FPS.
+
+- Health, energy, hydration and weight now use a dedicated set of digits to address reports of compass headings or ammo counts appearing on the bars.
+- The icon cache now replaces one old entry at a time. The HUD also skips duplicate squad outline passes for the same camera and frame, and reuses frequently displayed text.
+
+**Fika 联机兼容性测试已通过。本版仍需更多实战测试，欢迎在评论区反馈。** 如果遇到数字串位或掉帧，请注明 HUD 预设、触发操作，最好附上截图或更新前后的帧率。
+
+- 生命、能量、水分和负重改用独立数字图集，针对状态栏误显示罗盘角度或弹药数的问题做了调整。
+- 图标缓存满后逐个替换旧图标，跳过同一帧同一相机的重复队友轮廓绘制，并复用常用数字文本。
+
 ## 1.0.2 · Grenade HUD, mounted ammo and feedback preview / 手雷栏、固定武器余弹与反馈预览
 
 - The grenade widget can be moved and resized independently. Holding a grenade keeps the last firearm readout visible.
