@@ -1,0 +1,7 @@
+*.dll
+*.rsp
+*.zip
+*.pdb
+bin/
+obj/
+.vs/
