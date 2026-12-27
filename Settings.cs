@@ -23,7 +23,7 @@ public sealed partial class Plugin {
    if(getter!=null)managerVisible=(Func<bool>)getter.CreateDelegate(typeof(Func<bool>),instance);
   }
   renderPanel??=(Action<int>)Panel;
-  sample=-1;expanded=true;
+  arranging=false;sample=-1;expanded=true;
  }
  internal static void Settings(){
   if(!expanded)return;
@@ -31,6 +31,11 @@ public sealed partial class Plugin {
   var c=GUI.color;
   try{
    GUI.color=Color.white;
+   if(arranging){
+    editor??=(Action<int>)EditLayout;
+    GUI.ModalWindow(5172305,new Rect(0,0,Screen.width,Screen.height),editor,"",GUIStyle.none);
+    return;
+   }
    float w=Math.Min(786,Screen.width-12),h=Math.Min(502,Screen.height-12);
    GUI.ModalWindow(5172304,new Rect((Screen.width-w)/2,(Screen.height-h)/2,w,h),renderPanel,"",GUIStyle.none);
    if(Event.current.isMouse)BepInEx.UnityInput.Current.ResetInputAxes();
@@ -55,11 +60,12 @@ public sealed partial class Plugin {
    }
    if(GUI.Button(new Rect(634,13,130,34),L("Done","完成","Готово")))expanded=false;
    void Tab(int i,string title){
-    var r=new Rect(22+149*i,62,144,40);
+    var r=new Rect(22+124*i,62,119,40);
     if(GUI.Button(r,title)&&page!=i){sample=-1;page=i;}
     if(page==i)Fill(r.x,99,144,3,teal);
    }
    Tab(0,L("Vitals","状态","Состояние"));Tab(1,L("Hits","命中","Попадания"));Tab(2,L("Tactical","战术","Тактика"));Tab(3,L("Layout","布局","Интерфейс"));Tab(4,L("Reticle","准星","Прицел"));
+   Tab(5,L("Grenades","手雷","Гранаты"));
    void Toggle(int row,ConfigEntry<bool> v,string title){
     var r=new Rect(24,126+row*50,738,42);
     if(GUI.Button(r,title+(v.Value?L("   [ ON ]","   [ 开 ]","   [ Вкл ]"):L("   [ OFF ]","   [ 关 ]","   [ Выкл ]"))))v.Value=!v.Value;
@@ -75,12 +81,16 @@ public sealed partial class Plugin {
     GUI.Label(new Rect(44,145,230,30),L("PREVIEW","预览","Просмотр"));
     if(Event.current.type==EventType.Repaint)Hud.Preview();
     void Style(int i,VitalStyle v,string label){
-     if(GUI.Button(new Rect(328+i*146,127,142,42),(vitalStyle.Value==v?"✓ ":"")+label))vitalStyle.Value=v;
+     if(GUI.Button(new Rect(328+i*110,127,104,42),(vitalStyle.Value==v?"✓ ":"")+label))vitalStyle.Value=v;
     }
-    Style(0,VitalStyle.Standard,L("Standard","标准","Стандарт"));Style(1,VitalStyle.Compact,L("Compact","紧凑","Компактно"));Style(2,VitalStyle.Icons,L("Icons","图标","Значки"));
+    Style(0,VitalStyle.Standard,L("Bars","梯形条","Полосы"));Style(3,VitalStyle.Classic,L("Classic","经典","Классика"));Style(1,VitalStyle.Compact,L("Compact","紧凑","Компактно"));Style(2,VitalStyle.Icons,L("Icons","图标","Значки"));
     if(GUI.Button(new Rect(328,182,434,38),fullVitals.Value?L("Always full","固定填满","Всегда заполнены"):L("Dynamic","跟随状态","По значению")))fullVitals.Value=!fullVitals.Value;
+    if(places[0].X.Value>=0||places[1].X.Value>=0||places[2].X.Value>=0){
+     GUI.Label(new Rect(330,244,426,110),L("Custom positions active. Use Edit HUD layout to move individual items, or reset positions for group offsets.","已使用自定义位置。可在编辑布局中分别移动，或点位置复位后统一调整偏移。","Свои позиции. Перемещайте элементы в редакторе или сбросьте позиции для общего смещения."));
+    }else{
     Slider(238,334,vitalX,L("Horizontal offset","水平偏移","Смещение X"),-185,1200);Slider(302,334,vitalY,L("Vertical offset","垂直偏移","Смещение Y"),-580,100);
-    if(GUI.Button(new Rect(328,376,434,40),L("Reset position","位置复位","Сбросить позицию"))){vitalX.Value=0;vitalY.Value=0;}
+    }
+    if(GUI.Button(new Rect(328,376,434,40),L("Reset position","位置复位","Сбросить позицию"))){vitalX.Value=0;vitalY.Value=0;for(int i=0;i<3;i++){places[i].X.Value=-1;places[i].Y.Value=-1;}}
    }else if(page==1){
     Fill(22,118,368,236,new Color(.085f,.145f,.17f));
     Fill(22,118,368,2,teal);
@@ -146,6 +156,11 @@ public sealed partial class Plugin {
     Toggle(0,weapon,L("Weapon","武器","Оружие"));Toggle(1,hideNativeAmmo,L("Hide native zeroing, ammo and mode","隐藏原版归零、查弹和射击模式","Скрыть штатные подсказки пристрелки, проверки патронов и режима огня"));
     Toggle(2,aim,L("Muzzle reticle","枪口准星","Прицел по стволу"));Toggle(3,team,L("Top-left squad list","左上角队友列表","Список отряда слева вверху"));Toggle(4,compass,L("Compass","罗盘","Компас"));
     Toggle(5,markers,L("Compass teammates","罗盘队友","Отряд на компасе"));Toggle(6,outlines,L("Team outlines","队友轮廓","Контуры союзников"));
+   }else if(page==5){
+    Toggle(0,grenades,L("Grenade silhouette and count","手雷剪影和数量","Силуэт и количество гранат"));
+    if(GUI.Button(new Rect(24,180,738,42),grenadeBelow.Value?L("Below weapon","武器栏下方","Под оружием"):L("Above weapon","武器栏上方","Над оружием")))grenadeBelow.Value=!grenadeBelow.Value;
+    Slider(248,30,grenadeSize,L("Grenade scale","手雷缩放","Масштаб гранат"),50,200);
+    GUI.Label(new Rect(30,330,724,72),L("Counts the selected type. Falls back to the opposite side if space is limited.","仅统计当前型号。空间不足时自动换到武器栏另一侧。","Учитывается выбранный тип. Если места мало, индикатор меняет сторону."));
    }else if(page==4){
     Toggle(0,aim,L("Muzzle reticle","枪口准星","Прицел по стволу"));
     void Option(Reticle v,string name){
@@ -166,8 +181,113 @@ public sealed partial class Plugin {
     if(GUI.Button(new Rect(24,126,738,44),L("Mode","模式","Режим")+ "    "+(mode.Value==HudMode.Full?L("Full","完整","Полный"):mode.Value==HudMode.Compact?L("Compact","精简","Компактный"):L("Vanilla","原版","Штатный"))))mode.Value=(HudMode)(((int)mode.Value+1)%3);
     Slider(192,30,alpha,L("Opacity","背景不透明度","Непрозрачность фона"),0,100);Slider(266,30,left,L("Left","左边距","Отступ слева"),0,300);Slider(340,30,bottom,L("Bottom","下边距","Отступ снизу"),0,160);
    }
+   if((page==0||page==3)&&GUI.Button(new Rect(24,417,738,35),L("Edit HUD layout · drag and resize","编辑 HUD 布局 · 拖动与缩放","Редактор HUD · позиция и масштаб")))BeginLayout();
    if(page!=2)GUI.Label(new Rect(24,454,730,30),L("Changes are saved automatically","修改自动保存","Настройки сохраняются автоматически"));
   }catch(Exception e){expanded=false;Debug.LogWarning("[Resonance HUD] panel "+e.Message);}
   finally{GUI.matrix=saved;GUI.color=color;}
+ }
+
+ internal sealed class Place { internal ConfigEntry<int> X,Y,Size; }
+ internal static readonly Place[] places=new Place[5];
+ internal static readonly int[] draftX=new int[5],draftY=new int[5],draftSize=new int[5];
+ static bool arranging,lowerTools,resizing;
+ static int selected,drag=-1;
+ static Vector2 origin;
+ static Rect initial;
+ static GUI.WindowFunction editor;
+ static void BeginLayout(){
+  for(int i=0;i<5;i++){
+   draftX[i]=places[i].X.Value;draftY[i]=places[i].Y.Value;draftSize[i]=places[i].Size.Value;
+  }
+  selected=0;drag=-1;lowerTools=false;arranging=true;
+ }
+ static void StoreLayout(){
+  for(int i=0;i<5;i++){
+   places[i].X.Value=draftX[i];places[i].Y.Value=draftY[i];places[i].Size.Value=draftSize[i];
+  }
+  arranging=false;drag=-1;
+ }
+ static void EditLayout(int id){
+  var matrix=GUI.matrix;var color=GUI.color;
+  try{
+   var e=Event.current;
+   float k=Math.Min(Screen.width/1440f,Screen.height/810f),W=Screen.width/k,H=Screen.height/k;
+   var mouse=e.mousePosition/k;
+   GUI.matrix=Matrix4x4.Scale(new Vector3(k,k,1));
+   void Paint(Rect r,Color ink){
+    if(e.type!=EventType.Repaint)return;
+    GUI.color=ink;GUI.DrawTexture(r,Texture2D.whiteTexture);GUI.color=Color.white;
+   }
+   Paint(new Rect(0,0,W,H),new Color(.025f,.055f,.065f,.85f));
+   Hud.Widgets(W,H,true);
+   float tx=(W-876)/2,ty=lowerTools?H-116:12;
+   var tools=new Rect(tx,ty,876,104);
+   var accent=new Color(.44f,.94f,.8f);
+   for(int i=0;i<5;i++){
+    var r=Hud.placed[i];
+    var line=i==selected?accent:new Color(.78f,.85f,.92f,.44f);
+    Paint(new Rect(r.x,r.y,r.width,1),line);Paint(new Rect(r.x,r.yMax-1,r.width,1),line);
+    Paint(new Rect(r.x,r.y,1,r.height),line);Paint(new Rect(r.xMax-1,r.y,1,r.height),line);
+    Paint(new Rect(r.xMax-10,r.yMax-10,10,10),line);
+   }
+   void Move(int i,float x,float y,int size){
+    draftSize[i]=Math.Clamp(size,50,200);
+    var basis=Hud.defaults[i];
+    float scale=draftSize[i]*.01f;
+    draftX[i]=HudRules.EncodeAxis(x,W-basis.width*scale);
+    draftY[i]=HudRules.EncodeAxis(y,H-basis.height*scale);
+   }
+   void Zoom(int i,int delta){
+    var r=Hud.placed[i];var b=Hud.defaults[i];
+    int size=Math.Clamp(draftSize[i]+delta,50,200);
+    Move(i,r.center.x-b.width*size*.005f,r.center.y-b.height*size*.005f,size);
+   }
+   if(e.type==EventType.KeyDown&&e.keyCode==KeyCode.Escape){arranging=false;drag=-1;e.Use();return;}
+   if(drag>=0&&(e.type==EventType.MouseDrag||e.type==EventType.MouseUp)){
+    var d=mouse-origin;
+    if(resizing){
+     var b=Hud.defaults[drag];
+     float ratio=((initial.width+d.x)*b.width+(initial.height+d.y)*b.height)/(b.width*b.width+b.height*b.height);
+     Move(drag,initial.x,initial.y,Mathf.RoundToInt(ratio*100));
+    }else Move(drag,initial.x+d.x,initial.y+d.y,draftSize[drag]);
+    if(e.type==EventType.MouseUp)drag=-1;
+    e.Use();return;
+   }
+   if(!tools.Contains(mouse)&&(e.type==EventType.ScrollWheel||e.type==EventType.MouseDown&&e.button==0)){
+    int i=Hud.placed[selected].Contains(mouse)?selected:-1;
+    for(int j=4;j>=0&&i<0;j--)if(Hud.placed[j].Contains(mouse))i=j;
+    if(i>=0){
+     selected=i;
+     if(e.type==EventType.ScrollWheel)Zoom(i,e.delta.y<0?5:-5);
+     else{
+      drag=i;initial=Hud.placed[i];origin=mouse;
+      resizing=initial.xMax-mouse.x<=16&&initial.yMax-mouse.y<=16;
+     }
+     e.Use();return;
+    }
+   }
+   Paint(tools,new Color(.045f,.09f,.11f,.98f));
+   string Name(int i)=>i switch{0=>L("Health","生命值","Здоровье"),1=>L("Energy","能量","Энергия"),2=>L("Water","水分","Вода"),3=>L("Weapon","武器组","Оружие"),_=>L("Weight","负重","Вес")};
+   bool Button(float x,float y,float width,string label)=>GUI.Button(new Rect(tx+x,ty+y,width,34),label);
+   for(int i=0;i<5;i++){
+    if(Button(10+84*i,8,80,Name(i)))selected=i;
+    if(i==selected)Paint(new Rect(tx+10+i*84,ty+39,80,3),accent);
+   }
+   if(Button(438,8,36,"−"))Zoom(selected,-5);
+   GUI.Label(new Rect(tx+483,ty+14,65,26),draftSize[selected]+"%");
+   if(Button(542,8,36,"+"))Zoom(selected,5);
+   if(Button(588,8,124,L("Reset item","复位当前","Сбросить"))){draftX[selected]=draftY[selected]=-1;draftSize[selected]=HudRules.DefaultScale;}
+   if(Button(719,8,146,L("Move toolbar","移动工具栏","Сдвинуть меню")))lowerTools=!lowerTools;
+   GUI.Label(new Rect(tx+13,ty+54,474,44),L("Drag to move · Wheel / corner to resize · Arrows to nudge","拖动移动 · 滚轮或拖动右下角缩放 · 选中后可用方向键微调","Перетаскивание · Масштаб колёсиком или за угол"));
+   if(Button(490,56,130,L("Reset all","全部复位","Сбросить всё")))for(int i=0;i<5;i++){draftX[i]=draftY[i]=-1;draftSize[i]=HudRules.DefaultScale;}
+   if(Button(626,56,115,L("Cancel","取消","Отмена")))arranging=false;
+   if(Button(747,56,118,L("Save","保存","Сохранить")))StoreLayout();
+   if(e.type==EventType.KeyDown){
+    int dx=e.keyCode==KeyCode.LeftArrow?-1:e.keyCode==KeyCode.RightArrow?1:0;
+    int dy=e.keyCode==KeyCode.UpArrow?-1:e.keyCode==KeyCode.DownArrow?1:0;
+    if(dx!=0||dy!=0){var r=Hud.placed[selected];Move(selected,r.x+dx,r.y+dy,draftSize[selected]);e.Use();}
+   }
+  }catch(Exception ex){arranging=false;Debug.LogWarning("[Resonance HUD] layout "+ex.Message);}
+  finally{GUI.matrix=matrix;GUI.color=color;}
  }
 }

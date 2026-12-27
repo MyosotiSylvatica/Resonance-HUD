@@ -131,11 +131,46 @@ static partial class Hud {
  static bool ShowGun(float x,float y)=>gunView?.Draw(gunItem,new Rect(x,y-68,190,68),1)==true;
 
  sealed class Friend {
+  public string nick,range,health,number;
+  public int life,limit,meters=-1,status,slot;
+  public float effectsAt;
   public Player actor;
-  public readonly List<(SkinnedMeshRenderer mesh,int subs)> parts=new();
+  public readonly List<(SkinnedMeshRenderer mesh,int group,int lod)> parts=new();
+  public readonly Dictionary<int,int> selected=new();
+  public void RefreshParts(){
+   parts.Clear();
+   var slots=new Dictionary<int,(int group,int lod)>();
+   int key=0;
+   // A skin's LODs represent alternative poses of the same garment/body part.
+   void Skin(Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<Diz.Skinning.AbstractSkin> levels){
+    if(levels==null||levels.Length<2)return;
+    ++key;
+    for(int i=0;i<levels.Length;i++){
+     var mesh=levels[i]?.SkinnedMeshRenderer;
+     if(mesh)slots.TryAdd(mesh.GetInstanceID(),(key,i));
+    }
+   }
+   foreach(var skin in actor.GetComponentsInChildren<EFT.Visual.LoddedSkin>(true))if(skin)Skin(skin._lods);
+   foreach(var dress in actor.GetComponentsInChildren<EFT.Visual.SkinDress>(true))if(dress)Skin(dress._lods);
+   // Unity groups may have many distinct pieces in the same level.
+   foreach(var group in actor.GetComponentsInChildren<LODGroup>(true)){
+    if(!group||group.lodCount<2)continue;
+    var levels=group.GetLODs();++key;
+    for(int i=0;i<levels.Length;i++){
+     var renderers=levels[i].renderers;
+     if(renderers!=null)foreach(var r in renderers)if(r)slots.TryAdd(r.GetInstanceID(),(key,i));
+    }
+   }
+   foreach(var mesh in actor.GetComponentsInChildren<SkinnedMeshRenderer>(true)){
+    if(!mesh||!mesh.sharedMesh)continue;
+    if(slots.TryGetValue(mesh.GetInstanceID(),out var slot))parts.Add((mesh,slot.group,slot.lod));
+    else parts.Add((mesh,++key,0));
+   }
+  }
   public float refresh;
   public bool present;
  }
+ static readonly List<(SkinnedMeshRenderer mesh,int group,int priority)> candidates=new();
  static readonly List<Friend> friends=new();
  static readonly List<(SkinnedMeshRenderer mesh,int subs)> visibleParts=new();
  static RenderTexture silhouette;
@@ -149,8 +184,111 @@ static partial class Hud {
   return cam&&cam.isActiveAndEnabled?cam:Camera.main;
  }
  static bool IsMate(Player p)=>p&&me&&p!=me&&!p.IsYourPlayer&&p.HealthController?.IsAlive==true&&HudRules.Squad(me.GroupId,p.GroupId,p.IsAI,false);
+ static Texture2D mateArrow;
+ static Texture2D ArrowMask(){
+  if(mateArrow)return mateArrow;
+  const int n=96;
+  var pixels=new Color[n*n];
+  for(int y=0;y<n;y++)for(int x=0;x<n;x++){
+   float u=Math.Abs(x-47.5f),v=95-y;
+   if(u<=v*.43f&&v<=65+u*.57f)pixels[y*n+x]=Color.white;
+  }
+  mateArrow=new Texture2D(n,n,TextureFormat.RGBA32,true){wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear};
+  mateArrow.SetPixels(pixels);mateArrow.Apply(true,true);return mateArrow;
+ }
+ static void ReadMate(Friend f){
+  var p=f.actor;
+  try{
+   f.nick??=p.Profile?.Nickname;
+   var hp=p.HealthController.GetBodyPartHealth(EBodyPart.Common,false);
+   int cap=Mathf.RoundToInt(hp.Maximum),value=Mathf.CeilToInt(hp.Current);
+   if(cap>0&&value>=0){
+    if(f.life!=value||f.limit!=cap)f.health=value+" / "+cap;
+    f.life=value;f.limit=cap;
+   }else f.limit=0;
+  }catch{f.limit=0;}
+  if(now<f.effectsAt)return;
+  f.effectsAt=now+.35f;
+  int flags=0;
+  try{
+   foreach(var effect in p.HealthController.GetAllActiveEffects(EBodyPart.Common)){
+    int index=HudRules.StatusIndex(effect?.Type?.Name);
+    if(index>=0)flags|=1<<index;
+   }
+   f.status=flags;
+  }catch{f.status=0;}
+ }
+ static string EffectName(int i)=>i switch{
+  0=>Plugin.L("Heavy bleed","大出血","Сил. кров."),
+  1=>Plugin.L("Bleeding","出血","Кровот."),
+  2=>Plugin.L("Toxic","中毒","Яд"),
+  3=>Plugin.L("Fracture","骨折","Перелом"),
+  4=>Plugin.L("Dehydrated","脱水","Жажда"),
+  5=>Plugin.L("Exhausted","力竭","Усталость"),
+  6=>Plugin.L("Pain","疼痛","Боль"),
+  7=>Plugin.L("Tremor","震颤","Тремор"),
+  8=>Plugin.L("Concussed","脑震荡","Контузия"),
+  9=>Plugin.L("Painkiller","镇痛","Обезбол."),
+  10=>Plugin.L("Regen","恢复","Реген."),
+  _=>Plugin.L("Stim","针剂","Стим.")
+ };
+ static void SquadList(float x,float yaw,float opacity){
+  int row=0;
+  foreach(var f in friends){
+   if(!f.present||!f.actor||row>=4)continue;
+   var delta=f.actor.Position-me.Position;
+   int meters=Mathf.RoundToInt(delta.magnitude);
+   if(meters!=f.meters){f.meters=meters;f.range=meters+" m";}
+   float y=row++*62;
+   float ratio=HudRules.Ratio(f.life,f.limit);
+   int tint=f.limit<=0?0xb7c4c7:ratio<.4f?0xff8270:ratio<.65f?0xffc660:0x91f5d5;
+   Box(x+25,y,215,34,0x071013,Math.Max(.48f,opacity));
+   Box(x+29,y+29,209,5,0x68787b,.75f);
+   if(ratio>0)Box(x+29,y+29,209*ratio,5,tint);
+   GUI.color=new Color((tint>>16)/255f,(tint>>8&255)/255f,(tint&255)/255f);
+   GUI.DrawTexture(new Rect(x,y,40,34),SlantedTab());
+   Box(x+240,y+29,1.5f,5,White,.8f);
+   BarLabel(x+6,y+17,32,f.number,BarFont(18),new Color(.04f,.1f,.12f));
+   Readout(x+45,y+3,118,f.nick??"—",16);
+   Readout(x+188,y+4,47,f.range,14,0xb5fff0,1,true,TextAnchor.MiddleRight);
+   var center=new Vector2(x+176,y+15);
+   if(delta.x*delta.x+delta.z*delta.z>.01f){
+    float angle=HudRules.Offset(yaw,Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg);
+    var saved=GUI.matrix;
+    try{
+     GUI.matrix=saved*Matrix4x4.TRS(new Vector3(center.x,center.y,0),Quaternion.Euler(0,0,angle),Vector3.one);
+     GUI.color=new Color(0,0,0,.8f);GUI.DrawTexture(new Rect(-11,-11,22,22),ArrowMask());
+     GUI.color=new Color(.57f,.99f,.88f);GUI.DrawTexture(new Rect(-9,-9,18,18),ArrowMask());
+    }finally{GUI.matrix=saved;}
+   }else Box(center.x-2,center.y-2,4,4,0x91f5d5);
+   Box(x+30,y+37,66,18,0x071217,.74f);
+   Readout(x+31,y+36,64,f.limit>0?f.health:"—",12,White,1,true,TextAnchor.MiddleCenter);
+   int shown=0,extra=0;
+   for(int i=0;i<12;i++){
+    if((f.status&(1<<i))==0)continue;
+    if(shown>=2){extra++;continue;}
+    float sx=x+99+shown++*62;
+    int color=i<3?0xff7972:i<9?0xffc660:i==11?0xa2dfff:0x88fbd1;
+    Box(sx,y+37,60,18,0x071217,.8f);
+    bool sign=i<=1||i==3||i>=9;
+    if(i<=1||i>=9){
+     GUI.color=new Color((color>>16)/255f,(color>>8&255)/255f,(color&255)/255f);
+     GUI.DrawTexture(new Rect(sx+2,y+40,12,12),Icon(i<=1?2:0));
+    }else if(i==3){
+     var prior=GUI.matrix;
+     try{
+      GUI.matrix=prior*Matrix4x4.TRS(new Vector3(sx+8,y+46,0),Quaternion.Euler(0,0,-40),Vector3.one);
+      Box(-2,-6,3,5,color);Box(0,0,3,6,color);
+     }finally{GUI.matrix=prior;}
+    }
+    Readout(sx+(sign?14:1),y+36,sign?45:58,EffectName(i),12,color,1,true,TextAnchor.MiddleCenter);
+   }
+   if(extra>0)Readout(x+224,y+36,24,"+"+extra,11);
+  }
+  GUI.color=Color.white;
+ }
  static void UpdateFriends(){
-  count=0;
+
   foreach(var f in friends)f.present=false;
   if(Plugin.team.Value||Plugin.markers.Value||Plugin.outlines.Value){
    var list=world.AllAlivePlayersList;
@@ -161,10 +299,18 @@ static partial class Hud {
     if(f==null){f=new Friend{actor=p};friends.Add(f);}
     if(f.present)continue;
     f.present=true;
-    if(Plugin.team.Value&&count<mates.Length)mates[count++]=p.Profile.Nickname+"     "+(int)Vector3.Distance(me.Position,p.Position)+" m";
+
    }
   }
   for(int i=friends.Count-1;i>=0;i--)if(!friends[i].present)friends.RemoveAt(i);
+  if(Plugin.team.Value)foreach(var f in friends){
+   if(f.slot==0){
+    int slot=1;
+    while(friends.Exists(other=>other.slot==slot))slot++;
+    f.slot=slot;f.number=slot.ToString("00");
+   }
+   ReadMate(f);
+  }
   if(!Plugin.outlines.Value||friends.Count==0)FreeOutline();
   else if(now>=retryOutline&&outlineCallback==null){
    Camera.CameraCallback cb=(Action<Camera>)RenderFriends;
@@ -267,6 +413,7 @@ static partial class Hud {
   ReleaseMask();
  }
  static void ReleaseMask(){
+  candidates.Clear();
   visibleParts.Clear();
   if(commands!=null){commands.Release();commands=null;}
   if(silhouette){silhouette.Release();Object.Destroy(silhouette);silhouette=null;}
@@ -296,25 +443,21 @@ static partial class Hud {
      if(!f.present||!IsMate(p)||!p.gameObject.activeInHierarchy)continue;
      var pos=cam.WorldToViewportPoint(p.Position+Vector3.up);
      if(pos.z<=0||pos.x<-.3f||pos.x>1.3f||pos.y<-.5f||pos.y>1.5f)continue;
-     if(now>=f.refresh){
-      f.refresh=now+2;f.parts.Clear();
-      foreach(var mesh in p.GetComponentsInChildren<SkinnedMeshRenderer>(true)){
-       if(!mesh||!mesh.sharedMesh)continue;
-       f.parts.Add((mesh,mesh.sharedMesh.subMeshCount));
-      }
-     }
-     // Prefer renderers Unity actually drew. Keep an occluded teammate eligible
-     // when the entire actor is hidden behind geometry.
-     int start=visibleParts.Count;
-     bool seen=false;
+     if(now>=f.refresh){f.refresh=now+2;f.RefreshParts();}
+     f.selected.Clear();
+     candidates.Clear();
      foreach(var part in f.parts){
       var mesh=part.mesh;
-      if(!mesh||!mesh.enabled||!mesh.gameObject.activeInHierarchy||mesh.forceRenderingOff)continue;
-      bool visible=mesh.isVisible;
-      if(visible&&!seen){visibleParts.RemoveRange(start,visibleParts.Count-start);seen=true;}
-      if(seen&&!visible)continue;
-      var shared=mesh.sharedMesh;
-      if(shared)visibleParts.Add((mesh,shared.subMeshCount));
+      if(!mesh||!mesh.enabled||!mesh.gameObject.activeInHierarchy||mesh.forceRenderingOff||
+         mesh.shadowCastingMode==ShadowCastingMode.ShadowsOnly)continue;
+      int priority=HudRules.SkinPriority(part.lod,mesh.isVisible);
+      if(!f.selected.TryGetValue(part.group,out int prior)||priority<prior)f.selected[part.group]=priority;
+      candidates.Add((mesh,part.group,priority));
+     }
+     foreach(var part in candidates){
+      if(f.selected[part.group]!=part.priority)continue;
+      var shared=part.mesh.sharedMesh;
+      if(shared)visibleParts.Add((part.mesh,shared.subMeshCount));
      }
     }
     if(visibleParts.Count==0)return;

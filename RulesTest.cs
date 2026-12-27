@@ -1,6 +1,87 @@
 using static ResonanceHUD.HudRules;
 class Test {
+ static void CheckBars(){
+  var cuts=new float[7];
+  if(WeightCuts(cuts,100,50,20,80,50,51,float.NaN,110)!=3||cuts[0]!=.2f||cuts[1]!=.5f||cuts[2]!=.8f)throw new System.Exception("weight intervals");
+  if(WeightCuts(cuts,0,1,2,3,4,5,6,7)!=0)throw new System.Exception("invalid capacity");
+  var water=new VitalMotion();
+  if(water.Sample(34,100,false,0).fill!=.34f)throw new System.Exception("initial");
+  water.Sample(84,100,false,.1f);
+  var mid=water.Sample(84,100,false,.45f);
+  if(System.Math.Abs(mid.fill-.59f)>.0001f||mid.glow<=0||mid.loss!=0)throw new System.Exception("drink");
+  var full=water.Sample(84,100,false,.81f);
+  if(System.Math.Abs(full.fill-.84f)>.0001f||full.glow!=0)throw new System.Exception("end");
+  water.Sample(30,100,false,1);
+  var lower=water.Sample(30,100,false,1.16f);
+  if(lower.fill<=.30f||lower.fill>=.84f||lower.loss!=0)throw new System.Exception("use");
+  var health=new VitalMotion();
+  health.Sample(440,440,true,0);
+  var hit=health.Sample(330,440,true,.1f);
+  if(hit.fill!=.75f||hit.loss!=.25f)throw new System.Exception("damage");
+  var twice=health.Sample(220,440,true,.2f);
+  if(twice.fill!=.5f||twice.loss!=.5f||health.Sample(220,440,true,.81f).loss!=0)throw new System.Exception("double damage");
+  health.Sample(440,440,true,1f);
+  var stopped=health.Sample(390,440,true,1.1f);
+  if(stopped.fill!=390f/440||stopped.loss<=0||stopped.glow!=0)throw new System.Exception("interrupt");
+  if(health.Sample(50,100,true,1.2f).fill!=.5f||health.Sample(99,100,true,5).fill!=.99f)throw new System.Exception("reset");
+  if(SkinPriority(1,true)>=SkinPriority(0,false)||SkinPriority(0,true)>=SkinPriority(1,true)||SkinPriority(0,false)>=SkinPriority(1,false))throw new System.Exception("LOD");
+  System.Console.WriteLine("Recovery, use, consecutive hits, interruptions, resets and skin priority passed");
+ }
  static void Main(){
+  if(Offset(0,90)!=90||Offset(0,270)!=-90||Offset(359,1)!=2||Offset(90,90)!=0||Offset(90,270)!=-180)throw new System.Exception("squad arrow");
+  if(StatusIndex("HeavyBleeding")!=0||StatusIndex("FractureSuppressed")!=-1||StatusIndex(null)!=-1||StatusIndex("PainKiller")!=9||StatusIndex("Pain")!=6||StatusIndex("Regeneration")!=10)throw new System.Exception("squad status");
+  System.Console.WriteLine("Squad bearings and effect classifications passed");
+  if(MagOrder(true,true,0,60,30,60,30)>=0||MagOrder(true,true,0,15,30,60,30)<=0||
+     MagOrder(true,true,0,30,30,60,30)>=0||MagOrder(false,true,0,60,30,60,30)<=0||
+     MagOrder(true,true,1,60,30,60,30)<=0||MagOrder(true,true,0,30,30,30,30)!=0)
+    throw new System.Exception("native magazine priority / fallback");
+  for(int n=1;n<=3;n++)for(int i=0;i<n;i++)for(int j=0;j<=100;j++){
+   float t=j/100f;
+   float a=MagX(178,n,i,t,true),b=MagX(178,n,i,t,false);
+   if(System.Math.Abs(b-a-MagStep)>.001f||System.Math.Abs(a-(178-(n-i)*MagStep-t*MagStep))>.001f||
+      (i>0&&System.Math.Abs(a-MagX(178,n,i-1,t,false))>.001f))throw new System.Exception("magazine strip");
+  }
+  System.Console.WriteLine("Magazine ordering and 606 strip positions passed");
+  if(!ChamberBonus(true,1,1,true)||ChamberBonus(true,1,0,false)||ChamberBonus(true,1,1,false)||
+     ChamberBonus(false,1,1,true)||ChamberBonus(true,6,1,true)||ChamberBonus(true,0,0,false))
+    throw new System.Exception("chamber bonus");
+  System.Console.WriteLine("Chamber bonus: live, empty, spent, chamber-only, cylinder and open bolt passed");
+  var squad=SquadLayout(20,810);
+  if(squad.x!=11.25f||squad.y!=193.5f||squad.scale!=.85f||SquadLayout(0,810).x<0)throw new System.Exception("squad anchor");
+  for(int i=0;i<11;i++){
+   float x=PreviewTrackX(47+54*.74f,45*.226f,i,11);
+   if(x<47||x+216-54*.74f+3>278)throw new System.Exception("preview overflow");
+  }
+  System.Console.WriteLine("Squad placement and local preview rails passed");
+  if(GrenadeSlide(-1)!=0||GrenadeSlide(1)!=1||GrenadeSlide(.24f)!=.5f)throw new System.Exception("slide endpoints");
+  for(int i=0;i<=48;i++)if(GrenadeSlide(i*.01f)<GrenadeSlide((i-1)*.01f))throw new System.Exception("slide reversal");
+  foreach(var scale in new[]{.5f,.85f,1f,2f})foreach(var below in new[]{true,false})
+   for(int top=0;top<=662;top++){
+    float y=GrenadeY(top,148,810,scale,below);
+    if(y<0||y+32*scale>810||y<top+148&&y+32*scale>top)throw new System.Exception("grenade bounds");
+   }
+  System.Console.WriteLine("Grenade timing, direction and 5304 placement cases passed");
+  CheckBars();
+  foreach(float screenSpan in new[]{810f,1080f,1440f,1920f,2560f,3440f})
+  foreach(float dim in new[]{48f,58f,222f,347f,148f})
+  for(int size=50;size<=200;size+=5){
+   float span=screenSpan-dim*size*.01f;
+   foreach(float relative in new[]{-.5f,0,.05f,.33f,.5f,.84f,1f,1.15f}){
+    float px=relative*span;
+    int anchor=EncodeAxis(px,span);
+    float actual=DecodeAxis(anchor,span,7);
+    if(actual<0||actual>span||System.Math.Abs(actual-System.Math.Clamp(px,0,span))>.2f)throw new System.Exception("layout bounds");
+    if(System.Math.Abs(DecodeAxis(anchor,span*2,7)-2*actual)>.01f)throw new System.Exception("resolution");
+   }
+  }
+  if(DecodeAxis(-1,800,215)!=215||EncodeAxis(200,0)!=0)throw new System.Exception("auto layout");
+  System.Console.WriteLine("7440 layout bounds, scale and resolution cases passed");
+ foreach(float stackHeight in new[]{117f,154f,161f,198f}){
+  var bars=VitalLayout(620,620+stackHeight,900,18,0);
+  if(bars.top!=620||System.Math.Abs(4*bars.row+3*bars.gap-stackHeight)>.01f)throw new System.Exception("stance alignment");
+ }
+ if(VitalLayout(0,0,810,18,0).top!=626||VitalLayout(650,800,810,18,100).top!=660)throw new System.Exception("fallback");
+ System.Console.WriteLine("Vitals: top, bottom, row spacing and bounds passed");
  if(Output(0,0,2f/3,2f/3,2560,1440,true)!=(0f,0f,2560f,1440f)||Output(.25f,.25f,.5f,.5f,2560,1440,true)!=(640f,360f,1280f,720f))throw new System.Exception("scaled viewport");
  for(int i=0;i<16;i++)if(FreshOutline(12,12+(i&1),8,8+(i&2),2560,1440,2560+(i&4),1440+(i&8))!=(i==0))throw new System.Exception("outline frame");
  System.Console.WriteLine("16 outline frame, camera and viewport gates passed");

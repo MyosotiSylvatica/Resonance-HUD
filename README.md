@@ -1,40 +1,47 @@
-# Resonance HUD
+![Resonance HUD](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.1/media/cover.jpg)
 
-Standalone client HUD for SPT 5.0.x. No server plugin or battle pass required. Fika compatibility is unknown.
+## Resonance HUD
 
-Close the game and merge the **BepInEx** folder from the release ZIP into your SPT game folder. If upgrading from a test build, replace the old DLL and keep only one copy. Open **F12 → Echo-ResonanceHUD → Open HUD settings**. Use EN / 中文 / RU at the top of the panel. Changes save automatically.
+A standalone client HUD for SPT 5.0.x. No server plugin or battle pass required.  
+适用于 SPT 5.0.x 的独立客户端 HUD，无需服务端插件或通行证。
 
-Try **Hits** in the main menu before a raid. The preview uses sample data. In raids, markers are intended for your own bullet hits on AI. The reticle follows the muzzle ray and does not predict spread or bullet drop. Disable duplicate features if you use another HUD. To uninstall, remove **BepInEx/plugins/ResonanceHUD/ResonanceHUD.dll**.
+### Weapon and grenades · 武器与手雷
 
-## 安装与使用
+![Grenade animation demo](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.1/media/grenades.gif)
 
-独立客户端 HUD，适用于 SPT 5.0.x，无需安装服务端插件或通行证。Fika 兼容性待验证。
+**Animation preview.** Switching types slides the silhouette and name left. Throwing one of the same type moves just the icon. The count updates in place. Choose above or below the weapon and adjust the scale in F12.
 
-关闭游戏，将发行包里的 **BepInEx** 文件夹合并到 SPT 游戏根目录。测试版用户替换旧 DLL，只保留一份。按 **F12 → Echo-ResonanceHUD → Open HUD settings**，在面板顶部选择中文，设置自动保存。
+**动画演示。** 切换型号时剪影和名称向左滑动。投出同型号手雷时只移动剪影，数量原地更新。F12 可独立调整手雷栏的大小和上下位置。
 
-主菜单可在「命中」页用示例数据预览效果。战局内用于提示自己开枪命中 AI。准星沿枪口方向投射，不预测散布或弹道下坠。与其他 HUD 同用时可关闭重复功能。卸载时移除 **BepInEx/plugins/ResonanceHUD/ResonanceHUD.dll**。
+![Weapon HUD in game](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.1/media/weapon.png)
 
-## 1.0.0 · First public release
+**In game.** Read the chambered +1 separately from magazine ammo. Check the fire mode, zeroing distance and up to three spare magazines. The strip slides together on reload.  
+**实机截图。** 膛内实弹以 +1 单独标注。显示射击模式、归零距离和前三个备用弹匣的余弹，换弹时整排移动。
 
-- Track health, energy and hydration with trend arrows. Choose a fixed or dynamic icon fill.
-- See your equipped weapon, ammo type, animated zeroing distance and up to three compatible spare magazines with remaining rounds. A counter shows additional magazines.
-- Preview eight hit and kill effects from the menu. Adjust marker and kill notification size and position separately, choose Classic or Alternative, and set sound volume.
-- Choose from six muzzle reticles. The bottom compass includes optional squad markers. Use teammate outlines only with your host’s permission.
-- The top-left squad list starts hidden. Teammate outlines use the current world-camera frame.
-- Switch the F12 panel between English, Chinese and Russian. Feedback and Fika compatibility have not been tested in a co-op session.
+### Vitals and layout · 状态与布局
 
-Feedback is welcome in the comments. For bugs, please include your SPT version, other HUD mods and steps to reproduce.
+![Vitals and weight design preview](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.1/media/vitals.png)
 
-## 1.0.0 · 首次公开发布
+**Layout preview.** Drag and resize health, energy, hydration and weight separately. Weight markers reflect your character's thresholds. Prefer icons? Try Classic.  
+**布局示意。** 生命、能量、水分和负重可以独立拖动和缩放。负重分段按角色阈值变化，也可切换经典图标样式。
 
-- 血量、能量和水分带变化箭头，图标可固定填满或跟随数值。
-- 显示当前武器、弹种和归零距离，切换距离时有方向动画。最多展示三个兼容备用弹匣及余弹，更多弹匣以数量表示。
-- 在菜单预览八种命中和击杀效果，独立调整命中标记与击杀提示的大小和位置，可切换两种样式并调节音量。
-- 提供六种枪口准星、底部罗盘与可选队友标记。请在房主允许时使用队友轮廓。
-- 左上角队友列表默认关闭，可在战术页开启。队友轮廓按当前主相机帧绘制。
-- F12 面板支持英、中、俄三语。尚未实测 Fika 联机和联机命中反馈。
+### Squad and hit feedback · 队友与命中反馈
 
-欢迎在评论区提出建议。反馈问题时请附上 SPT 版本、其他 HUD 模组和复现步骤。
+![Squad layout with sample data](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.1/media/squad.png)
+
+**Sample data.** The arrow points towards your teammate relative to your view. The panel shows range, health and supported effects. Use outlines only with your host's permission. Fika compatibility is unverified.  
+**模拟数据。** 指针按视角显示队友方向，列表提供距离、血量和可读取的状态。请征得房主同意后再使用队友轮廓。Fika 兼容性待验证。
+
+Choose from six muzzle reticles and preview eight hit and kill effects in the main menu. Adjust sounds, size and placement. The reticle follows the muzzle and does not predict bullet drop.  
+可选六种枪口准星，主菜单可预览八种命中和击杀效果并调节音量、大小和位置。准星沿枪口投射，不预测弹道下坠。
+
+### Installation · 安装
+
+Close the game and merge the ZIP's **BepInEx** folder into the game root. Keep only one ResonanceHUD.dll. Open **F12 → Echo-ResonanceHUD → Open HUD settings**. Settings are available in English, Chinese and Russian.  
+关闭游戏，把压缩包内的 **BepInEx** 合并到游戏根目录。升级时只保留一份 ResonanceHUD.dll。按 **F12 → Echo-ResonanceHUD → Open HUD settings**，可切换中英俄三语。
+
+Feedback is welcome in the comments. For bugs, include your SPT version and steps to reproduce.  
+欢迎在评论区留下建议。反馈问题时请附上 SPT 版本和复现步骤。
 
 ## Build / 构建
 
