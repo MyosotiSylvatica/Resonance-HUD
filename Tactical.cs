@@ -131,7 +131,8 @@ static partial class Hud {
  static bool ShowGun(float x,float y)=>gunView?.Draw(gunItem,new Rect(x,y-68,190,68),1)==true;
 
  sealed class Friend {
-  public string nick,range,health,number;
+  public string nick,range,health;
+  public readonly BarField number=new();
   public int life,limit,meters=-1,status,slot;
   public float effectsAt;
   public Player actor;
@@ -307,7 +308,8 @@ static partial class Hud {
    if(f.slot==0){
     int slot=1;
     while(friends.Exists(other=>other.slot==slot))slot++;
-    f.slot=slot;f.number=slot.ToString("00");
+    if(f.slot!=slot||f.number.content==null)f.number.Update(slot.ToString("00"));
+    f.slot=slot;
    }
    ReadMate(f);
   }

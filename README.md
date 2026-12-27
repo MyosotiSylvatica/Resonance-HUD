@@ -9,9 +9,9 @@ A standalone client HUD for SPT 5.0.x. No server plugin or battle pass required.
 
 ![Grenade animation demo](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.1/media/grenades.gif)
 
-**Animation preview.** Switching types slides the silhouette and name left. Throwing one of the same type moves just the icon. The count updates in place. Choose above or below the weapon and adjust the scale in F12.
+**Animation preview.** Switching types slides the silhouette and name left. Throwing one of the same type moves just the icon. The count updates in place. The grenade widget and the last firearm readout stay visible while holding a grenade. Drag or resize it independently in F12.
 
-**动画演示。** 切换型号时剪影和名称向左滑动。投出同型号手雷时只移动剪影，数量原地更新。F12 可独立调整手雷栏的大小和上下位置。
+**动画演示。** 切换型号时剪影和名称向左滑动。投出同型号手雷时只移动剪影，数量原地更新。手持手雷时独立显示，保留切换前的武器信息，可在 F12 布局编辑器中单独拖动和缩放。
 
 ![Weapon HUD in game](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.1/media/weapon.png)
 

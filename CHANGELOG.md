@@ -1,3 +1,15 @@
+## 1.0.2 · Grenade HUD, mounted ammo and feedback preview / 手雷栏、固定武器余弹与反馈预览
+
+- The grenade widget can be moved and resized independently. Holding a grenade keeps the last firearm readout visible.
+- Mounted weapons use the emplacement ammo counter and skip personal reserve magazines and chamber bonuses.
+- Corrected the F12 hit and kill preview origin and unified the kill position across preview tabs.
+- Isolated weight and vital text from demo and other HUD labels. Intermittent incorrect readings still need in-game confirmation.
+
+- 手雷栏可独立拖动、缩放。手持手雷时保留切换前的武器信息。
+- 固定武器优先读取自身余弹，不显示个人备用弹匣和膛内加一。
+- 调整 F12 命中和击杀预览的坐标，统一不同预览页的击杀位置。
+- 隔离负重和各状态栏数字与预览、其他 HUD 文本，偶发串值仍需实机复核。
+
 ## 1.0.1 · Grenades, squad status and layout
 
 - See the selected grenade and count above or below your weapon. Switching types slides the label and icon left. Throwing another of the same type moves only the icon. Adjust the scale in F12.

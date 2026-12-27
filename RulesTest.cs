@@ -28,6 +28,34 @@ class Test {
   System.Console.WriteLine("Recovery, use, consecutive hits, interruptions, resets and skin priority passed");
  }
  static void Main(){
+  var carry=new GrenadeCarry();
+  if(carry.WhileSwitching(true,false,0)!="")throw new System.Exception("no weapon at spawn");
+  carry.Remember("M4A1",1);
+  if(carry.WhileSwitching(false,true,1.2f)!="M4A1"||carry.WhileSwitching(true,false,1.4f)!="M4A1"||
+     carry.WhileSwitching(true,false,40)!="M4A1"||carry.WhileSwitching(false,true,40.2f)!="M4A1")
+   throw new System.Exception("switch and hold grenade");
+  carry.Remember("MPX",41);
+  if(carry.WhileSwitching(true,false,41.1f)!="MPX"||carry.WhileSwitching(false,false,42)!=""||
+     carry.WhileSwitching(true,false,43)!="")throw new System.Exception("weapon replacement and unrelated item");
+  carry.Remember("MPX",44);
+  if(carry.WhileSwitching(false,true,45)!=""||carry.WhileSwitching(true,false,46)!="")throw new System.Exception("stale weapon");
+  System.Console.WriteLine("Grenade weapon retention and expiry passed");
+  if(MountedAmmo(0,30,100,100)!=(0,100)||MountedAmmo(58,30,0,100)!=(58,100)||
+     MountedAmmo(-1,19,30,0)!=(19,30)||MountedAmmo(-1,-1,0,0)!=(-1,0)||
+     MountedAmmo(74,0,0,30)!=(74,0))throw new System.Exception("stationary belt");
+  int cases=0;
+  foreach(var (w,h) in new[]{(1440f,810f),(1440f,1080f),(1920f,810f),(2880f,810f)})
+  foreach(bool compass in new[]{false,true})
+  foreach(float size in new[]{.5f,.85f,1f,1.5f,2f})
+  for(int dx=-560;dx<=560;dx+=40)for(int dy=-440;dy<=220;dy+=20){
+   var pos=PreviewKill(w,h,dx,dy,size,compass);
+   float z=size*.54f;
+   if(pos.x-138*z<22||pos.x+138*z>390||pos.y-46*z<154||pos.y+36*z>346||
+      dx==0&&pos.x!=206||pos.x<PreviewKill(w,h,dx-1,dy,size,compass).x||
+      pos.y<PreviewKill(w,h,dx,dy-1,size,compass).y)throw new System.Exception("preview bounds");
+   cases++;
+  }
+  System.Console.WriteLine($"Mounted ammo and {cases} kill preview placements passed");
   if(Offset(0,90)!=90||Offset(0,270)!=-90||Offset(359,1)!=2||Offset(90,90)!=0||Offset(90,270)!=-180)throw new System.Exception("squad arrow");
   if(StatusIndex("HeavyBleeding")!=0||StatusIndex("FractureSuppressed")!=-1||StatusIndex(null)!=-1||StatusIndex("PainKiller")!=9||StatusIndex("Pain")!=6||StatusIndex("Regeneration")!=10)throw new System.Exception("squad status");
   System.Console.WriteLine("Squad bearings and effect classifications passed");
