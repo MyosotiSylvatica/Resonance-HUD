@@ -7,7 +7,56 @@ using UnityEngine;
 using static ResonanceHUD.Plugin;
 namespace ResonanceHUD;
 public static partial class HudRules {
+ public static float Profile(int y,bool rifle){
+  if(y<2||y>109)return 0;
+  if(y<9)return 23;
+  if(y<14)return 0;
+  if(!rifle)return y<29?20:y<36?0:20;
+  return y<64?17:y<75?17-(y-64)*.8f:y<90?8:(110-y)*.4f;
+ }
+ public static bool SingleReserve(string caliber,bool barrel,bool cylinder)=>caliber.StartsWith("40",StringComparison.Ordinal)&&(barrel||cylinder);
+ public static int FiredCells(int before,int live,int spent,bool triggered)=>before&~live&(triggered?63:spent);
+ public static int Cells(int n)=>(1<<Math.Clamp(n,0,20))-1;
+ public static bool UseCells(bool fixedMag,bool looseAction,bool swap)=>!swap&&(fixedMag||looseAction);
+ public struct LoadProgress {
+  int baseCount,events;
+  public bool Active {get;private set;}
+  public void Begin(int count){
+   if(Active)return;
+   Active=true;baseCount=count;events=0;
+  }
+  public void Insert(int count){Begin(count);events++;}
+  public int Sample(int previous,int actual,int cap,bool loading){
+   if(!loading||cap<1){this=default;return actual;}
+   Begin(previous);
+   if(actual<baseCount){baseCount=actual;events=0;}
+   int confirmed=Math.Min(cap,baseCount+events);
+   // A single observed slot change can precede its animation callback.
+   // Do not reveal a batch reservation before the individual insert events.
+   if(actual>previous+1&&actual>confirmed)return Math.Max(previous,confirmed);
+   return Math.Max(actual,confirmed);
+  }
+ }
+ public readonly struct AmmoGrid {
+  public readonly int columns;
+  public readonly float step,first,divider,chamber,height;
+  public bool Two=>height<20;
+  public AmmoGrid(int n){
+   columns=n>9?(n+1)/2:n;
+   height=n>9?16.8f:25;
+   step=Math.Min(22f,144f/Math.Max(1,columns-1));
+   first=338-(columns-1)*step;
+   divider=first-height*3/14-8.5f;
+   chamber=divider-8.5f-25f*3/14;
+  }
+  public float Center(int i,int n)=>first+step*(i<columns?i:i-columns+(2*columns-n)*.5f);
+  public float Top(int i)=>Two?(i<columns?80:100):84;
+ }
+ public static float CartridgeWidth(float width,float height)=>Math.Min(width,height*48f/112f);
  public static int StepN(int old,int current,int n)=>(current-old+n+n/2)%n-n/2;
+ public static bool ShotShell(string c)=>c is "12 GA" or "20 GA" or "23×75";
+ public static bool ScanPocket(string slot,bool shotgun,bool fallback)=>
+  slot=="Backpack"?shotgun:(shotgun||fallback)&&slot is "TacticalVest" or "Pockets";
  public static bool IsHull(string c)=>c is "12 GA" or "20 GA" or "23×75" or "26×75";
  public static int Step6(int old,int current)=>StepN(old,current,6);
  public static int VisibleCells(int capacity)=>capacity>20?0:Math.Max(0,capacity);
@@ -21,7 +70,25 @@ static partial class Hud {
  enum Feed { Magazine,Fixed,Hybrid,Barrel,Cylinder,Disposable,Signal }
  static Feed feed;
  static bool classified;
- static readonly string[] summaries=new string[2];
+ static bool looseAction,magSwap;
+ static float actionGrace;
+ static bool CellRow=>HudRules.UseCells(feed==Feed.Fixed,looseAction&&feed is Feed.Hybrid or Feed.Magazine,magSwap);
+ static bool SeparateChamber=>CellRow&&capacity>0&&capacity<=20&&hasChamber;
+ static bool hasChamber;
+ static HudRules.LoadProgress inserts;
+ static readonly float[] fillStarted=new float[20];
+ static void MarkFill(int added){
+  for(int j=0;added!=0&&j<20;j++,added>>=1)if((added&1)!=0)fillStarted[j]=Time.unscaledTime;
+ }
+ static float Lift(int i)=>HudRules.EaseTurn(Mathf.Clamp01((Time.unscaledTime-fillStarted[i])/.16f));
+ static string stockTotal;
+ static bool GrenadeStock=>HudRules.SingleReserve(caliber,feed==Feed.Barrel&&tubes==1,feed==Feed.Cylinder);
+ static float pressedAt=-10,flashAt=-10;
+ static int flashed;
+ static void Flash(int bits){if(bits==0)return;flashed=bits;flashAt=now;pressedAt=-10;}
+ static bool LowerCylinder=>feed==Feed.Cylinder&&!GrenadeStock;
+ static bool OneStock=>LowerCylinder||GrenadeStock||feed is Feed.Fixed or Feed.Hybrid||looseAction||HudRules.ShotShell(caliber);
+ static readonly List<Ammo> samples=new();
  static IntPtr feedMag;
  static string leftBarrel,rightBarrel;
  static Feed DetectFeed(Weapon w,Magazine m){
@@ -43,9 +110,25 @@ static partial class Hud {
  static IntPtr drum;
  static readonly List<(string key,string label,int n)> shells=new();
  static readonly HashSet<string> shellIds=new();
- static readonly Texture2D[] discs=new Texture2D[3];
+ static readonly Texture2D[] discs=new Texture2D[4];
  static string moreShells;
+ // Keep only the visible inventory samples. NativePicture shares the async atlas mask cache.
+ sealed class AmmoPicture {
+  Ammo source;
+  NativePicture picture;
+  public void Set(Ammo a){
+   if(source?.Pointer==a?.Pointer)return;
+   source=a;picture=a==null?null:new NativePicture();
+  }
+  public bool Paint(Rect slot,Shade shade)=>picture!=null&&picture.Draw(source,slot,1,part:shade,cartridge:true);
+ }
+ static readonly AmmoPicture loadedPicture=new();
+ static readonly AmmoPicture[] loosePictures={new(),new()};
  static void ForgetLauncher(){
+  flashed=0;pressedAt=flashAt=-10;
+  inserts=default;looseAction=magSwap=false;hasChamber=false;samples.Clear();stockTotal=null;Array.Fill(fillStarted,-10f);
+  loadedPicture.Set(null);
+  foreach(var pic in loosePictures)pic.Set(null);
   classified=false;feed=Feed.Magazine;feedMag=IntPtr.Zero;leftBarrel=rightBarrel=null;
   tubes=liveBits=usedBits=0;camora=-1;drum=IntPtr.Zero;nextShells=0;
   shells.Clear();shellIds.Clear();moreShells=null;
@@ -54,34 +137,48 @@ static partial class Hud {
  static void ScanShells(Player p,Weapon item){
   nextShells=now+.4f;shells.Clear();shellIds.Clear();moreShells=null;
   try{
-   var choices=AmmoSelector.FindAmmoForWeapon(p.InventoryController,item);
+   samples.Clear();bool shotgun=OneStock;
+   var choices=feed==Feed.Magazine&&!looseAction?null:AmmoSelector.FindAmmoForWeapon(p.InventoryController,item);
    void Include(Ammo a){
     if(a==null||a.IsUsed||!shellIds.Add(a.Id.ToString()))return;
     string key=a.StringTemplateId;
     int i=0;while(i<shells.Count&&shells[i].key!=key)i++;
-    int n=Math.Max(1,a.StackObjectsCount);
-    if(i==shells.Count)shells.Add((key,i<2?DisplayName(a,"—"):"",n));
+    int n=a.StackObjectsCount;if(n<=0)return;
+    if(i==shells.Count){
+     samples.Add(a);
+     shells.Add((key,i<2?DisplayName(a,"—"):"",n));
+    }
     else shells[i]=(key,shells[i].label,shells[i].n+n);
    }
    if(choices!=null)foreach(var option in choices)Include(option?.TryCast<Ammo>());
-   if(shells.Count==0&&p.Inventory?.Equipment is {} gear){
-    var box=item.GetCurrentMagazine()?.Cartridges;
+   bool fallback=shells.Count==0;
+   if((shotgun||fallback)&&p.Inventory?.Equipment is {} gear){
+    var stockMag=item.GetCurrentMagazine();
+    var box=stockMag?.Cartridges;
+    var drumCells=stockMag?.TryCast<CylinderMagazine>()?.Camoras;
     var chambers=item.Chambers;
     foreach(var root in gear.Slots){
-     if(root.ID is not ("TacticalVest" or "Pockets"))continue;
+     if(!HudRules.ScanPocket(root.ID,shotgun,fallback))continue;
      var grids=root.ContainedItem?.TryCast<CompoundItem>()?.Grids;
      if(grids==null)continue;
      foreach(var grid in grids)foreach(var obj in grid.Items){
       var a=obj?.TryCast<Ammo>();
-      if(a!=null&&(box?.CheckCompatibility(a)==true||(chambers?.Length>0&&chambers[0].CheckCompatibility(a))))Include(a);
+      if(a!=null&&((drumCells?.Length>0?drumCells[0].CheckCompatibility(a):box?.CheckCompatibility(a)==true)||(chambers?.Length>0&&chambers[0].CheckCompatibility(a))))Include(a);
      }
     }
    }
-   for(int j=0;j<Math.Min(2,shells.Count);j++){
-    var b=shells[j];var name=b.label;
-    if(name.Length>6)name=name.Substring(0,5)+"…";
-    summaries[j]=name+" "+ShellCount(b.n);
+   if(OneStock&&shells.Count>0){
+    int best=0,total=0;
+    for(int j=0;j<shells.Count;j++){
+     total+=shells[j].n;
+     if(fallback&&shells[j].n>shells[best].n)best=j;
+    }
+    var b=shells[best];
+    if(best!=0)shells[0]=(b.key,DisplayName(samples[best],"—"),b.n);
+    loosePictures[0].Set(samples[best]);stockTotal="+"+HudRules.CountText(total);
+    return;
    }
+   for(int j=0;j<2;j++)loosePictures[j].Set(j<samples.Count?samples[j]:null);
    if(shells.Count>2)moreShells="+"+HudRules.CountText(shells.Count-2);
   }catch(Exception e){shells.Clear();WarnMotion(e);}
  }
@@ -108,6 +205,12 @@ static partial class Hud {
     if(i==0)leftBarrel="L   "+label;else rightBarrel="R   "+label;
    }
   }
+  if(count==1&&feed==Feed.Barrel)loadedPicture.Set(current);
+  if(drum==ptr&&camora>=0){
+   MarkFill(live&~liveBits);
+   flashed&=~live;
+   Flash(HudRules.FiredCells(liveBits,live,spent,now-pressedAt<.5f));
+  }
   if(liveBits!=live)nextShells=0;
   if(drum!=ptr||camora<0){
    startTurn=targetTurn=index;nextShells=0;drum=ptr;
@@ -116,7 +219,7 @@ static partial class Hud {
   }
   camora=index;tubes=count;liveBits=live;usedBits=spent;
   capacity=count;rounds=HudRules.Loaded6(live);liveMagazine=null;chamberBonus=false;
-  emptyAmmo=rounds==0;ammo=DisplayName(current,emptyAmmo?"EMPTY":"—");
+  emptyAmmo=rounds==0||GrenadeStock&&current==null;ammo=DisplayName(current,emptyAmmo?"EMPTY":"—");
   if(feed!=Feed.Disposable&&now>=nextShells)ScanShells(p,item);
  }
  static Texture2D Disc(int state){
@@ -124,7 +227,7 @@ static partial class Hud {
   const int size=64;var data=new Color32[size*size];
   for(int y=0;y<size;y++)for(int x=0;x<size;x++){
    float u=x-31.5f,v=y-31.5f,d=Mathf.Sqrt(u*u+v*v);
-   bool ink=state==1?d<30&&(d>11||d<5):d<30&&(d>24||state==2&&Math.Abs(u-v)<3&&d<19);
+   bool ink=state==3?d>26&&d<30:state==1?d<30&&(d>11||d<5):d<30&&(d>24||state==2&&Math.Abs(u-v)<3&&d<19);
    data[y*size+x]=new Color32(255,255,255,ink?(byte)255:(byte)0);
   }
   return discs[state]=UploadIcon(size,size,data);
@@ -137,7 +240,7 @@ static partial class Hud {
   if(cartridges[k])return cartridges[k];
   const int w=48,h=112;
   var data=new Color32[w*h];
-  static float Radius(int y,bool pointed)=>y<2||y>109?0:y<9?23:y<12?0:!pointed?19:y<64?17:y<73?17-(y-64):y<88?8:(110-y)*.36f;
+  static float Radius(int y,bool pointed)=>HudRules.Profile(y,pointed);
   for(int y=0;y<h;y++)for(int x=0;x<w;x++){
    float d=Math.Abs(x-23.5f),r=Radius(y,rifle);
    bool solid=d<r&&(!hollow||d+4>=r||d>=Radius(y-4,rifle)||d>=Radius(y+4,rifle));
@@ -146,6 +249,14 @@ static partial class Hud {
   return cartridges[k]=UploadIcon(w,h,data);
  }
  static int BarrelTint(int i)=>HudRules.TubeState(liveBits,usedBits,i) switch{1=>Tint(Shade.Ammo,0xb5fff3),2=>Tint(Shade.Empty,0xff6552),_=>0xa5afb5};
+ static string lastReserveName,lastReserveCount,lastReserveTotal;
+ static float reserveNameWidth,reserveCountWidth,reserveTotalWidth;
+ static GUIContent reserveMeasure;
+ static float MeasureStock(string value,int size){
+  reserveMeasure??=new GUIContent();
+  reserveMeasure.text=value;
+  return Mathf.Ceil(ReadoutStyle(size,true,TextAnchor.MiddleRight).CalcSize(reserveMeasure).x)+1;
+ }
  static void DrawLauncher(){
   var saved=GUI.color;
   try{
@@ -155,20 +266,56 @@ static partial class Hud {
     if(!grenade)return Cartridge(pointed,hollow);
     ShellMask();return hollow?shellOutline:shellMask;
    }
+   bool nativeRound=feed==Feed.Barrel&&!grenade;
+   void DrawRound(Rect slot,bool hollow){
+    if(!grenade){
+     float w=HudRules.CartridgeWidth(slot.width,slot.height),h=w*112f/48f;
+     slot=new Rect(slot.center.x-w*.5f,slot.center.y-h*.5f,w,h);
+    }
+    GUI.DrawTexture(slot,Shape(hollow));
+   }
    if(feed==Feed.Disposable)return;
-   bool line=feed==Feed.Fixed||feed==Feed.Hybrid&&reserves.Count==0;
+   void Rising(Rect slot,bool hollow,int i){
+    float f=hollow?1:Lift(i);
+    if(f<1){slot.y+=(slot.height<20?2:5)*(1-f);var c=GUI.color;c.a*=.35f+.65f*f;GUI.color=c;}
+    DrawRound(slot,hollow);
+   }
+   float wave=Mathf.Clamp01((Time.unscaledTime-flashAt)/.24f);
+   float fade=1-wave;
+   var hot=Ink(Shade.Empty,new Color(1,.33f,.26f));
+   void Pulse(Rect slot){
+    GUI.color=new Color(hot.r,hot.g,hot.b,fade*(.81f+.19f*Mathf.Cos(12*wave)));
+    if(!CellRow||!chamberBonus)DrawRound(slot,false);
+    float x=slot.center.x,y=slot.center.y;
+    if(grenade){
+     GUI.color=new Color(1,1,1,fade);
+     float k=1+.68f*wave;
+     DrawRound(new Rect(x-slot.width*k/2,y-slot.height*k/2,slot.width*k,slot.height*k),true);
+    }else{
+     float dx=slot.width*.55f+10*wave;
+     Box(x-dx,y-6,1,12,0xff6252,fade);Box(x+dx,y-6,1,12,0xff6252,fade);
+    }
+   }
+   bool line=CellRow;
    if(line){
     int n=HudRules.VisibleCells(capacity);
     if(n==0&&capacity>0){
      Box(164,94,180,6,White,.22f);
      Box(164,94,180*HudRules.Ratio(rounds,capacity),6,Tint(Shade.Mag,White),1);
     }
-    float step=Math.Min(22,180f/Math.Max(1,n)),width=Math.Min(step-1,12);
+    var grid=new HudRules.AmmoGrid(n);
+    if(SeparateChamber){
+     Box(grid.divider-.5f,grid.Two?81:85,1,grid.Two?35:23,White,.5f);
+     GUI.color=chamberBonus?Ink(Shade.Fire,new Color(.55f,1,.92f)):new Color(.58f,.64f,.69f);
+     var slot=new Rect(grid.chamber-5.5f,grid.Two?85.9f:84,11,25);
+     DrawRound(slot,!chamberBonus);
+     if(flashed!=0&&wave<1)Pulse(slot);
+    }
     for(int i=0;i<n;i++){
      GUI.color=i<rounds?Ink(Shade.Mag,Color.white):new Color(.58f,.64f,.69f,.86f);
-     GUI.DrawTexture(new Rect(344-step*(n-i-.5f)-width/2,84,width,25),Shape(i>=rounds));
+     Rising(new Rect(grid.Center(i,n)-5.5f,grid.Top(i),11,grid.height),i>=rounds,i);
     }
-   }else if(feed==Feed.Hybrid){
+   }else if(feed==Feed.Hybrid||feed==Feed.Magazine&&reserves.Count>0){
     var matrix=GUI.matrix;
     GUI.BeginGroup(new Rect(HudRules.ReserveStart,81,344-HudRules.ReserveStart,42));
     try{
@@ -179,30 +326,108 @@ static partial class Hud {
     for(int i=0;i<tubes;i++){
      int state=HudRules.TubeState(liveBits,usedBits,i);
      GUI.color=state==1?Ink(Shade.Rounds,Color.white):state==2?Ink(Shade.Empty,new Color(1,.38f,.32f)):new Color(.57f,.64f,.68f);
-     GUI.DrawTexture(new Rect(tubes==1?197:190+i*18,26,tubes==1?21:15,35),Shape(state!=1));
+     if(nativeRound&&tubes==1&&state==1&&loadedPicture.Paint(new Rect(190,23,35,41),Shade.Rounds))continue;
+     var cell=new Rect(tubes==1?197:190+i*18,26,tubes==1?21:15,35);
+     bool fired=(flashed&(1<<i))!=0;
+     if(grenade&&state!=1)GUI.color=new Color(.6f,.68f,.72f);
+     Rising(cell,state!=1,i);
+     if(fired&&wave<1)Pulse(cell);
+     if(grenade&&state!=1&&(fired||state==2)){
+      float f=fired?Mathf.Clamp01((wave-.44f)*2):1;
+      if(f>0){
+       var old=GUI.matrix;
+       try{GUIUtility.RotateAroundPivot(-49,cell.center);Box(cell.center.x-15,cell.center.y-1,30*f,2,0xff6050);}
+       finally{GUI.matrix=old;}
+      }
+     }
     }
-   }else{
-    float turn=Turn();
+   }else if(feed==Feed.Cylinder){
+    bool lower=LowerCylinder;
+    float turn=Turn(),cx=lower?193:207.5f,cy=lower?110:44.5f;
+    float radius=lower?21:16,size=lower?16:11,ring=lower?21:16;
+    // Trim each chord at the visible outer radius. All geometry shares the same turn.
+    if(tubes>=3){
+     float half=Mathf.PI/tubes;
+     float chord=2*radius*Mathf.Sin(half);
+     var matrix=GUI.matrix;
+     try{
+      for(int j=0;j<tubes;j++){
+       float angle=(j-turn)*2*half;
+       float x=cx+Mathf.Sin(angle)*radius,y=cy-Mathf.Cos(angle)*radius;
+       float from=(j==camora?ring:size)*.46f,to=((j+1)%tubes==camora?ring:size)*.46f;
+       if(chord<=from+to)continue;
+       GUI.matrix=matrix;
+       GUIUtility.RotateAroundPivot((angle+half)*Mathf.Rad2Deg,new Vector2(x,y));
+       Box(x+from,y-.55f,chord-from-to,1.1f,0xc2d4d9,.72f);
+      }
+     }finally{GUI.matrix=matrix;}
+    }
     for(int i=0;i<tubes;i++){
      int state=HudRules.TubeState(liveBits,usedBits,i);
      float a=(i-turn)*2*Mathf.PI/tubes;
      GUI.color=state==1?Ink(Shade.Rounds,Color.white):state==2?Ink(Shade.Empty,new Color(1,.38f,.32f)):new Color(.57f,.64f,.68f);
-     GUI.DrawTexture(new Rect(202+Mathf.Sin(a)*16,39-Mathf.Cos(a)*16,11,11),Disc(state));
+     float px=cx+Mathf.Sin(a)*radius,py=cy-Mathf.Cos(a)*radius;
+     if(wave<1&&(flashed&(1<<i))!=0){
+      float r=size/2+1+(lower?11:9)*wave;
+      GUI.color=new Color(hot.r,hot.g,hot.b,fade);
+      GUI.DrawTexture(new Rect(px-r,py-r,2*r,2*r),Disc(0));
+      GUI.color=hot;
+     }
+     GUI.DrawTexture(new Rect(px-size/2,py-size/2,size,size),Disc(state));
+     if(i==camora){
+      GUI.color=Ink(Shade.Rail,new Color(.45f,1,.89f));
+      GUI.DrawTexture(new Rect(px-ring/2,py-ring/2,ring,ring),Disc(3));
+     }
     }
-    GUI.color=Ink(Shade.Rail,new Color(.45f,1,.89f));GUI.DrawTexture(new Rect(200,21,15,15),Disc(0));
+
+    if(lower){
+     if(shells.Count==0){Readout(234,100,110,"+0",16,0xff6552,1,true,TextAnchor.MiddleRight);return;}
+     var b=shells[0];
+     GUI.color=Ink(Shade.Mag,Color.white);
+     // While the native sprite is loading, keep the label instead of guessing a projectile shape.
+     loosePictures[0].Paint(new Rect(232,93,32,34),Shade.Mag);
+     Readout(268,87,76,b.label,15,Tint(Shade.Mag,White));
+     Readout(268,109,35,ShellCount(b.n),14,Tint(Shade.Mag,White));
+     Box(305,112,1,15,White,.52f);
+     Readout(309,108,35,stockTotal,15,Tint(Shade.Fire,0x90ffed),1,true,TextAnchor.MiddleRight);
+     return;
+    }
    }
-   bool compact=line||feed==Feed.Hybrid;
+   if(OneStock){
+
+    if(shells.Count==0){
+     if(GrenadeStock)Readout(166,100,178,"+0",16,0xff6552,1,true,TextAnchor.MiddleRight);
+     return;
+    }
+    var choice=shells[0];
+    float y=line?(capacity>9&&capacity<=20?120:114):reserves.Count>0&&feed is Feed.Hybrid or Feed.Magazine?122:99;
+    string amount=ShellCount(choice.n);
+    if(choice.label!=lastReserveName||amount!=lastReserveCount||stockTotal!=lastReserveTotal){
+     reserveTotalWidth=Mathf.Clamp(MeasureStock(stockTotal,16),18,46);
+     reserveCountWidth=Mathf.Clamp(MeasureStock(amount,13),16,43);
+     reserveNameWidth=Mathf.Clamp(MeasureStock(choice.label,13),12,138-reserveTotalWidth-reserveCountWidth);
+     lastReserveName=choice.label;lastReserveCount=amount;lastReserveTotal=stockTotal;
+    }
+    float split=344-reserveTotalWidth-6,qty=split-5-reserveCountWidth;
+    float name=qty-5-reserveNameWidth,x=name-23;
+    if(GrenadeStock)Readout(x,80,344-x,Plugin.L("RELOAD","换弹","ЗАРЯДКА"),11,0xc4d1d3);
+    GUI.color=Ink(Shade.Mag,Color.white);
+    if(GrenadeStock)DrawRound(new Rect(x+3,y-1,14,21),false);
+    else loosePictures[0].Paint(new Rect(x,y-1,20,20),Shade.Mag);
+    Readout(name,y,reserveNameWidth,choice.label,13,Tint(Shade.Mag,White),1,true,TextAnchor.MiddleRight);
+    Readout(qty,y,reserveCountWidth,amount,13,Tint(Shade.Mag,White),1,true,TextAnchor.MiddleRight);
+    Box(split,y+2,1,15,White,.52f);
+    Readout(split+6,y-2,reserveTotalWidth,stockTotal,16,Tint(Shade.Fire,0x90ffed),1,true,TextAnchor.MiddleRight);
+    return;
+   }
    for(int i=0;i<Math.Min(2,shells.Count);i++){
     var b=shells[i];float x=164+i*74;
-    if(compact){
-     Readout(x,line?114:122,72,summaries[i],13,Tint(Shade.Mag,White),1,true,TextAnchor.MiddleCenter);
-    }else{
-     GUI.color=Ink(Shade.Mag,Color.white);GUI.DrawTexture(new Rect(x,97,15,24),Shape(false));
-     Readout(x+17,85,54,b.label,13,Tint(Shade.Mag,White));
-     Readout(x+17,107,54,ShellCount(b.n),14,Tint(Shade.Mag,White));
-    }
+     GUI.color=Ink(Shade.Mag,Color.white);if(nativeRound)loosePictures[i].Paint(new Rect(x,95,22,29),Shade.Mag);else
+      DrawRound(new Rect(x,97,15,24),false);
+     Readout(x+(nativeRound?24:17),85,nativeRound?48:54,b.label,13,Tint(Shade.Mag,White));
+     Readout(x+(nativeRound?24:17),107,nativeRound?48:54,ShellCount(b.n),14,Tint(Shade.Mag,White));
    }
-   if(moreShells!=null)Readout(312,compact?(line?114:122):95,32,moreShells,14,Tint(Shade.Mag,White));
+   if(moreShells!=null)Readout(312,95,32,moreShells,14,Tint(Shade.Mag,White));
   }finally{GUI.color=saved;}
  }
 }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Reflection;
 using EFT;
 using EFT.UI;
@@ -20,10 +20,74 @@ static partial class Hud {
  }
  static void Patch(){
   patched=true;
-  Install<Trigger>();Install<Zero>();Install<FirePanel>();Install<Message>();Install<Optic>();Install<ArmorHook>();Install<KillHook>();
+  Install<LooseStart>();Install<MagazineStart>();Install<QuickMagazineStart>();Install<MagFeed>();Install<ChamberFeed>();Install<ChamberShot>();Install<ChamberEject>();Install<Trigger>();Install<Zero>();Install<FirePanel>();Install<Message>();Install<Optic>();Install<ArmorHook>();Install<KillHook>();
   var fika=Type.GetType("Fika.Core.Main.Players.FikaPlayer, Fika.Core",false);
   Install<BaseShot>();Install<BaseDamage>();
   if(fika!=null){Install<FikaShot>();Install<FikaDamage>();Install<ObservedShot>();Install<ObservedDamage>();}
+ }
+ static void ReloadAction(Player.FirearmController fc,bool loose){
+  if(!Plugin.MainThread)return;
+  try{
+   if(fc.Pointer!=gunController||inGL||feed is not (Feed.Hybrid or Feed.Fixed or Feed.Magazine))return;
+   cycle.BeginReload();looseAction=loose;magSwap=!loose;actionGrace=Time.unscaledTime+.25f;
+   inserts=default;
+   if(loose){inserts.Begin(rounds);nextShells=0;}
+  }catch(Exception e){Plugin.Warn(e);}
+ }
+ sealed class LooseStart:ModulePatch {
+  protected override MethodBase GetTargetMethod()=>AccessTools.DeclaredMethod(typeof(Player.FirearmController),"ReloadWithAmmo",new[]{typeof(AmmoPack),typeof(Comfort.Common.Callback)});
+  [PatchPrefix] static void Prefix(Player.FirearmController __instance)=>ReloadAction(__instance,true);
+ }
+ sealed class MagazineStart:ModulePatch {
+  protected override MethodBase GetTargetMethod()=>AccessTools.DeclaredMethod(typeof(Player.FirearmController),"ReloadMag",new[]{typeof(Magazine),typeof(ItemAddress),typeof(Comfort.Common.Callback)});
+  [PatchPrefix] static void Prefix(Player.FirearmController __instance)=>ReloadAction(__instance,false);
+ }
+ sealed class QuickMagazineStart:ModulePatch {
+  protected override MethodBase GetTargetMethod()=>AccessTools.DeclaredMethod(typeof(Player.FirearmController),"QuickReloadMag",new[]{typeof(Magazine),typeof(Comfort.Common.Callback)});
+  [PatchPrefix] static void Prefix(Player.FirearmController __instance)=>ReloadAction(__instance,false);
+ }
+ sealed class MagFeed:ModulePatch {
+  protected override MethodBase GetTargetMethod()=>AccessTools.DeclaredMethod(typeof(Player.FirearmController),"AddAmmoToMag",Type.EmptyTypes);
+  [PatchPostfix] static void Postfix(Player.FirearmController __instance){
+   if(!Plugin.MainThread)return;
+   try{
+    if(__instance.Pointer!=gunController||inGL)return;
+    if(!magSwap&&(feed==Feed.Fixed||looseAction)&&__instance.IsInReloadOperation()){
+     inserts.Insert(rounds);next=0;
+    }
+    if(feed!=Feed.Magazine)next=0;
+   }catch(Exception e){Plugin.Warn(e);}
+  }
+ }
+ sealed class ChamberShot:ModulePatch {
+  protected override MethodBase GetTargetMethod()=>AccessTools.DeclaredMethod(typeof(Player.FirearmController),"InitiateShot");
+  [PatchPrefix] static void Prefix(Player.FirearmController __instance,Ammo __1){
+   if(!Plugin.MainThread)return;
+   try{
+    if(__instance.Pointer!=gunController||inGL||!hasChamber||__1==null||feed is not (Feed.Fixed or Feed.Magazine or Feed.Hybrid))return;
+    cycle.Fire(__1.Pointer);chamberBonus=false;
+    if(CellRow){Flash(1);flashAt=Time.unscaledTime;}
+   }catch(Exception e){Plugin.Warn(e);}
+  }
+ }
+ sealed class ChamberEject:ModulePatch {
+  protected override MethodBase GetTargetMethod()=>AccessTools.DeclaredMethod(typeof(Player.FirearmController),"OnShellEjectEvent",Type.EmptyTypes);
+  [PatchPostfix] static void Postfix(Player.FirearmController __instance){
+   if(!Plugin.MainThread)return;
+   try{if(__instance.Pointer==gunController&&!inGL)cycle.Eject();}catch(Exception e){Plugin.Warn(e);}
+  }
+ }
+ sealed class ChamberFeed:ModulePatch {
+  protected override MethodBase GetTargetMethod()=>AccessTools.DeclaredMethod(typeof(Player.FirearmController),"OnAddAmmoInChamber",Type.EmptyTypes);
+  [PatchPostfix] static void Postfix(Player.FirearmController __instance){
+   if(!Plugin.MainThread)return;
+   try{
+    if(__instance.Pointer!=gunController||inGL)return;
+    cycle.FeedRound();
+    inserts=default;
+    if(feed!=Feed.Magazine)next=0;
+   }catch(Exception e){Plugin.Warn(e);}
+  }
  }
  sealed class Trigger:ModulePatch {
   protected override MethodBase GetTargetMethod()=>AccessTools.DeclaredMethod(typeof(Player.FirearmController),"SetTriggerPressed",new[]{typeof(bool)});
@@ -35,9 +99,9 @@ static partial class Hud {
  sealed class Zero:ModulePatch {
   protected override MethodBase GetTargetMethod()=>AccessTools.DeclaredMethod(typeof(GamePlayerOwner),"OnShowAmmoCountZeroingPanel",new[]{typeof(string)});
   // Suppress the native notification only when our HUD replaces it. Fail open.
-  [PatchPrefix] static bool Prefix(GamePlayerOwner __instance){
+  [PatchPrefix] static bool Prefix(GamePlayerOwner __instance,string __0){
    if(!Plugin.MainThread)return true;
-   try{return AllowZeroMessage(__instance);}catch(Exception e){Plugin.Warn(e);return true;}
+   try{return AllowZeroMessage(__instance,__0);}catch(Exception e){Plugin.Warn(e);return true;}
   }
  }
  sealed class FirePanel:ModulePatch {

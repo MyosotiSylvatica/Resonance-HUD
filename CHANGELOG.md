@@ -1,3 +1,47 @@
+# Resonance HUD 1.0.9
+
+## Reloading and chamber status
+- The Mosin, SKS and shotguns now show individual rounds or magazines according to the feed system and reload action. Slots fill one at a time and retain the loaded count if you interrupt a reload.
+- The +1 appears only above the round counter. The blue chamber icon stands on its own. The next round stays in the magazine display until chambering is confirmed. Chamber tracking now checks shot, ejection and feed events against the live round to address premature bolt-action indicators and missing shotgun indicators.
+- Rifle rounds have a tapered neck and pointed tip. Shotgun shells have a distinct base and rim. The chamber flashes red on firing, then fades outward to both sides.
+
+## Launchers and revolvers
+- The GL40 and M32A1 show separate labels for the current round and the preferred reload type. This makes mixed loads easier to read.
+- The reserve display follows the first entry in the game’s reload list. If the list is empty, it falls back to the most plentiful compatible loose round.
+- M433 ×4 | +9 means four M433 rounds out of nine compatible loose rounds in total. The total includes those four and may include backpack rounds that are unavailable for a quick reload.
+- The GL40 silhouette expands on firing and leaves a hollow outline with a red slash. Revolvers and revolving launchers show a ripple around the fired chamber as the cylinder turns.
+
+## Other changes
+- Added a thin black outline to the equipped weapon silhouette for better contrast on bright backgrounds, with a slightly stronger edge on compact weapons.
+- Split 10–20 cartridge slots across two rows with equal divider gaps. Enlarged revolver and revolving shotgun cylinders below the rail, with inventory ammo icons on the right. Linked chambers now rotate with the active ring.
+- Tightened spacing between the ammo type, stack count and total using measured text widths.
+- The weapon HUD shows zeroing distance for iron sights when the game exposes it.
+- At full health, the usual up or down indicator remains visible when the game reports a nonzero health rate.
+
+The GIFs are UI mockups. Firing effects are shown in slow motion. If you spot an issue, please share your weapon, magazine, ammo type and reload sequence.
+
+# Resonance HUD 1.0.9 更新日志
+
+## 逐发装填与膛内状态
+- 莫辛、SKS 和霰弹枪等武器按实际供弹方式显示弹列或弹匣。逐发装填时，弹位随装填进度逐个亮起，中断后保留已经装入的数量。
+- +1 仅显示在余弹数字右上角，独立膛位只用蓝色图标表示。逐发装填时，待送弹的那一发保留在弹仓栏，确认上膛后才扣除。击发后检查退壳、送弹与膛内实弹，修正未拉栓时重复显示和霰弹枪补弹时漏显的问题。
+- 步枪弹改用尖头收颈剪影，霰弹改用分段弹壳。击发时膛内弹短暂闪红，向左右扩散后淡出。
+
+## 榴弹与转轮
+- GL40 和 M32A1 分别标出「当前」和「换弹」弹种，混装时可直接查看型号。
+- 备弹栏优先显示游戏换弹列表中的第一种弹药。没有可用列表时，优先显示数量最多的兼容散装弹药。
+- 例如 M433 ×4 | +9 表示有 4 发 M433，共有 9 发兼容备弹。总数已包含这 4 发，也可能包含背包内无法直接按 R 装填的弹药。
+- GL40 击发时榴弹剪影向外扩散，空心轮廓上出现红色斜杠。左轮和六管榴弹的扩散环从击发仓位向外展开，弹巢随当前仓位转动。
+
+## 其他调整
+- 当前武器剪影增加细黑色描边，小型武器的边缘略加粗，改善亮背景下的辨识度。
+- 弹仓 10～20 发自动分两排，竖线两侧等距。左轮和转轮霰弹枪的弹巢移至下方，放大弹位，右侧显示库存备弹图标。转轮增加连线，外圈跟随当前弹位。
+- 备弹栏按文字宽度紧凑排列，缩短弹种名称、数量和总数之间的间距。
+- 支持读取归零距离的机械瞄具也可在武器栏显示距离。
+- 满血时，若游戏仍提供非零生命变化速率，沿用生命条旁的上升或下降角标。
+
+动图为界面示意，击发反馈部分经过慢放。欢迎反馈具体武器、弹匣和弹种组合，以及出现问题时的装填步骤。
+
 ## 1.0.8 · Tube magazines, break actions and revolvers
 
 - **Tube and fixed magazines** show filled and empty slots as you reload. On the MP-153, 05 / 8 +1 means five shells in the tube and one in the chamber. Capacities above 20 use a proportional bar.

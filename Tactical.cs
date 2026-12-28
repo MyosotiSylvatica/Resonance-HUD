@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using EFT;
 using EFT.UI.DragAndDrop;
@@ -151,7 +151,7 @@ static partial class Hud {
   Texture2D ready,outline;
   Rect uv;
   float aspect;
-  public bool Draw(EFT.InventoryLogic.Item item,Rect slot,float alpha,bool fade=false,Shade part=Shade.Mag,float fill=-1){
+  public bool Draw(EFT.InventoryLogic.Item item,Rect slot,float alpha,bool fade=false,Shade part=Shade.Mag,float fill=-1,bool cartridge=false){
    if(item==null||alpha<=0||now<retry)return false;
    var saved=GUI.color;
    try{
@@ -171,7 +171,8 @@ static partial class Hud {
      float sw=src.width,sh=src.height;
      uv=new Rect(r.x/sw,r.y/sh,r.width/sw,r.height/sh);
     }
-    float pad=slot.width>60?4f:2f;
+    if(cartridge&&!white)return false;
+    float pad=cartridge?0:slot.width>60?4f:2f;
     float h=Math.Min((slot.width-pad*2)/aspect,slot.height-pad*2);
     float w=aspect*h;
     Rect dest=new Rect(slot.x+(slot.width-w)/2,slot.y+(slot.height-h)/2,w,h);
@@ -197,7 +198,15 @@ static partial class Hud {
       }
       continue;
      }
-     if(white){
+     if(white&&part==Shade.Gun){
+      // Reuse the cached alpha mask, keeping the silhouette itself at native HUD size.
+      float r=w<100?1.05f:.85f;
+      GUI.color=new Color(0,0,0,.82f*a);
+      GUI.DrawTextureWithTexCoords(new Rect(d.x-r,d.y,d.width,d.height),src,v);
+      GUI.DrawTextureWithTexCoords(new Rect(d.x+r,d.y,d.width,d.height),src,v);
+      GUI.DrawTextureWithTexCoords(new Rect(d.x,d.y-r,d.width,d.height),src,v);
+      GUI.DrawTextureWithTexCoords(new Rect(d.x,d.y+r,d.width,d.height),src,v);
+     }else if(white){
       GUI.color=new Color(0,0,0,.60f*a);
       GUI.DrawTextureWithTexCoords(new Rect(d.x+.7f,d.y+1,d.width,d.height),src,v);
      }

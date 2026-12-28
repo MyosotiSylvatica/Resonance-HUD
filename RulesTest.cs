@@ -1,4 +1,4 @@
-﻿using static ResonanceHUD.HudRules;
+using static ResonanceHUD.HudRules;
 class Test {
  static void CheckMasks(){
   for(int i=0;i<=60;i++){float r=Ratio(i,60);if(MagazineFill(r,true)!=r||MagazineFill(r,false)!=1)throw new System.Exception("mag fill");}
@@ -90,6 +90,12 @@ class Test {
   System.Console.WriteLine($"Atlas bounds passed. 100k heading and counts: direct {direct} B, cached {cached} B");
  }
  static void CheckLauncherAndLayout(){
+  foreach(var slot in new[]{(21f,35f),(15f,24f),(15f,35f),(12f,25f),(8f,25f)}){
+   float w=CartridgeWidth(slot.Item1,slot.Item2),h=w*112/48;
+   if(w<=0||w>slot.Item1||h>slot.Item2+.001f||System.Math.Abs(System.Math.Min(slot.Item1-w,slot.Item2-h))>.001f)throw new System.Exception("ammo aspect");
+  }
+  if(!ShotShell(Caliber("Caliber12g"))||!ShotShell(Caliber("Caliber20g"))||!ShotShell(Caliber("Caliber23x75"))||ShotShell(Caliber("Caliber26x75"))||
+     !ScanPocket("Backpack",true,false)||!ScanPocket("TacticalVest",true,false)||!ScanPocket("Pockets",true,true)||ScanPocket("Backpack",false,true)||ScanPocket("SecuredContainer",true,true))throw new System.Exception("shotgun reserves");
   if(!IsHull(Caliber("Caliber12g"))||!IsHull(Caliber("Caliber23x75"))||IsHull(Caliber("Caliber127x55"))||VisibleCells(75)!=0)throw new System.Exception("feed icon");
   for(int n=2;n<=6;n++)for(int a=0;a<n;a++)for(int b=0;b<n;b++){
    int step=StepN(a,b,n);
@@ -203,6 +209,34 @@ class Test {
   }
   System.Console.WriteLine($"Mounted ammo and {cases} kill preview placements passed");
   if(Offset(0,90)!=90||Offset(0,270)!=-90||Offset(359,1)!=2||Offset(90,90)!=0||Offset(90,270)!=-180)throw new System.Exception("squad arrow");
+  if(!VisibleRate(0,440,440,1)||!VisibleRate(0,440,440,-1)||VisibleRate(0,440,440,0)||VisibleRate(1,100,100,1))throw new System.Exception("rate");
+  for(int n=1;n<=20;n++){
+   var g=new AmmoGrid(n);
+   if(Cells(n)-Cells(n-1)!=(1<<(n-1))||g.Two!=(n>9)||g.chamber-5.5f<156)throw new System.Exception("grid");
+   float gapLeft=g.divider-.5f-(g.chamber+25f*3/14);
+   float right=g.first-g.height*3/14-(g.divider+.5f);
+   if(System.Math.Abs(gapLeft-8)>.001||System.Math.Abs(right-gapLeft)>.001)throw new System.Exception("divider");
+   for(int i=0;i<n;i++){
+    if(g.Center(i,n)+5.5f>344||g.Top(i)+g.height+(g.Two?2:5)>(g.Two?119:114))throw new System.Exception("bounds");
+    if(i>0&&i!=g.columns&&System.Math.Abs(g.Center(i,n)-g.Center(i-1,n)-g.step)>.001)throw new System.Exception("pitch");
+   }
+   if(g.Two&&System.Math.Abs(g.Center(g.columns,n)+g.Center(n-1,n)-g.first-338)>.001)throw new System.Exception("centering");
+  }
+  System.Console.WriteLine("1-20 grid: equal divider gaps, pitch, wrap, lift and bounds passed");
+  if(!UseCells(true,false,false)||!UseCells(false,true,false)||UseCells(false,false,false)||UseCells(false,true,true)||UseCells(true,false,true))throw new System.Exception("feed routing");
+  System.Console.WriteLine("Fixed, detachable, single top-up and full swap passed");
+  foreach(int mode in new[]{0,1,2}){
+   LoadProgress anim=default;
+   int last=anim.Sample(0,mode==2?6:0,6,true);
+   if(last!=0)throw new System.Exception("premature fill");
+   for(int i=1;i<=4;i++){
+    anim.Insert(last);
+    last=anim.Sample(last,mode==2?6:mode==1?i:0,6,true);
+    if(last!=i)throw new System.Exception("single insert");
+   }
+   if(anim.Sample(last,4,6,false)!=4||anim.Active)throw new System.Exception("cancel");
+  }
+  System.Console.WriteLine("Full HP rate, separate chamber and interrupted reload passed");
   if(StatusIndex("HeavyBleeding")!=0||StatusIndex("FractureSuppressed")!=-1||StatusIndex(null)!=-1||StatusIndex("PainKiller")!=9||StatusIndex("Pain")!=6||StatusIndex("Regeneration")!=10)throw new System.Exception("squad status");
   System.Console.WriteLine("Squad bearings and effect classifications passed");
   if(MagOrder(true,true,0,60,30,60,30)>=0||MagOrder(true,true,0,15,30,60,30)<=0||
@@ -216,6 +250,31 @@ class Test {
       (i>0&&System.Math.Abs(a-MagX(178,n,i-1,t,false))>.001f))throw new System.Exception("magazine strip");
   }
   System.Console.WriteLine("Magazine ordering and 606 strip positions passed");
+  
+  var cycle=new ChamberCycle();
+  System.IntPtr a1=new(41),a2=new(42);
+  if(!cycle.Read(a1,false,true))throw new System.Exception("initial chamber");
+  cycle.Fire(a1);
+  for(int j=0;j<500;j++)if(cycle.Read(a1,false,true)||cycle.Read(a2,false,true))throw new System.Exception("held bolt");
+  if(cycle.VisibleCount(4,3,false)!=4||cycle.VisibleCount(4,4,false)!=4)throw new System.Exception("premature deduction");
+  cycle.Eject();
+  if(cycle.Read(a2,false,true)||cycle.VisibleCount(4,3,false)!=4)throw new System.Exception("ejection alone");
+  if(cycle.Read(a1,false,true)||cycle.Read(default,false,true)||!cycle.Read(a2,false,true))throw new System.Exception("ejection");
+  if(cycle.VisibleCount(4,3,false)!=3)throw new System.Exception("transfer");
+  cycle.Fire(a2);cycle.BeginReload();
+  if(cycle.Read(a1,true,true))throw new System.Exception("staged shell");
+  cycle.FeedRound();
+  if(cycle.Read(default,true,true)||!cycle.Read(a1,true,true)||!cycle.Read(a1,true,true))throw new System.Exception("feed while topping up");
+  if(cycle.VisibleCount(1,0,true)!=0)throw new System.Exception("last round committed");
+  cycle.Fire(a1);cycle.FeedRound();
+  if(cycle.Read(default,false,true)||cycle.VisibleCount(1,0,false)!=1)throw new System.Exception("event before slot");
+  if(!cycle.Read(a2,false,true)||cycle.VisibleCount(1,0,false)!=0)throw new System.Exception("last round feed");
+  cycle=default;
+  if(cycle.VisibleCount(5,4,true)!=5||cycle.VisibleCount(0,0,false)!=0)throw new System.Exception("initial feed");
+  System.Console.WriteLine("Magazine transfer: held, ejected, delayed feed, last cartridge and initial load passed");
+  cycle.Fire(a1);
+  if(cycle.Read(a1,false,false)||!cycle.Read(a2,false,false))throw new System.Exception("semi auto");
+  System.Console.WriteLine("Chamber cycle held bolt, spent round, ejection, late shell, continued reload and semi auto passed");
   if(!ChamberBonus(true,1,1,true)||ChamberBonus(true,1,0,false)||ChamberBonus(true,1,1,false)||
      ChamberBonus(false,1,1,true)||ChamberBonus(true,6,1,true)||ChamberBonus(true,0,0,false))
     throw new System.Exception("chamber bonus");
@@ -280,6 +339,10 @@ class Test {
  foreach(var str in new[]{"25","100 m"," 50米 ","200 м"})if(!DistanceLabel(str))throw new System.Exception("distance");
  foreach(var str in new[]{null,"","4x","1.5×","AUTO","25/30","0"})if(DistanceLabel(str))throw new System.Exception("optic zoom");
  System.Console.WriteLine("Native zeroing gate and distance labels passed");
+ if(ZeroRange(0,0,0,100,true)!=100||ZeroRange(0,150,0,100,true)!=150||ZeroRange(0,0,200,100,true)!=200||
+    ZeroRange(50,150,0,100,false)!=50||ZeroRange(0,0,0,100,false)!=0||ZeroRange(0,0,0,0,true)!=0||
+    ParseDistance("150 m")!=150||ParseDistance("50米")!=50||ParseDistance("1.5×")!=0)throw new System.Exception("iron zero");
+ System.Console.WriteLine("Iron zero: live, indexed, native, fixed, no range and scope switch passed");
  if(ZeroDirection(25,100,true)!=1||ZeroDirection(100,25,true)!=-1||ZeroDirection(25,25,true)!=0||ZeroDirection(25,100,false)!=0||ZeroDirection(0,25,true)!=0||ZeroDirection(25,0,true)!=0)throw new System.Exception("zero direction");
  float lastSlide=0;
  for(int ms=0;ms<=240;ms++){
@@ -325,6 +388,10 @@ class Test {
  if(!InkBounds(new byte[]{255,0,0,255},2,2,out left,out bottom,out width,out height)||left!=0||bottom!=0||width!=2||height!=2)throw new System.Exception("edges");
  if(PanelWidth-4-OverflowWidth-3*MagStep<ReserveStart)throw new System.Exception("mag layout");
  CheckMasks();
+ if(!SingleReserve("40×46",true,false)||!SingleReserve("40×46",false,true)||SingleReserve(".357 MAG",false,true)||SingleReserve("40×46",false,false))throw new System.Exception("stock");
+ if(FiredCells(63,59,4,false)!=4||FiredCells(5,1,0,false)!=0||FiredCells(1,0,0,true)!=1||FiredCells(0,1,0,true)!=0)throw new System.Exception("flash");
+ if(Profile(32,false)!=0||Profile(20,false)!=20||Profile(80,true)>=Profile(40,true)||Profile(104,true)>=Profile(80,true))throw new System.Exception("profile");
+ System.Console.WriteLine("Reserve, flash and shell profiles passed");
  System.Console.WriteLine("Alpha crop and layout passed");
  const string key="60194943740c5d77f6705eea ShortName",raw="patron_556x45_mk_318_mod_0";
  if(ItemLabel(key,"SOST",raw,"—")!="SOST"||ItemLabel(key,key,raw,"—")!="—"||ItemLabel(key,null,"M4A1","—")!="M4A1")throw new System.Exception("ammo labels");
@@ -390,4 +457,5 @@ class Test {
  if(Squad(null,null,false,false)||Squad("","",false,false)||Squad(" "," ",false,false))throw new System.Exception("empty group");
  System.Console.WriteLine("Shot, group, ratio and 129960 heading pairs passed");
  }}
+
 
