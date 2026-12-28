@@ -42,6 +42,8 @@ The chamber indicator is separate from magazine capacity. Spare magazines and lo
 
 膛内弹单独显示。备弹只统计胸挂和口袋里直接存放的兼容弹匣及散装弹药。霰弹枪、栓动步枪、左轮和榴弹发射器分别显示装填状态。
 
+![M4A1 at the shooting range · M4A1 靶场实机截图](media/M4A1-range.png)
+
 ![Chamber and reload preview · 逐发装填示意](media/109-01-feed.gif)
 
 [Launchers · 榴弹](media/109-03-launchers.gif) · [JAM · 故障](media/jam.gif) · [Optics · 倍率](media/zoom.gif)
