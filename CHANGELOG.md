@@ -1,3 +1,15 @@
+## 1.0.4 · Optics and weapon HUD / 倍率与武器栏
+
+- Scope magnification now sits above zeroing. Continuous zoom updates in tenths, while stepped changes roll up or down. A 1–6× optic now reads 1.0× to 6.0× instead of showing field-of-view angles.
+- Align grenades left or right in F12, or move them independently. Underbarrel launchers show a grenade icon and loaded count. Ammo rolls down on firing, and EMPTY appears in red when both magazine and chamber are empty.
+- Customize HUD colors in F12 or restore the defaults. Overweight warnings show one to three arrows. Squad markers on the compass have smoother edges.
+- Extra ammo checks run only during firing bursts. Fika testing passed on 1.0.3. Please help test 1.0.4 in raids, especially with Fika or modded optics. Suggestions are welcome in the comments. For zoom issues, include the optic name and expected and displayed values.
+
+- 倍率移到归零距离上方。无级变倍按 0.1× 更新，切换固定档位时数字上下滚动。修正将视场角当作倍率显示的问题，1–6 倍镜现在显示 1.0× 至 6.0×。
+- 手雷栏可在 F12 选择左对齐、右对齐或单独拖动。切换下挂榴弹时显示榴弹图标和装填数量。开火时余弹数字向下滚动，弹匣和枪膛都空时显示红色 EMPTY。
+- F12 支持分项配色和恢复默认。超重提醒按档位显示一至三个向下箭头，罗盘队友标记边缘更平滑。
+- 仅在连续开火期间额外检查余弹。1.0.3 已通过 Fika 测试，1.0.4 仍需更多实战验证，尤其是联机和模组瞄具。欢迎在评论区留下建议。遇到倍率异常时，请附上瞄具名称、实际档位和 HUD 读数。
+
 ## 1.0.3 · HUD numbers and performance / 状态栏数字与性能优化
 
 **Fika compatibility testing passed. This build still needs more in-raid testing.** Please leave a comment if you see incorrect numbers or frame drops. Include your HUD preset, the action that triggered it and, if possible, a screenshot or before-and-after FPS.

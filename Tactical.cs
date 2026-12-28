@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using Object=UnityEngine.Object;
 namespace ResonanceHUD;
+using static ResonanceHUD.Plugin;
 static partial class Hud {
 
  // The native item view owns the sprite and atlas. Never release either.
@@ -83,7 +84,7 @@ static partial class Hud {
   Texture2D ready;
   Rect uv;
   float aspect;
-  public bool Draw(EFT.InventoryLogic.Item item,Rect slot,float alpha,bool fade=false){
+  public bool Draw(EFT.InventoryLogic.Item item,Rect slot,float alpha,bool fade=false,Shade part=Shade.Mag){
    if(item==null||alpha<=0||now<retry)return false;
    var saved=GUI.color;
    try{
@@ -117,7 +118,7 @@ static partial class Hud {
       GUI.color=new Color(0,0,0,.60f*a);
       GUI.DrawTextureWithTexCoords(new Rect(d.x+.7f,d.y+1,d.width,d.height),src,v);
      }
-     GUI.color=white?new Color(1,.995f,.965f,.97f*a):new Color(1.65f,1.65f,1.65f,a);
+     GUI.color=Ink(part,white?new Color(1,.995f,.965f,.97f*a):new Color(1.65f,1.65f,1.65f,a));
      GUI.DrawTextureWithTexCoords(d,src,v);
     }
     return true;
@@ -145,7 +146,7 @@ static partial class Hud {
   iconWeapon=item.Pointer;iconHash=hash;gunItem=item;gunView=new NativePicture();
  }
  static void IconError(Exception e){if(!iconWarn)Debug.LogWarning("[Resonance HUD] native icon "+e.Message);iconWarn=true;}
- static bool ShowGun(float x,float y)=>gunView?.Draw(gunItem,new Rect(x,y-68,190,68),1)==true;
+ static bool ShowGun(float x,float y)=>gunView?.Draw(gunItem,new Rect(x,y-68,190,68),1,false,Shade.Gun)==true;
 
  sealed class Friend {
   public string nick,range,health;
@@ -260,7 +261,7 @@ static partial class Hud {
    if(meters!=f.meters){f.meters=meters;f.range=meters+" m";}
    float y=row++*62;
    float ratio=HudRules.Ratio(f.life,f.limit);
-   int tint=f.limit<=0?0xb7c4c7:ratio<.4f?0xff8270:ratio<.65f?0xffc660:0x91f5d5;
+   int tint=f.limit<=0?0xb7c4c7:ratio<.4f?0xff8270:ratio<.65f?0xffc660:Tint(Shade.Squad,0x91f5d5);
    Box(x+25,y,215,34,0x071013,Math.Max(.48f,opacity));
    Box(x+29,y+29,209,5,0x68787b,.75f);
    if(ratio>0)Box(x+29,y+29,209*ratio,5,tint);
@@ -269,7 +270,7 @@ static partial class Hud {
    Box(x+240,y+29,1.5f,5,White,.8f);
    BarLabel(x+6,y+17,32,f.number,18,new Color(.04f,.1f,.12f));
    Readout(x+45,y+3,118,f.nick??"—",16);
-   Readout(x+188,y+4,47,f.range,14,0xb5fff0,1,true,TextAnchor.MiddleRight);
+   Readout(x+188,y+4,47,f.range,14,Tint(Shade.Squad,0xb5fff0),1,true,TextAnchor.MiddleRight);
    var center=new Vector2(x+176,y+15);
    if(delta.x*delta.x+delta.z*delta.z>.01f){
     float angle=HudRules.Offset(yaw,Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg);
@@ -277,9 +278,9 @@ static partial class Hud {
     try{
      GUI.matrix=saved*Matrix4x4.TRS(new Vector3(center.x,center.y,0),Quaternion.Euler(0,0,angle),Vector3.one);
      GUI.color=new Color(0,0,0,.8f);GUI.DrawTexture(new Rect(-11,-11,22,22),ArrowMask());
-     GUI.color=new Color(.57f,.99f,.88f);GUI.DrawTexture(new Rect(-9,-9,18,18),ArrowMask());
+     GUI.color=Ink(Shade.Squad,new Color(.57f,.99f,.88f));GUI.DrawTexture(new Rect(-9,-9,18,18),ArrowMask());
     }finally{GUI.matrix=saved;}
-   }else Box(center.x-2,center.y-2,4,4,0x91f5d5);
+   }else Box(center.x-2,center.y-2,4,4,Tint(Shade.Squad,0x91f5d5));
    Box(x+30,y+37,66,18,0x071217,.74f);
    Readout(x+31,y+36,64,f.limit>0?f.health:"—",12,White,1,true,TextAnchor.MiddleCenter);
    int shown=0,extra=0;
@@ -341,6 +342,39 @@ static partial class Hud {
   }
  }
  static readonly List<Vector2> pinPositions=new();
+ static readonly Texture2D[] pinMasks=new Texture2D[3];
+ static Texture2D PinMask(int direction){
+  int slot=direction+1;
+  if(pinMasks[slot])return pinMasks[slot];
+  const int n=96;
+  var pixels=new Color[n*n];
+  for(int y=0;y<n;y++)for(int x=0;x<n;x++){
+   float u=(x+.5f)*12/n-6,v=Math.Abs((y+.5f)*12/n-6);
+   float d;
+   if(direction==0){
+    // Rounded square rotated 45 degrees, measured in HUD units.
+    float dx=Math.Max(0,Math.Abs(u+v)*.707107f-2.25f);
+    float dy=Math.Max(0,Math.Abs(u-v)*.707107f-2.25f);
+    d=Mathf.Sqrt(dx*dx+dy*dy)-1.65f;
+   }else{
+    float a=direction*u-1.7f,t=Mathf.Clamp((v-a)*.5f,0,3.2f);
+    d=Mathf.Sqrt((a+t)*(a+t)+(v-t)*(v-t))-1.08f;
+   }
+   pixels[y*n+x]=new Color(1,1,1,Mathf.Clamp01(.5f-d*1.6f));
+  }
+  var mask=new Texture2D(n,n,TextureFormat.RGBA32,true){wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear};
+  mask.SetPixels(pixels);mask.Apply(true,true);return pinMasks[slot]=mask;
+ }
+ internal static void DrawPin(float x,float y,int direction,int tint){
+  var tex=PinMask(direction);
+  var prior=GUI.color;
+  GUI.color=new Color(.02f,.06f,.08f,.74f);
+  GUI.DrawTexture(new Rect(x-7.25f,y-6.75f,14.5f,14.5f),tex);
+  GUI.color=new Color((tint>>16)/255f,(tint>>8&255)/255f,(tint&255)/255f);
+  GUI.DrawTexture(new Rect(x-6,y-6,12,12),tex);
+  GUI.color=prior;
+ }
+ static readonly string[] pinMeters=new string[2048];
  static void Pins(float cx,float h){
   pinPositions.Clear();
   foreach(var f in friends){
@@ -349,16 +383,17 @@ static partial class Hud {
    if(d.sqrMagnitude<.01f)continue;
    float delta=HudRules.Offset(bearing,Mathf.Atan2(d.x,d.z)*Mathf.Rad2Deg);
    float x=cx+Mathf.Clamp(delta,-60,60)*4.5f;
-   const int tint=0x78ffe4;
-   for(int j=-4;j<=4;j++)Box(x-4+Math.Abs(j),h-65+j,9-2*Math.Abs(j),1,tint);
-   if(Math.Abs(delta)>60)for(int j=-3;j<=3;j++)Box(x+Math.Sign(delta)*(11-Math.Abs(j)),h-65+j,2,1,tint);
+   int tint=Tint(Shade.Pin,0x78ffe4);
+   DrawPin(x,h-65,0,tint);
+   if(Math.Abs(delta)>60)DrawPin(x+Math.Sign(delta)*10,h-65,Math.Sign(delta),tint);
    float y=h-91;
    for(int i=0;i<pinPositions.Count;i++){
     var mark=pinPositions[i];
     if(Math.Abs(mark.x-x)<42 && Math.Abs(mark.y-y)<16){y-=16;i=-1;}
    }
    pinPositions.Add(new Vector2(x,y));
-   WeaponText(x-14,y,52,Mathf.RoundToInt(d.magnitude)+"m",12,tint);
+   int m=Mathf.RoundToInt(d.magnitude);
+   WeaponText(x-14,y,52,(uint)m<pinMeters.Length?(pinMeters[m]??=m+"m"):m+"m",12,tint);
   }
  }
  static bool projectionLogged;
@@ -390,16 +425,16 @@ static partial class Hud {
    if(style==Reticle.Original||style==Reticle.Black){
     for(int j=-3;j<=3;j++){
      int r=Math.Abs(j)==3?1:Math.Abs(j)==2?2:3;
-     Box(x-r-.5f,y+j-.5f,2*r+1,1,0x080d10,style==Reticle.Black?1:.88f);
+     Box(x-r-.5f,y+j-.5f,2*r+1,1,style==Reticle.Black?Tint(Shade.Aim,0x080d10):0x080d10,style==Reticle.Black?1:.88f);
     }
-    if(style==Reticle.Original)Box(x-1.5f,y-1.5f,3,3,0xfaffed);
+    if(style==Reticle.Original)Box(x-1.5f,y-1.5f,3,3,Tint(Shade.Aim,0xfaffed));
     return;
    }
    if(style==Reticle.Cross||style==Reticle.Open){
     float gap=style==Reticle.Open?4:0;
     for(int i=0;i<2;i++){
      float r=i==0?1.75f:.85f;
-     int col=i==0?0x102028:0xffffff;
+     int col=i==0?0x102028:Tint(Shade.Aim,0xffffff);
      float len=11-gap-i;
      Box(x-gap-len,y-r,len,2*r,col);Box(x+gap,y-r,len,2*r,col);
      Box(x-r,y-gap-len,2*r,len,col);Box(x-r,y+gap,2*r,len,col);
@@ -410,19 +445,19 @@ static partial class Hud {
     for(int j=-8;j<=8;j++){
      float outer=Mathf.Sqrt(72-j*j);
      float inner=Mathf.Sqrt(Mathf.Max(0,42-j*j));
-     Box(x-outer,y+j-.5f,outer-inner,1,0xffdc74);
-     Box(x+inner,y+j-.5f,outer-inner,1,0xffdc74);
+     Box(x-outer,y+j-.5f,outer-inner,1,Tint(Shade.Aim,0xffdc74));
+     Box(x+inner,y+j-.5f,outer-inner,1,Tint(Shade.Aim,0xffdc74));
     }
     Box(x-1,y-1,2,2,White);return;
    }
    // Bright on dark surfaces, saturated cyan on snow and bright skies.
-   Box(x-2.5f,y-1.5f,5,3,0x21f6ed);
-   Box(x-1.5f,y-2.5f,3,5,0x21f6ed);
+   Box(x-2.5f,y-1.5f,5,3,Tint(Shade.Aim,0x21f6ed));
+   Box(x-1.5f,y-2.5f,3,5,Tint(Shade.Aim,0x21f6ed));
    Box(x-1,y-1,2,2,0xffffff);
-   Box(x-13,y-1,7,2,0x00bacc,.94f);
-   Box(x+6,y-1,7,2,0x00bacc,.94f);
-   Box(x-10,y-.5f,4,1,0xc5ffff);
-   Box(x+6,y-.5f,4,1,0xc5ffff);
+   Box(x-13,y-1,7,2,Tint(Shade.Aim,0x00bacc),.94f);
+   Box(x+6,y-1,7,2,Tint(Shade.Aim,0x00bacc),.94f);
+   Box(x-10,y-.5f,4,1,Tint(Shade.Aim,0xc5ffff));
+   Box(x+6,y-.5f,4,1,Tint(Shade.Aim,0xc5ffff));
  }
  static Camera.CameraCallback outlineCallback;
  static int outlineCamera;
@@ -520,7 +555,7 @@ static partial class Hud {
     silhouette.width,silhouette.height,Screen.width,Screen.height))return;
   var prior=GUI.matrix;var color=GUI.color;
   try{
-   GUI.color=new Color(.35f,1,.86f,.84f);
+   GUI.color=Ink(Shade.Outline,new Color(.35f,1,.86f,.84f));
    GUI.matrix=Matrix4x4.identity;
    GUI.DrawTextureWithTexCoords(outlineRect,silhouette,new Rect(0,0,1,1));
   }finally{GUI.matrix=prior;GUI.color=color;}

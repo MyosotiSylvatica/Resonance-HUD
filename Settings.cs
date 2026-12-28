@@ -26,8 +26,8 @@ public sealed partial class Plugin {
   arranging=false;sample=-1;expanded=true;
  }
  internal static void Settings(){
-  if(!expanded)return;
-  if(!(managerVisible?.Invoke()??Cursor.visible)){expanded=false;return;}
+  if(!expanded){CommitTint();return;}
+  if(!(managerVisible?.Invoke()??Cursor.visible)){CommitTint();expanded=false;return;}
   var c=GUI.color;
   try{
    GUI.color=Color.white;
@@ -60,12 +60,13 @@ public sealed partial class Plugin {
    }
    if(GUI.Button(new Rect(634,13,130,34),L("Done","完成","Готово")))expanded=false;
    void Tab(int i,string title){
-    var r=new Rect(22+124*i,62,119,40);
+    var r=new Rect(22+106*i,62,101,40);
     if(GUI.Button(r,title)&&page!=i){sample=-1;page=i;}
-    if(page==i)Fill(r.x,99,144,3,teal);
+    if(page==i)Fill(r.x,99,r.width,3,teal);
    }
    Tab(0,L("Vitals","状态","Состояние"));Tab(1,L("Hits","命中","Попадания"));Tab(2,L("Tactical","战术","Тактика"));Tab(3,L("Layout","布局","Интерфейс"));Tab(4,L("Reticle","准星","Прицел"));
    Tab(5,L("Grenades","手雷","Гранаты"));
+   Tab(6,L("Colors","配色","Цвета"));
    void Toggle(int row,ConfigEntry<bool> v,string title){
     var r=new Rect(24,126+row*50,738,42);
     if(GUI.Button(r,title+(v.Value?L("   [ ON ]","   [ 开 ]","   [ Вкл ]"):L("   [ OFF ]","   [ 关 ]","   [ Выкл ]"))))v.Value=!v.Value;
@@ -153,18 +154,25 @@ public sealed partial class Plugin {
     Sample(4,5,L("Head","爆头命中","В голову"));Sample(5,6,L("Kill","击杀","Убийство"));
     Sample(6,7,L("Headshot","爆头击杀","Хедшот"));Sample(7,9,L("Triple","三连杀","Тройное"));
    }else if(page==2){
-    Toggle(0,weapon,L("Weapon","武器","Оружие"));Toggle(1,hideNativeAmmo,L("Hide native zeroing, ammo and mode","隐藏原版归零、查弹和射击模式","Скрыть штатные подсказки пристрелки, проверки патронов и режима огня"));
+    Toggle(0,weapon,L("Weapon","武器","Оружие"));Toggle(1,hideNativeAmmo,L("Hide native zoom, zeroing, ammo and mode","隐藏原版倍率、归零、查弹和射击模式","Скрыть подсказки кратности, пристрелки, патронов и режима огня"));
     Toggle(2,aim,L("Muzzle reticle","枪口准星","Прицел по стволу"));Toggle(3,team,L("Top-left squad list","左上角队友列表","Список отряда слева вверху"));Toggle(4,compass,L("Compass","罗盘","Компас"));
     Toggle(5,markers,L("Compass teammates","罗盘队友","Отряд на компасе"));Toggle(6,outlines,L("Team outlines","队友轮廓","Контуры союзников"));
+   }else if(page==6){PalettePanel(Fill,teal);
    }else if(page==5){
     Toggle(0,grenades,L("Grenade silhouette and count","手雷剪影和数量","Силуэт и количество гранат"));
     bool custom=places[5].X.Value>=0||places[5].Y.Value>=0;
-    if(GUI.Button(new Rect(24,180,738,42),custom?L("Restore automatic position","恢复自动停靠","Вернуть автопозицию"):grenadeBelow.Value?L("Below weapon","武器栏下方","Под оружием"):L("Above weapon","武器栏上方","Над оружием"))){
-     if(custom)places[5].X.Value=places[5].Y.Value=-1;
-     else grenadeBelow.Value=!grenadeBelow.Value;
+    void AlignGrenade(bool leftSide,string label){
+     float x=leftSide?24:396;
+     if(GUI.Button(new Rect(x,180,366,42),label)){
+      grenadeLeft.Value=leftSide;
+      if(custom)places[5].X.Value=places[5].Y.Value=-1;
+     }
+     if(!custom&&grenadeLeft.Value==leftSide)Fill(x,219,366,3,teal);
     }
+    AlignGrenade(true,L("Align left","左对齐","По левому краю"));
+    AlignGrenade(false,L("Align right","右对齐","По правому краю"));
     Slider(248,30,grenadeSize,L("Grenade scale","手雷缩放","Масштаб гранат"),50,200);
-    GUI.Label(new Rect(30,330,724,72),L("Independent of the weapon panel. Drag and resize in the layout editor.","独立显示手雷型号和数量。可在布局编辑器中单独拖动和缩放。","Положение и масштаб гранат настраиваются отдельно."));
+    GUI.Label(new Rect(30,330,724,72),L("Choosing alignment resets manual placement. Drag and resize in the layout editor.","选择对齐方式会恢复自动停靠。手雷仍可在布局编辑器中单独拖动和缩放。","Выравнивание сбрасывает ручное положение. Масштаб и позиция доступны в редакторе."));
    }else if(page==4){
     Toggle(0,aim,L("Muzzle reticle","枪口准星","Прицел по стволу"));
     void Option(Reticle v,string name){
@@ -293,5 +301,102 @@ public sealed partial class Plugin {
    }
   }catch(Exception ex){arranging=false;Debug.LogWarning("[Resonance HUD] layout "+ex.Message);}
   finally{GUI.matrix=matrix;GUI.color=color;}
+ }
+}
+
+// -1 preserves the original dynamic colors, including game-provided warnings.
+internal enum Shade { Health, Energy, Water, Weight, Heavy, Critical, Gain, Loss, Gun, Ammo, Rounds, Fire, Zero, Mag, Low, Empty, Compass, Scale, Pin, Squad, Outline, Aim, Grenade, Rail, Hit, Armor, Break, Self, Head, Kill, Banner, HeadKill }
+public sealed partial class Plugin {
+ static readonly (int rgb,string en,string zh,string ru)[] swatches={
+  (0xbde45e,"Health","生命","Здоровье"),
+  (0xffc454,"Energy","能量","Энергия"),
+  (0x65d7ff,"Hydration","水分","Вода"),
+  (0xe4e6dd,"Weight","负重","Вес"),
+  (0xf6c44f,"Overweight","超重","Перегруз"),
+  (0xf36c56,"Severe","超重警告","Перегруз!"),
+  (0x81f6bd,"Gain","增益","Рост"),
+  (0xff8c7d,"Loss","减益","Потеря"),
+  (0xfffef6,"Weapon","武器剪影与名称","Оружие"),
+  (0xb5fff3,"Ammo","弹种","Патрон"),
+  (0xeeeadd,"Rounds","余弹与容量","Патроны"),
+  (0x90ffed,"Mode","射击模式与膛内弹","Режим"),
+  (0xeeeadd,"Zeroing","归零","Пристрелка"),
+  (0xeeeadd,"Magazines","弹匣","Магазины"),
+  (0xffd27b,"Low ammo","低弹量","Мало патронов"),
+  (0xff6552,"Empty","空弹","Пусто"),
+  (0x91ffe7,"Bearing","方位角","Азимут"),
+  (0xeeeadd,"Ticks","罗盘刻度","Шкала"),
+  (0x78ffe4,"Squad pin","罗盘队友标","Метка союзника"),
+  (0x91f5d5,"Squad","队友栏","Отряд"),
+  (0x59ffdb,"Outline","队友轮廓","Контур"),
+  (0xffffff,"Reticle","准星","Прицел"),
+  (0xfffef6,"Grenade","手雷","Граната"),
+  (0x91ffe7,"Ammo bar","弹量条","Шкала патронов"),
+  (0xffffff,"Hit","命中","Попадание"),
+  (0x70d6ff,"Armor","护甲","Броня"),
+  (0xffbf54,"Armor break","破甲","Пробитие"),
+  (0xff6059,"Own armor","自身破甲","Своя броня"),
+  (0xffcf68,"Head hit","爆头命中","В голову"),
+  (0xff6355,"Kill marker","击杀标记","Убийство"),
+  (0xecfaff,"Kill banner","击杀提示","Уведомление"),
+  (0xffcb72,"Headshot","爆头击杀","Хедшот"),
+ };
+ static readonly ConfigEntry<int>[] overrides=new ConfigEntry<int>[swatches.Length];
+ static int chosen,pending=-1;
+ static void CommitTint(){if(pending>=0){overrides[chosen].Value=pending;pending=-1;}}
+ void BindPalette(){
+  for(int i=0;i<overrides.Length;i++){
+   var key=((Shade)i).ToString();
+   overrides[i]=Config.Bind("05 Colors",key,-1,new ConfigDescription(key,new AcceptableValueRange<int>(-1,0xffffff),new ConfigurationManagerAttributes{Browsable=false}));
+  }
+ }
+ internal static int Tint(Shade key,int original){
+  int v=overrides[(int)key]?.Value??-1;
+  return v<0?original:v;
+ }
+ internal static Color Ink(Shade key,Color original){
+  int v=Tint(key,-1);
+  return v<0?original:RgbColor(v,original.a);
+ }
+ static Color RgbColor(int v,float a=1)=>new Color((v>>16)/255f,(v>>8&255)/255f,(v&255)/255f,a);
+ static readonly int[] preset={0xffffff,0xeeeadd,0xbde45e,0x81f6bd,0x78ffe4,0x65d7ff,0x659aff,0xbb96ff,0xff98ce,0xff6552,0xff9953,0xffd27b,0xb6c4c9,0x10171d};
+ static void PalettePanel(Action<float,float,float,float,Color> fill,Color teal){
+  if(GUIUtility.hotControl==0)CommitTint();
+  string Title(int i){var s=swatches[i];return L(s.en,s.zh,s.ru);}
+  void Group(int i,string name){
+   float x=22+i*186;
+   if(GUI.Button(new Rect(x,114,182,34),name)&&chosen/8!=i)chosen=i*8;
+   if(chosen/8==i)fill(x,145,182,3,teal);
+  }
+  Group(0,L("Vitals","状态","Состояние"));Group(1,L("Weapon","武器","Оружие"));
+  Group(2,L("Tactical","战术","Тактика"));Group(3,L("Hits","命中","Попадания"));
+  for(int j=0;j<8;j++){
+   int i=chosen/8*8+j,y=157+j*37;
+   if(GUI.Button(new Rect(22,y,257,34),Title(i)))chosen=i;
+   fill(34,y+10,14,14,RgbColor(Tint((Shade)i,swatches[i].rgb)));
+   if(i==chosen)fill(22,y,3,34,teal);
+  }
+  var cfg=overrides[chosen];int v=pending>=0?pending:Tint((Shade)chosen,swatches[chosen].rgb),next=0;
+  fill(300,158,462,44,new Color(.09f,.15f,.17f));
+  fill(311,167,46,26,RgbColor(v));
+  GUI.Label(new Rect(368,168,380,28),Title(chosen)+"    #"+v.ToString("X6")+(cfg.Value<0&&pending<0?L("    Default","    默认","    По умолчанию"):""));
+  for(int j=0;j<3;j++){
+   int y=218+j*37,shift=16-8*j,k=v>>shift&255;
+   GUI.Label(new Rect(304,y-5,70,26),"RGB"[j]+"   "+k);
+   next|=Mathf.RoundToInt(GUI.HorizontalSlider(new Rect(380,y,376,20),k,0,255))<<shift;
+  }
+  for(int i=0;i<preset.Length;i++){
+   int x=301+i%7*66,y=322+i/7*39;
+   if(GUI.Button(new Rect(x,y,61,35),""))next=preset[i];
+   fill(x+5,y+5,51,25,RgbColor(preset[i]));
+  }
+  if(next!=v)pending=next;
+  if(GUIUtility.hotControl==0)CommitTint();
+  if(chosen==(int)Shade.Pin&&Event.current.type==EventType.Repaint){
+   Hud.DrawPin(701,180,-1,next);Hud.DrawPin(712,180,0,next);Hud.DrawPin(739,180,0,next);Hud.DrawPin(750,180,1,next);
+  }
+  if(GUI.Button(new Rect(301,410,224,40),L("Reset selected","当前项恢复默认","Сбросить цвет")))cfg.Value=-1;
+  if(GUI.Button(new Rect(533,410,229,40),L("Reset all colors","全部配色恢复默认","Сбросить все цвета")))
+   foreach(var entry in overrides)if(entry.Value>=0)entry.Value=-1;
  }
 }

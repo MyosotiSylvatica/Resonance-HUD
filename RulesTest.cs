@@ -52,6 +52,51 @@ class Test {
   System.Console.WriteLine($"Atlas bounds passed. 100k heading and counts: direct {direct} B, cached {cached} B");
  }
  static void Main(){
+  foreach(var (label,value) in new[]{("×1",1f),("2x",2f),("X 4.2",4.2f),("<b>6,5 Х</b>",6.5f),("× 12.0",12f)})
+   if(!ZoomLabel(label,out var z)||z!=value)throw new System.Exception("zoom label "+label);
+  foreach(var label in new[]{"2x3","50 m","×0","xNaN","×","AUTO","x2x","1000×","30","F-1 × 2"})
+   if(ZoomLabel(label,out _))throw new System.Exception("unrelated label "+label);
+  foreach(var (testFov,expected) in new[]{(26.5f,1f),(13.25f,2f),(26.5f/4.2f,4.2f),(4.4167f,6f),(4.4f,6f)}){
+   float z=OpticValue(1,testFov,1,6,26.5f,4.4167f);
+   if(System.Math.Abs(z-expected)>.001f)throw new System.Exception("1-6 FOV "+testFov);
+  }
+  if(OpticValue(4,0,4,4,0,0)!=4||OpticValue(1,0,1,1,0,0)!=0||
+     OpticValue(1,float.NaN,1,6,26.5f,4.4167f)!=1||OpticValue(6,0,1,6,26.5f,4.4167f)!=6||
+     OpticValue(1,26.5f,6,1,4.4167f,26.5f)!=1||OpticValue(5,1.028f,5,25,5.14f,1.028f)!=25)
+   throw new System.Exception("scope fallback and reversed endpoints");
+  if(UseOpticSample(true,true,1,1)||!UseOpticSample(true,false,1,1)||!UseOpticSample(true,true,1,4.2f)||
+     !UseOpticSample(false,true,4,4))throw new System.Exception("stale sample overwrote event");
+  System.Console.WriteLine("Live, stepped and native zoom labels and stale sample guard passed");
+
+  foreach(int fps in new[]{30,60,90,144,240}){
+   float shot=-1,sampled=-1,nextFull=0;
+   int idle=0,extra=0,steady=0;
+   long start=System.GC.GetAllocatedBytesForCurrentThread();
+   for(int i=0;i<fps*60;i++){
+    float now=i/(float)fps;
+    if(now>=nextFull){sampled=now;nextFull=now+.1f;continue;}
+    if(now>=10&&now<50)shot=now;
+    if(!BurstRead(now,shot,sampled,nextFull))continue;
+    sampled=now;
+    if(now<10||now>=50.17f)idle++;
+    else if(now<50)steady++;
+    extra++;
+   }
+   long allocated=System.GC.GetAllocatedBytesForCurrentThread()-start;
+   if(idle!=0||steady>40*20||allocated!=0)throw new System.Exception("burst gate");
+   System.Console.WriteLine($"{fps} fps simulation: {idle} idle extra reads, {steady/40f:F1} extra reads/s during continuous fire, gate allocated {allocated} B");
+  }
+  if(LoadTier(false,false,33,40,70,80)!=0||LoadTier(true,true,90,40,70,80)!=0||
+     LoadTier(true,false,33,40,70,80)!=1||LoadTier(true,false,42,40,70,80)!=2||
+     LoadTier(true,false,55,40,70,80)!=3||LoadTier(true,false,85,40,70,80)!=3)
+    throw new System.Exception("load thresholds");
+  if(ZoomStep(41,42,false,true)!=0||ZoomStep(41,46,true,true)!=0||ZoomStep(40,80,false,true)!=1||
+     ZoomStep(80,10,false,true)!=-1||ZoomStep(80,10,false,false)!=0)
+    throw new System.Exception("zoom transitions");
+  if(!RollAmmo(60,59,true,false)||!RollAmmo(1,0,true,false)||RollAmmo(60,30,false,false)||
+     RollAmmo(30,60,true,false)||RollAmmo(60,59,true,true)||RollAmmo(4,4,true,false))
+    throw new System.Exception("round transitions");
+  System.Console.WriteLine("Load tiers, scope switching, magazine and launcher gates passed");
   CheckNumerals();
   var carry=new GrenadeCarry();
   if(carry.WhileSwitching(true,false,0)!="")throw new System.Exception("no weapon at spawn");
@@ -114,6 +159,23 @@ class Test {
     if(y<0||y+32*scale>810||y<top+148&&y+32*scale>top)throw new System.Exception("grenade bounds");
    }
   System.Console.WriteLine("Grenade timing, direction and 5304 placement cases passed");
+  int layouts=0;
+  foreach(float w in new[]{.5f,.85f,1f,1.5f,2f})foreach(float g in new[]{.5f,.85f,1f,1.5f,2f})
+  foreach(float x in new[]{0f,300f,720f})foreach(bool leftAligned in new[]{true,false})
+  for(int y=0;y<=810-148*w;y++){
+   var a=OpticDock(x,y,810,w,g,leftAligned,false,true);
+   if(a.opticY<11*w-.001f||a.opticY+11*w>810.001f||a.grenadeY<-.001f||a.grenadeY+32*g>810.001f||
+      a.grenadeX<-.001f||a.grenadeX+139*g>1440.001f)throw new System.Exception($"dock outside screen {x} {y} {w} {g} {leftAligned} {a}");
+   if(a.divider!= (x+264*w>=139*g))throw new System.Exception("alignment divider");
+   if(a.divider&&(System.Math.Abs(a.grenadeY+16*g-a.opticY)>.001f||System.Math.Abs(a.grenadeX-(leftAligned?System.Math.Min(x,a.opticX-139*g):a.opticX-139*g))>.001f))throw new System.Exception("dock centers");
+   if(a.grenadeX+139*g>a.opticX+1*w&&a.grenadeX<a.opticX+76*w&&System.Math.Abs(a.grenadeY+16*g-a.opticY)<16*g+11*w-.001f)throw new System.Exception("dock overlap");
+   if(OpticDock(x,y,810,w,g,leftAligned,true,true).divider||OpticDock(x,y,810,w,g,leftAligned,false,false).divider)throw new System.Exception("orphan divider");
+   layouts++;
+  }
+  System.Console.WriteLine($"{layouts} optic and grenade layout cases passed");
+  if(!EmptyAmmo(0,false,true)||EmptyAmmo(0,true,true)||EmptyAmmo(1,false,true)||EmptyAmmo(0,false,false)||EmptyAmmo(-1,false,true))
+   throw new System.Exception("empty ammo");
+  System.Console.WriteLine("Confirmed empty, chamber bonus, reload gap and unknown ammo passed");
   CheckBars();
   foreach(float screenSpan in new[]{810f,1080f,1440f,1920f,2560f,3440f})
   foreach(float dim in new[]{48f,58f,222f,347f,148f})

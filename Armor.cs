@@ -5,6 +5,7 @@ using EFT.InventoryLogic;
 using UnityEngine;
 using HarmonyLib;
 namespace ResonanceHUD;
+using static ResonanceHUD.Plugin;
 static partial class Hud {
  static float armorTime=-10,selfTime=-10;
  static bool cracked,armorWarning;
@@ -70,8 +71,8 @@ static partial class Hud {
    GUI.color=new Color((color>>16)/255f,(color>>8&255)/255f,(color&255)/255f,a);
    GUI.DrawTexture(new Rect(cx-size/2,cy-size*.54f,size,size*1.08f),image);
   }
-  Show(enemyAge,splitArmor?.78f:.45f,splitArmor,false,splitArmor?ShieldAmber:ShieldBlue);
-  Show(ownAge,1.15f,true,true,ShieldRed);
+  Show(enemyAge,splitArmor?.78f:.45f,splitArmor,false,Tint(splitArmor?Shade.Break:Shade.Armor,splitArmor?ShieldAmber:ShieldBlue));
+  Show(ownAge,1.15f,true,true,Tint(Shade.Self,ShieldRed));
  }
 }
 

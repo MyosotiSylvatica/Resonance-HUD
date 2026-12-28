@@ -1,4 +1,4 @@
-![Resonance HUD](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.1/media/cover.jpg)
+![Resonance HUD](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.4/media/cover.jpg)
 
 ## Resonance HUD
 
@@ -7,27 +7,22 @@ A standalone client HUD for SPT 5.0.x. No server plugin or battle pass required.
 
 ### Weapon and grenades · 武器与手雷
 
-![Grenade animation demo](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.1/media/grenades.gif)
+![Left and right alignment with EMPTY preview](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.4/media/weapon.png)
 
-**Animation preview.** Switching types slides the silhouette and name left. Throwing one of the same type moves just the icon. The count updates in place. The grenade widget and the last firearm readout stay visible while holding a grenade. Drag or resize it independently in F12.
+**Layout preview.** Choose left or right grenade alignment next to magnification, or move the grenade display independently. Your last weapon stays visible while holding a grenade. +1 indicates a chambered round. Red EMPTY means the magazine and chamber are both empty.
 
-**动画演示。** 切换型号时剪影和名称向左滑动。投出同型号手雷时只移动剪影，数量原地更新。手持手雷时独立显示，保留切换前的武器信息，可在 F12 布局编辑器中单独拖动和缩放。
-
-![Weapon HUD in game](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.1/media/weapon.png)
-
-**In game.** Read the chambered +1 separately from magazine ammo. Check the fire mode, zeroing distance and up to three spare magazines. The strip slides together on reload.  
-**实机截图。** 膛内实弹以 +1 单独标注。显示射击模式、归零距离和前三个备用弹匣的余弹，换弹时整排移动。
+**布局示意。** 手雷栏可在倍率旁左对齐、右对齐或独立拖动。手持手雷时保留上一把武器的信息。+1 表示膛内有弹，红色 EMPTY 表示弹匣与枪膛均已空。
 
 ### Vitals and layout · 状态与布局
 
-![Vitals and weight design preview](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.1/media/vitals.png)
+![Vitals in game](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.4/media/vitals.png)
 
-**Layout preview.** Drag and resize health, energy, hydration and weight separately. Weight markers reflect your character's thresholds. Prefer icons? Try Classic.  
-**布局示意。** 生命、能量、水分和负重可以独立拖动和缩放。负重分段按角色阈值变化，也可切换经典图标样式。
+**In game.** Customize colors in F12. Overweight warnings show one to three arrows. Drag and resize health, energy, hydration and weight separately. Weight markers reflect your character's thresholds. Prefer icons? Try Classic.  
+**实机截图。** F12 可分项调色，超重时显示一至三个向下箭头。生命、能量、水分和负重可以独立拖动和缩放。负重分段按角色阈值变化，也可切换经典图标样式。
 
 ### Squad and hit feedback · 队友与命中反馈
 
-![Squad layout with sample data](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.1/media/squad.png)
+![Squad layout with sample data](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.4/media/squad.png)
 
 **Sample data.** The arrow points towards your teammate relative to your view. The panel shows range, health and supported effects. Use outlines only with your host's permission. Fika compatibility testing passed for 1.0.3.<br>
 **模拟数据。** 指针按视角显示队友方向，列表提供距离、血量和可读取的状态。请征得房主同意后再使用队友轮廓。1.0.3 已通过 Fika 兼容性测试。
