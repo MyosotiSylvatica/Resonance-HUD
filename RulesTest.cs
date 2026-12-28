@@ -1,4 +1,4 @@
-using static ResonanceHUD.HudRules;
+﻿using static ResonanceHUD.HudRules;
 class Test {
  static void CheckMasks(){
   for(int i=0;i<=60;i++){float r=Ratio(i,60);if(MagazineFill(r,true)!=r||MagazineFill(r,false)!=1)throw new System.Exception("mag fill");}
@@ -90,7 +90,12 @@ class Test {
   System.Console.WriteLine($"Atlas bounds passed. 100k heading and counts: direct {direct} B, cached {cached} B");
  }
  static void CheckLauncherAndLayout(){
-  if(LauncherCapacity("5e81ebcd8e146c7080625e15")!=1||LauncherCapacity("6275303a9f372d6ea97f9ec7")!=6||LauncherCapacity("639c3fbbd0446708ee622ee9")!=0)throw new System.Exception("launcher identification");
+  if(!IsHull(Caliber("Caliber12g"))||!IsHull(Caliber("Caliber23x75"))||IsHull(Caliber("Caliber127x55"))||VisibleCells(75)!=0)throw new System.Exception("feed icon");
+  for(int n=2;n<=6;n++)for(int a=0;a<n;a++)for(int b=0;b<n;b++){
+   int step=StepN(a,b,n);
+   if((a+step+n)%n!=b||System.Math.Abs(step)>n/2)throw new System.Exception("index wrap");
+  }
+  for(int n=1;n<=20;n++)if(VisibleCells(n)!=n)throw new System.Exception("tube width");
   int cases=0;
   for(int live=0;live<64;live++)for(int used=0;used<64;used++){
    if((live&used)!=0)continue;

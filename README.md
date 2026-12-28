@@ -5,6 +5,26 @@
 A standalone client HUD for SPT 5.0.x. No server plugin or battle pass required.
 适用于 SPT 5.0.x 的独立客户端 HUD，无需服务端插件或通行证。
 
+## 1.0.8 · Tube magazines, break actions and revolvers
+
+- **Tube and fixed magazines** show filled and empty slots as you reload. On the MP-153, 05 / 8 +1 means five shells in the tube and one in the chamber. Capacities above 20 use a proportional bar.
+- **MP-18 and MP-43** use individual chamber indicators. On the MP-43, L and R show each barrel's load separately, including mixed loads.
+- **Five- and six-shot cylinders** follow the active chamber on the MTs-255-12, RSh-12, Rhino and M32A1. White means live, gray means empty and red means a spent case when reported by the game. The mint ring marks the active chamber.
+- **Reserve ammo** shows up to two loose ammo types in selector order when available. +N counts additional types, not rounds. Weapons that support both reload methods keep spare magazines visible. Single-use signal devices without chambers show SINGLE USE.
+- Please report unexpected chamber order, ammo selection or Fika behavior with the weapon, magazine and ammo types.
+
+## 1.0.8 · 逐发装填、折开式武器与转轮
+
+- **管式与固定弹仓**随装填逐格更新。以 MP-153 为例，05 / 8 +1 表示弹仓内有 5 发，膛内另有 1 发。容量超过 20 发时改用比例条。
+- **MP-18 和 MP-43** 独立显示弹膛状态。双管的 L、R 分别显示两侧弹种，混装时也能区分。
+- **五发与六发转轮**跟随当前仓位转动，适用于 MTs-255-12、RSh-12、Rhino 和 M32A1。白色表示实弹，灰色表示空位，游戏返回已击发弹壳时显示红色。薄荷绿圆环标记当前仓位。
+- **备用散装弹药**优先按游戏选择器顺序显示前两种，+N 表示其他弹种数。兼容两种装填方式的武器保留备用弹匣显示。无独立弹膛的一次性信号弹显示 SINGLE USE。
+- 欢迎反馈仓位顺序、换弹优先级及 Fika 联机表现，请附上武器、弹匣和弹种。
+
+### Animation mockup · 动画示意
+
+![MP-153, MP-18, MP-43 and MTs-255-12](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/3e3735ae969fc513c5c34088ffdecf28536bfceb/media/Resonance-HUD-108.gif)
+
 ## 1.0.7 · HUD layout editor and standalone launchers / 布局编辑器与独立榴弹发射器
 
 - Move and resize 14 HUD elements in F12, including the compass, squad list, zoom, reticle, hit marker, kill banner and armor indicators. The weapon panel stays together. Shift-click to move several elements, scroll to resize and use the arrow keys to fine-tune. Select overlapping elements from the menu.
