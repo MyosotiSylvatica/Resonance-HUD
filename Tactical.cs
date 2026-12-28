@@ -12,79 +12,112 @@ static partial class Hud {
  // The native item view owns the sprite and atlas. Never release either.
 
  // Only the small alpha masks belong to the HUD. At most one new icon per frame.
- static readonly Dictionary<(int sprite,int texture,Rect rect), (Texture2D mask,Rect crop,int used)> whiteIcons=new();
+ static readonly Dictionary<(int sprite,int texture,Rect rect), (Texture2D mask,Texture2D edge,Rect crop,int used)> whiteIcons=new();
  static int bakedFrame=-1;
  static bool bakeUnavailable;
  static float blankRetry;
  static void ReleaseMasks(){
-  foreach(var value in whiteIcons.Values)if(value.mask)Object.Destroy(value.mask);
+  discardIcon=true;blankRetry=0;
+  foreach(var value in whiteIcons.Values){if(value.mask)Object.Destroy(value.mask);if(value.edge)Object.Destroy(value.edge);}
   whiteIcons.Clear();
  }
- static bool Mask(Sprite sprite,ref Texture2D source,ref Rect rect){
+ static bool Mask(Sprite sprite,ref Texture2D source,ref Rect rect,bool mag,out Texture2D edge){
+  edge=null;
   var key=(sprite.GetInstanceID(),source.GetInstanceID(),rect);
   if(whiteIcons.TryGetValue(key,out var cached)&&cached.mask){
-   whiteIcons[key]=(cached.mask,cached.crop,Time.frameCount);
+   edge=cached.edge;whiteIcons[key]=(cached.mask,edge,cached.crop,Time.frameCount);
    source=cached.mask;rect=cached.crop;return true;
   }
-  if(bakeUnavailable||now<blankRetry||bakedFrame==Time.frameCount)return false;
+  if(bakeUnavailable||readingIcon||now<blankRetry||bakedFrame==Time.frameCount)return false;
   bakedFrame=Time.frameCount;
   RenderTexture temp=null;
-  Texture2D mask=null;
-  CommandBuffer buffer=null;
   var saved=RenderTexture.active;
   try{
+   if(!SystemInfo.supportsAsyncGPUReadback){bakeUnavailable=true;return false;}
    float scale=Math.Min(1f,560f/Math.Max(rect.width,rect.height));
    int w=Math.Max(1,Mathf.RoundToInt(rect.width*scale)),h=Math.Max(1,Mathf.RoundToInt(rect.height*scale));
    temp=RenderTexture.GetTemporary(w,h,0,RenderTextureFormat.ARGB32);
-   buffer=new CommandBuffer();
-   buffer.Blit(source,new RenderTargetIdentifier(temp),
-    new Vector2(rect.width/source.width,rect.height/source.height),
+   Graphics.Blit(source,temp,new Vector2(rect.width/source.width,rect.height/source.height),
     new Vector2(rect.x/source.width,rect.y/source.height));
-   Graphics.ExecuteCommandBuffer(buffer);
-   RenderTexture.active=temp;
-   mask=new Texture2D(w,h,TextureFormat.RGBA32,true);
-   mask.ReadPixels(new Rect(0,0,w,h),0,0,false);
-   Color32[] pixels=mask.GetPixels32();
-   var alpha=new byte[pixels.Length];
-   for(int i=0;i<pixels.Length;i++){
-    alpha[i]=pixels[i].a;
-    pixels[i]=new Color32(255,255,255,alpha[i]);
+   iconRequest=AsyncGPUReadback.Request(temp,0,TextureFormat.RGBA32,null);
+   readMagazine=mag;readKey=key;readTarget=temp;readWidth=w;readHeight=h;
+   discardIcon=false;readingIcon=true;temp=null;
+  }catch(Exception e){DisableBake(e);}
+  finally{RenderTexture.active=saved;if(temp)RenderTexture.ReleaseTemporary(temp);}
+  return false;
+ }
+ static AsyncGPUReadbackRequest iconRequest;
+ static RenderTexture readTarget;
+ static (int sprite,int texture,Rect rect) readKey;
+ static int readWidth,readHeight;
+ static byte[] readBytes=Array.Empty<byte>(),readAlpha=Array.Empty<byte>();
+ static bool readingIcon,discardIcon,readMagazine;
+ static void DisableBake(Exception ex){
+  bakeUnavailable=true;
+  Debug.LogWarning("[Resonance HUD] using native icons: "+ex.Message);
+ }
+ // Poll once per Update, even while the HUD is hidden. Never wait for GPU work on repaint.
+ static void FinishIcon(){
+  if(!readingIcon)return;
+  bool complete=true;
+  try{
+   if(!iconRequest.done){complete=false;return;}
+   if(discardIcon)return;
+   if(iconRequest.hasError)throw new InvalidOperationException("GPU readback failed");
+   int count=checked(readWidth*readHeight*4);
+   if(iconRequest.layerDataSize!=count)throw new InvalidOperationException("unexpected icon format");
+   var data=iconRequest.GetDataRaw(0);
+   if(data==IntPtr.Zero)throw new InvalidOperationException("empty readback");
+   if(readBytes.Length<count){readBytes=new byte[count];readAlpha=new byte[count/4];}
+   System.Runtime.InteropServices.Marshal.Copy(data,readBytes,0,count);
+   for(int i=0;i<count/4;i++)readAlpha[i]=readBytes[i*4+3];
+   BakeMask(readAlpha,readWidth,readHeight);
+  }catch(Exception e){DisableBake(e);}
+  finally{
+   if(complete){
+    readingIcon=false;
+    if(readTarget)RenderTexture.ReleaseTemporary(readTarget);
+    readTarget=null;
    }
-   if(!HudRules.InkBounds(alpha,w,h,out int x,out int y,out int width,out int height)){blankRetry=now+1;return false;}
-   // A small weighted edge filter keeps thin sights and softens stepped corners.
-   for(int row=1;row<h-1;row++)for(int col=1;col<w-1;col++){
-    int i=row*w+col;
-    int sides=alpha[i-1]+alpha[i+1]+alpha[i-w]+alpha[i+w];
-    int corners=alpha[i-w-1]+alpha[i-w+1]+alpha[i+w-1]+alpha[i+w+1];
-    pixels[i].a=(byte)((alpha[i]*12+sides*2+corners+12)/24);
+  }
+ }
+ static Texture2D UploadIcon(int w,int h,Color32[] pixels){
+  var result=new Texture2D(w,h,TextureFormat.RGBA32,true);
+  try{
+   result.wrapMode=TextureWrapMode.Clamp;result.filterMode=FilterMode.Trilinear;
+   result.SetPixels32(pixels);result.Apply(true,true);return result;
+  }catch{Object.Destroy(result);throw;}
+ }
+ static void BakeMask(byte[] alpha,int w,int h){
+  var key=readKey;
+  Texture2D mask=null,edge=null;
+  try{
+   if(!HudRules.InkBounds(alpha,w,h,out int x,out int y,out int width,out int height)){blankRetry=now+1;return;}
+   var pixels=new Color32[w*h];
+   HudRules.SmoothMask(alpha,w,h,System.Runtime.InteropServices.MemoryMarshal.AsBytes(pixels.AsSpan()));
+   mask=UploadIcon(w,h,pixels);
+   if(readMagazine){
+    int radius=Math.Max(1,(int)(Math.Max(width,height)*.05f+.5f));
+    HudRules.OutlineMask(alpha,w,h,radius,System.Runtime.InteropServices.MemoryMarshal.AsBytes(pixels.AsSpan()));
+    edge=UploadIcon(w,h,pixels);
    }
-   mask.SetPixels32(pixels);mask.filterMode=FilterMode.Trilinear;mask.Apply(true,true);
    if(whiteIcons.Count>=24&&!whiteIcons.ContainsKey(key)){
     var victim=key;int oldest=int.MaxValue;
     foreach(var pair in whiteIcons)if(pair.Value.used<oldest){oldest=pair.Value.used;victim=pair.Key;}
-    if(whiteIcons.Remove(victim,out var evicted)&&evicted.mask)Object.Destroy(evicted.mask);
+    if(whiteIcons.Remove(victim,out var evicted)){if(evicted.mask)Object.Destroy(evicted.mask);if(evicted.edge)Object.Destroy(evicted.edge);}
    }
-   rect=new Rect(x,y,width,height);
-   whiteIcons[key]=(mask,rect,Time.frameCount);source=mask;mask=null;
-   return true;
-  }catch(Exception e){
-   bakeUnavailable=true;
-   Debug.LogWarning("[Resonance HUD] white icons unavailable, using native sprites: "+e.Message);
-   return false;
+   whiteIcons[key]=(mask,edge,new Rect(x,y,width,height),Time.frameCount);mask=edge=null;
   }finally{
-   RenderTexture.active=saved;
-   if(buffer!=null)buffer.Release();
-   if(temp)RenderTexture.ReleaseTemporary(temp);
-   if(mask)Object.Destroy(mask);
+   if(mask)Object.Destroy(mask);if(edge)Object.Destroy(edge);
   }
  }
  sealed class NativePicture {
   ItemIcon handle;
   float retry,nextCheck;
-  Texture2D ready;
+  Texture2D ready,outline;
   Rect uv;
   float aspect;
-  public bool Draw(EFT.InventoryLogic.Item item,Rect slot,float alpha,bool fade=false,Shade part=Shade.Mag){
+  public bool Draw(EFT.InventoryLogic.Item item,Rect slot,float alpha,bool fade=false,Shade part=Shade.Mag,float fill=-1){
    if(item==null||alpha<=0||now<retry)return false;
    var saved=GUI.color;
    try{
@@ -98,7 +131,7 @@ static partial class Hud {
      src=sprite.texture;if(!src)return false;
      var r=sprite.textureRect;
      if(r.width<=0||r.height<=0)return false;
-     white=Mask(sprite,ref src,ref r);
+     white=Mask(sprite,ref src,ref r,part==Shade.Mag,out outline);
      ready=white?src:null;nextCheck=now+.5f;
      aspect=r.width/r.height;
      float sw=src.width,sh=src.height;
@@ -108,12 +141,28 @@ static partial class Hud {
     float h=Math.Min((slot.width-pad*2)/aspect,slot.height-pad*2);
     float w=aspect*h;
     Rect dest=new Rect(slot.x+(slot.width-w)/2,slot.y+(slot.height-h)/2,w,h);
+    bool gauge=white&&fill>=0&&outline;
+    Color ammo=default;
+    if(gauge){
+     ammo=Ink(Shade.Mag,Color.white);
+     float warn=HudRules.AmmoWarning(fill);
+     ammo.r+=(1-ammo.r)*warn;ammo.g+=(.24f-ammo.g)*warn;ammo.b+=(.19f-ammo.b)*warn;
+    }
     int slices=fade?10:1;
     for(int i=0;i<slices;i++){
      float a=alpha*(fade?Mathf.Clamp01(1.45f-i*.19f):1);
      if(a<=0)break;
      var d=new Rect(dest.x+i*w/slices,dest.y,w/slices,h);
      var v=new Rect(uv.x+i*uv.width/slices,uv.y,uv.width/slices,uv.height);
+     if(gauge){
+      ammo.a=a;GUI.color=ammo;
+      if(fill<1)GUI.DrawTextureWithTexCoords(d,outline,v);
+      if(fill>0){
+       d.y+=h*(1-fill);d.height=h*fill;v.height*=fill;
+       GUI.DrawTextureWithTexCoords(d,src,v);
+      }
+      continue;
+     }
      if(white){
       GUI.color=new Color(0,0,0,.60f*a);
       GUI.DrawTextureWithTexCoords(new Rect(d.x+.7f,d.y+1,d.width,d.height),src,v);
@@ -414,14 +463,17 @@ static partial class Hud {
    var clip=cam.projectionMatrix*(cam.worldToCameraMatrix*new Vector4(point.x,point.y,point.z,1));
    if(!HudRules.Project(clip.x,clip.y,clip.w,w,h,out float x,out float y))return;
    anchor=new Vector2(x,y);
-   ReticleAt(x,y,Plugin.reticle.Value);
+   float opacity=Plugin.hits.Value&&Plugin.clearSight.Value&&Plugin.dimReticle.Value?
+    HudRules.AimOpacity(Time.unscaledTime-pulseAt,pulseKind,Plugin.hitX.Value,Plugin.hitY.Value):1;
+   ReticleAt(x,y,Plugin.reticle.Value,opacity);
    if(!projectionLogged){
     projectionLogged=true;
     Debug.Log("[Resonance HUD] view "+cam.name+" rect="+cam.rect+" screen="+Screen.width+"x"+Screen.height+" muzzle="+x/w+","+y/h);
    }
   }catch(Exception e){if(!aimWarning)Debug.LogWarning("[Resonance HUD] muzzle "+e);aimWarning=true;}
  }
- internal static void ReticleAt(float x,float y,Reticle style){
+ internal static void ReticleAt(float x,float y,Reticle style,float opacity=1){
+   void Box(float bx,float by,float w,float h,int c,float a=1)=>Hud.Box(bx,by,w,h,c,a*opacity);
    if(style==Reticle.Original||style==Reticle.Black){
     for(int j=-3;j<=3;j++){
      int r=Math.Abs(j)==3?1:Math.Abs(j)==2?2:3;

@@ -65,6 +65,14 @@ static partial class Hud {
    float a=Mathf.Clamp01((life-age)/.2f);
    float size=(own?26:20*factor)*(1+.18f*Mathf.Exp(-age*14));
    float cx=own?cxScreen:x+40*factor,cy=own?cyScreen+52:y;
+   if(!own&&Plugin.clearSight.Value){
+    float duration=split?.48f:.24f;
+    if(age>=duration)return;
+    a=Mathf.Clamp01((duration-age)/.14f)*(split?.92f:.72f);
+    size=16*factor;cx=x+Mathf.Max(34,47*factor);cy=y+14*factor;
+   }
+   a*=Plugin.strength[own?6:split?2:1].Value*.01f;
+   if(a<=0)return;
    var image=Shield(split);
    GUI.color=new Color(0,0,0,.84f*a);
    GUI.DrawTexture(new Rect(cx-size/2-1,cy-size*.54f-1,size+2,size*1.08f+2),image);

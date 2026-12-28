@@ -1,23 +1,36 @@
-![Resonance HUD](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.4/media/cover.jpg)
+![Resonance HUD](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.5/media/cover.jpg)
 
 ## Resonance HUD
 
 A standalone client HUD for SPT 5.0.x. No server plugin or battle pass required.
 适用于 SPT 5.0.x 的独立客户端 HUD，无需服务端插件或通行证。
 
+### New in 1.0.5 · 本版更新
+
+![JAM animation preview](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.5/media/jam.gif)
+
+**Animation preview.** A red JAM replaces the fire mode during a malfunction. Press the trigger again to repeat the double outline pulse. Empty spare magazines and unloaded underbarrel launchers have red outlines.
+
+**动画示意。** 枪械故障时显示红色 JAM，再次扣动扳机会重播双层轮廓扩散。空弹匣和未装填的下挂榴弹显示红色描边。
+
+![Clear sight preview](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.5/media/clear-sight.gif)
+
+Adjust hit marker opacity, gap, outlines and motion in F12. Save a custom preset for each style. The same settings apply when aiming down sights.
+在 F12 调整命中提示的不透明度、间距、描边和动画。每个样式可保存自定义预设，开镜时沿用同一套设置。
+
 ### Weapon and grenades · 武器与手雷
 
-![Continuous and stepped zoom with load warnings](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.4/media/zoom.gif)
+![Continuous and stepped zoom with load warnings](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.5/media/zoom.gif)
 
 **Animation demo.** Smooth zoom updates in tenths. Stepped changes roll vertically. The lightning bolt and arrows show increasing load penalties.
 **动画演示。** 无级变倍按 0.1× 更新，分档切换时数字上下滚动。闪电和向下箭头提示负重惩罚档位。
 
-![Switching to the underbarrel launcher](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.4/media/launcher.gif)
+![Switching to the underbarrel launcher](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.5/media/launcher.gif)
 
 **Animation demo.** Switch to the underbarrel launcher to see the loaded grenade count in place of rifle ammo.
 **动画演示。** 切换至下挂榴弹发射器时，步枪余弹位置改为榴弹剪影与装填数量。
 
-![Left and right alignment with EMPTY preview](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.4/media/weapon.png)
+![Left and right alignment with EMPTY preview](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.5/media/weapon.png)
 
 **Layout preview.** Choose left or right grenade alignment next to magnification, or move the grenade display independently. Your last weapon stays visible while holding a grenade. +1 indicates a chambered round. Red EMPTY means the magazine and chamber are both empty.
 
@@ -25,14 +38,14 @@ A standalone client HUD for SPT 5.0.x. No server plugin or battle pass required.
 
 ### Vitals and layout · 状态与布局
 
-![Vitals in game](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.4/media/vitals.png)
+![Vitals in game](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.5/media/vitals.png)
 
 **In game.** Customize colors in F12. Overweight warnings show one to three arrows. Drag and resize health, energy, hydration and weight separately. Weight markers reflect your character's thresholds. Prefer icons? Try Classic.
 **实机截图。** F12 可分项调色，超重时显示一至三个向下箭头。生命、能量、水分和负重可以独立拖动和缩放。负重分段按角色阈值变化，也可切换经典图标样式。
 
 ### Squad and hit feedback · 队友与命中反馈
 
-![Squad layout with sample data](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.4/media/squad.png)
+![Squad layout with sample data](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.5/media/squad.png)
 
 **Sample data.** The arrow points towards your teammate relative to your view. The panel shows range, health and supported effects. Use outlines only with your host's permission. Fika compatibility testing passed for 1.0.3.<br>
 **模拟数据。** 指针按视角显示队友方向，列表提供距离、血量和可读取的状态。请征得房主同意后再使用队友轮廓。1.0.3 已通过 Fika 兼容性测试。

@@ -1,3 +1,19 @@
+## 1.0.5 · Weapon malfunctions, ammo and hit feedback / 枪械故障、余弹与命中反馈
+
+- A red JAM replaces the fire mode when the held firearm reports a malfunction. The label hops and sends out two hollow outlines. Release and press the trigger again to replay the warning. Clearing the fault restores the fire mode. JAM covers all reported malfunction types.
+- Spare magazines fill from the bottom according to remaining rounds and turn red as they run low. Empty magazines and empty underbarrel launchers show a red outline. Counts and reload animations remain visible.
+- Both hit marker styles support reduced clutter, opacity, center gap, stroke length and thickness, duration, outline controls, animation direction, category settings and presets. Hip fire and ADS share the same settings.
+- Adjusted hit audio to avoid dropping rapid hits across consecutive updates. Duplicate callbacks within one update can still share a sound.
+- Removed repeated scene-wide HUD searches. Icon masks now use asynchronous GPU readback and caching, with native icons as a fallback.
+- This build still needs in-raid and Fika testing. Please share suggestions in the comments. For issues, include your weapon, SPT version and steps to reproduce.
+
+- 手持枪械出现故障时，射击模式位置显示红色 JAM。文字轻跳并向外扩散两层空心轮廓。松开再扣扳机会重播，排除故障后恢复射击模式。各类枪械故障统一显示 JAM。
+- 备用弹匣按剩余比例从下往上填充，余弹越少越红。空弹匣和打空的下挂榴弹显示红色空心轮廓，保留数字与换弹动画。
+- 两种命中样式均支持减少遮挡、不透明度、中心间距、线条长短与粗细、持续时间、描边、动画方向、分类设置和预设。腰射和开镜共用一套设置。
+- 调整连续命中的音效触发逻辑，减少相邻更新之间的漏播。同一次更新内的重复事件仍可能合并播放。
+- 移除重复的全场景 HUD 查找，图标改用异步回读和缓存，不支持时回退到原生图标。
+- 本版仍需实战和 Fika 联机验证，欢迎在评论区留下建议。反馈问题时请附上武器、SPT 版本和复现步骤。
+
 ## 1.0.4 · Optics and weapon HUD / 倍率与武器栏
 
 - Scope magnification now sits above zeroing. Continuous zoom updates in tenths, while stepped changes roll up or down. A 1–6× optic now reads 1.0× to 6.0× instead of showing field-of-view angles.

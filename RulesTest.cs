@@ -1,5 +1,39 @@
 using static ResonanceHUD.HudRules;
 class Test {
+ static void CheckMasks(){
+  var jam=new JamAlert();
+  jam.Trigger(true,1);jam.Sample(true,2);jam.Trigger(true,3);jam.Sample(true,4);
+  if(!jam.active||jam.start!=2)throw new System.Exception("jam held");
+  jam.Trigger(false,5);jam.Trigger(true,6);
+  if(jam.start!=6)throw new System.Exception("jam retry");
+  jam.Sample(false,7);jam.Trigger(false,8);jam.Trigger(true,9);
+  if(jam.active||jam.start!=6)throw new System.Exception("jam cleared");
+  if(JamRing(.1f).alpha<=0||JamRing(.1f-.072f).alpha<=0||JamRing(.26f).alpha!=0||JamPose(.35f)!=(1f,0f,0f))throw new System.Exception("jam animation");
+  var glyph=JamGlyph();var edges=new byte[glyph.Length*4];OutlineMask(glyph,JamW,JamH,5,edges);
+  int solid=0,edge=0;
+  for(int i=0;i<glyph.Length;i++){solid+=glyph[i];edge+=edges[i*4+3];}
+  if(edge<=0||solid<=edge)throw new System.Exception("jam outline");
+  System.Console.WriteLine("JAM first fault, held trigger, new press, repair, hollow double echo passed");
+  var src=new byte[100];src[90]=255;
+  if(InkBounds(src,8,8,out _,out _,out _,out _))throw new System.Exception("pooled tail");
+  var pix=new byte[100];src[12]=255;
+  SmoothMask(src,5,5,pix);
+  if(pix[51]!=128||pix[47]!=21||pix[27]!=11||pix[3]!=0)throw new System.Exception("smooth kernel");
+  System.Array.Fill(src,(byte)255);
+  OutlineMask(src,5,5,1,pix);
+  for(int i=0;i<25;i++)if(pix[4*i+3]!=(i<5||i>=20||i%5==0||i%5==4?255:0))throw new System.Exception("hollow");
+  src[0]=0;OutlineMask(src,5,5,1,pix);
+  if(pix[3]!=0||pix[27]!=255||pix[51]!=0)throw new System.Exception("angled edge");
+  if(AmmoWarning(Ratio(0,60))!=1||AmmoWarning(Ratio(30,60))!=.5f||AmmoWarning(Ratio(60,60))!=0)throw new System.Exception("tint");
+  src=new byte[128*192];pix=new byte[src.Length*4];System.Array.Fill(src,(byte)255);
+  OutlineMask(src,128,192,9,pix);
+  var sw=System.Diagnostics.Stopwatch.StartNew();
+  long start=System.GC.GetAllocatedBytesForCurrentThread();
+  for(int i=0;i<200;i++)OutlineMask(src,128,192,9,pix);
+  long bytes=System.GC.GetAllocatedBytesForCurrentThread()-start;
+  sw.Stop();
+  System.Console.WriteLine($"128x192 edge only {sw.Elapsed.TotalMilliseconds/200:F3} ms/bake, {bytes} B allocated over 200 runs");
+ }
  static void CheckBars(){
   var cuts=new float[7];
   if(WeightCuts(cuts,100,50,20,80,50,51,float.NaN,110)!=3||cuts[0]!=.2f||cuts[1]!=.5f||cuts[2]!=.8f)throw new System.Exception("weight intervals");
@@ -248,6 +282,7 @@ class Test {
  if(InkBounds(new byte[4],2,2,out _,out _,out _,out _))throw new System.Exception("empty");
  if(!InkBounds(new byte[]{255,0,0,255},2,2,out left,out bottom,out width,out height)||left!=0||bottom!=0||width!=2||height!=2)throw new System.Exception("edges");
  if(PanelWidth-4-OverflowWidth-3*MagStep<ReserveStart)throw new System.Exception("mag layout");
+ CheckMasks();
  System.Console.WriteLine("Alpha crop and layout passed");
  const string key="60194943740c5d77f6705eea ShortName",raw="patron_556x45_mk_318_mod_0";
  if(ItemLabel(key,"SOST",raw,"—")!="SOST"||ItemLabel(key,key,raw,"—")!="—"||ItemLabel(key,null,"M4A1","—")!="M4A1")throw new System.Exception("ammo labels");
@@ -261,10 +296,39 @@ class Test {
   if(HitKind(Bit(0),Bit(1),Bit(2),Bit(3),Bit(4))!=expected)throw new System.Exception("armor/head priority");
  }
  if(MarkerLife(0,true)!=.36f||MarkerLife(0,false)!=.28f||MarkerLife(7,true)!=.48f)throw new System.Exception("marker time");
- System.Console.WriteLine("32 hit classifications and marker timing passed");
+  for(int k=0;k<8;k++)foreach(bool alt in new[]{false,true})foreach(bool burst in new[]{false,true}){
+   if(MarkerDuration(k,alt,false,burst)!=MarkerLife(k,alt))throw new System.Exception("legacy marker");
+   if(k>=6&&MarkerDuration(k,alt,true,burst)!=.48f)throw new System.Exception("kill");
+   if(k<6&&MarkerDuration(k,alt,true,burst)>.20f)throw new System.Exception("hit time");
+  }
+  for(int i=50;i<=200;i++)foreach(bool alt in new[]{false,true}){
+   float size=i/100f;
+   if(ClearRadius(size,0,alt)<15||ClearRadius(size,1,alt)<ClearRadius(size,0,alt))throw new System.Exception("clear radius");
+  }
+  if(!BurstHit(0,1,.1f)||BurstHit(6,0,.05f)||BurstHit(0,1,.25f)||PreviewStep(10,2)!=7||PreviewKind(10,7)!=0||
+     AimOpacity(.04f,0,0,0)!=.6f||AimOpacity(.04f,6,0,0)!=1||AimOpacity(.04f,0,40,0)!=1||AimOpacity(.22f,0,0,0)!=1)throw new System.Exception("burst preview");
+  for(int k=0;k<8;k++)foreach(bool alt in new[]{false,true})foreach(bool clear in new[]{false,true})foreach(bool burst in new[]{false,true}){
+   float original=MarkerDuration(k,alt,clear,burst);
+   for(int percent=50;percent<=175;percent++){
+    float actual=StrokeLife(k,alt,clear,burst,percent);
+    if(System.Math.Abs(actual-(k>=6?original:original*percent/100f))>.000001f||actual>=1||actual<=0)throw new System.Exception("stroke duration");
+   }
+  }
+  for(int gap=-12;gap<=20;gap++){
+   if(StrokeGap(8,gap)<3||StrokeGap(18,gap)!=18+gap||StrokeGap(10,gap)>StrokeGap(10,gap+1))throw new System.Exception("stroke gap");
+  }
+  System.Console.WriteLine("32 hit classifications, clear sight, legacy markers, 8064 duration cases, gap and burst preview passed");
  int[] sounds={0,0,0,2,0,1,3,3};
  for(int i=0;i<sounds.Length;i++)if(Cue(i)!=sounds[i])throw new System.Exception("cue");
  System.Console.WriteLine("8 audio routes passed");
+  var categories=new[]{0,1,1,2,1,3,4,5,6};
+  for(int i=0;i<categories.Length;i++)if(VisualGroup(i)!=categories[i])throw new System.Exception("visual category");
+  for(int i=0;i<=100;i++){
+   float p=i/100f;
+   if(StrokeMotion(0,p)!=0||StrokeMotion(3,p)!=0||System.Math.Abs(StrokeMotion(1,p)+StrokeMotion(2,p)-6)>.0001f||
+     System.Math.Abs(StrokeMotion(2,p)-6*p)>.0001f)throw new System.Exception("stroke motion");
+  }
+  System.Console.WriteLine("7 visual groups and stroke movement passed");
  foreach(float scale in new[]{1f,1.5f,2560f/1440f,2f}){
   float w=2560/scale,h=1440/scale;
   if(!Project(0,0,1,w,h,out float x,out float y)||System.Math.Abs(x*scale-1280)>.01f||System.Math.Abs(y*scale-720)>.01f)throw new System.Exception("screen center");

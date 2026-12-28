@@ -10,6 +10,9 @@ public sealed partial class Plugin {
  static GUI.WindowFunction renderPanel;
  static int page,edit;
  static int sample=-1,played=-1;
+ internal static int categorySample;
+ static readonly int[] categoryKinds={0,1,3,5,6,7,8};
+ static readonly Shade[] categoryColors={Shade.Hit,Shade.Armor,Shade.Break,Shade.Head,Shade.Kill,Shade.HeadKill,Shade.Self};
  static float sampleAt;
  static void Replay(int kind){
   sample=kind;played=-1;sampleAt=Time.realtimeSinceStartup;
@@ -95,14 +98,68 @@ public sealed partial class Plugin {
    }else if(page==1){
     Fill(22,118,368,236,new Color(.085f,.145f,.17f));
     Fill(22,118,368,2,teal);
-    GUI.Label(new Rect(36,126,345,26),L("PREVIEW · DEMO","反馈预览 · 示例数据","Просмотр · пример"));
-    void Editor(int i,string label){
-     float x=404+i*121;
-     if(GUI.Button(new Rect(x,118,117,32),label)){edit=i;sample=-1;}
-     if(edit==i)Fill(x,147,117,3,teal);
+    if(GUI.Button(new Rect(29,123,215,28),edit>=4?L("‹ Back to basics","‹ 返回基础设置","‹ Назад"):L("Effects & presets ›","效果、分类与预设 ›","Эффекты и профили ›"))){
+     edit=edit>=4?0:4;sample=-1;
     }
-    Editor(0,L("General","设置","Общие"));Editor(1,L("Hit","命中","Попадание"));Editor(2,L("Kill","击杀","Убийство"));
-    if(edit==0){
+    if(GUI.Button(new Rect(253,123,130,28),L("Burst × 8","连射 × 8","Очередь × 8")))Replay(10);
+    void Editor(int i,string label){
+     float x=i<4?404+i*91:404+(i-4)*121;
+     float w=i<4?87:117;
+     if(GUI.Button(new Rect(x,118,w,32),label)){edit=i;sample=-1;}
+     if(edit==i)Fill(x,147,w,3,teal);
+    }
+    if(edit>=4){
+     Editor(4,L("Effects","效果","Эффекты"));Editor(5,L("Categories","分类","Категории"));Editor(6,L("Presets","预设","Профили"));
+    }else{
+     Editor(0,L("General","设置","Общие"));Editor(1,L("Hit","命中","Попадание"));Editor(3,L("Strokes","线条","Линии"));Editor(2,L("Kill","击杀","Убийство"));
+    }
+    if(edit==4){
+     void Edge(int x,ConfigEntry<int> v,string label,int max){
+      GUI.Label(new Rect(x,159,178,25),label+" "+v.Value+"%");
+      int next=Mathf.RoundToInt(GUI.HorizontalSlider(new Rect(x+3,188,165,20),v.Value,0,max));
+      if(v.Value!=next){v.Value=next;sample=-1;}
+     }
+     Edge(405,stroke.rim,L("Outline width","描边粗细","Толщина"),200);
+     Edge(588,stroke.rimAlpha,L("Outline opacity","描边不透明度","Видимость"),100);
+     void Direction(int id,string label){
+      var r=new Rect(404+182*(id%2),217+42*(id/2),177,38);
+      if(GUI.Button(r,label)){stroke.motion.Value=id;Replay(10);}
+      if(stroke.motion.Value==id)Fill(r.x,r.yMax-3,r.width,3,teal);
+     }
+     Direction(0,L("Style default","跟随样式","Как в стиле"));Direction(1,L("Inward","向内收缩","К центру"));
+     Direction(2,L("Outward","向外扩散","От центра"));Direction(3,L("Static fade","静态淡出","Затухание"));
+     if(GUI.Button(new Rect(404,308,359,38),L("Reset effects","重置描边和动画","Сброс эффектов"))){
+      stroke.rim.Value=stroke.rimAlpha.Value=100;stroke.motion.Value=0;sample=-1;
+     }
+    }else if(edit==5){
+     for(int i=0;i<categoryKinds.Length;i++){
+      var key=categoryColors[i];var sw=swatches[(int)key];
+      int x=404+182*(i%2),y=156+36*(i/2);
+      if(GUI.Button(new Rect(x,y,177,33),L(sw.en,sw.zh,sw.ru))){categorySample=categoryKinds[i];Replay(categorySample);}
+      Fill(x+6,y+11,10,10,RgbColor(Tint(key,sw.rgb)));
+      if(categorySample==categoryKinds[i])Fill(x,y+30,177,3,teal);
+     }
+     int group=HudRules.VisualGroup(categorySample);
+     if(GUI.Button(new Rect(586,264,177,33),L("Edit color ›","编辑颜色 ›","Цвет ›"))){
+      CommitTint();chosen=(int)categoryColors[group];page=6;sample=-1;
+     }
+     var v=strength[group];
+     GUI.Label(new Rect(406,300,354,24),L("Visual intensity","视觉强度","Яркость")+"  "+v.Value+"%");
+     int next=Mathf.RoundToInt(GUI.HorizontalSlider(new Rect(410,328,346,18),v.Value,0,100));
+     if(next!=v.Value){v.Value=next;sample=-1;}
+    }else if(edit==6){
+     void Profile(int id,string label){
+      if(GUI.Button(new Rect(404+182*(id%2),158+46*(id/2),177,41),label)){
+       if(!stroke.HasCustom)stroke.SaveCustom();
+       stroke.Apply(id);Replay(10);
+      }
+     }
+     Profile(0,L("Minimal","极简","Минимум"));Profile(1,L("Tactical","战术","Тактика"));
+     Profile(2,L("Competitive","竞技","Спорт"));Profile(3,L("Custom","自定义","Свой"));
+     if(GUI.Button(new Rect(404,252,359,36),L("Save current as Custom","保存当前参数为自定义","Сохранить свой профиль")))stroke.SaveCustom();
+     GUI.Label(new Rect(404,292,360,60),(hitStyle.Value==HitStyle.Classic?L("Classic","经典","Классика"):L("Alternative","收缩","Альтернатива"))+
+      L(" · Strokes, effects and clutter only. Colors and sound stay unchanged."," · 仅修改线条、效果与减少遮挡，保留配色和音效。"," · Линии, эффекты и помехи. Цвет и звук сохраняются."));
+    }else if(edit==0){
      void Switch(int row,ConfigEntry<bool> v,string title){
       var r=new Rect(404,155+row*34,360,31);
       if(GUI.Button(r,title+(v.Value?L("   [ ON ]","   [ 开 ]","   [ Вкл ]"):L("   [ OFF ]","   [ 关 ]","   [ Выкл ]"))))v.Value=!v.Value;
@@ -122,6 +179,27 @@ public sealed partial class Plugin {
      GUI.Label(new Rect(407,296,355,25),L("Volume","音量","Громкость")+"  "+volume.Value+"%     "+(Feedback.Enabled?Feedback.Status:L("Muted","静音","Без звука")));
      int vol=Mathf.RoundToInt(GUI.HorizontalSlider(new Rect(408,327,350,21),volume.Value,0,100));
      if(vol!=volume.Value)volume.Value=vol;
+    }else if(edit==3){
+     var line=stroke;
+     bool alt=hitStyle.Value==HitStyle.Alternative;
+     void Tune(int column,int row,string label,ConfigEntry<int> entry,bool offset=false){
+      float x=407+column*183,y=155+row*55;
+      var range=(AcceptableValueRange<int>)entry.Description.AcceptableValues;
+      int v=entry.Value;
+      string value=offset?(v>0?"+":"")+v:v+"%";
+      GUI.Label(new Rect(x,y,174,23),label+"  "+value);
+      int n=Mathf.RoundToInt(GUI.HorizontalSlider(new Rect(x+3,y+26,166,20),v,range.MinValue,range.MaxValue));
+      if(n!=v){entry.Value=n;sample=-1;}
+     }
+     Tune(0,0,L("Opacity","不透明度","Непрозрачность"),line.opacity);
+     Tune(1,0,L("Gap offset","中心间距增减","Зазор ±"),line.gap,true);
+     Tune(0,1,L("Length","线条长度","Длина"),line.length);
+     Tune(1,1,L("Thickness","线条粗细","Толщина"),line.width);
+     Tune(0,2,L("Duration","持续时间","Длительность"),line.duration);
+     if(GUI.Button(new Rect(590,270,173,39),L("Reset strokes","重置线条","Сброс линий"))){line.Reset();sample=-1;}
+     int Ms(bool burst)=>Mathf.RoundToInt(1000*HudRules.StrokeLife(0,alt,clearSight.Value,burst,line.duration.Value));
+     GUI.Label(new Rect(407,317,358,30),(alt?L("Alt","收缩","Альт."):L("Classic","经典","Класс."))+
+      L("  ·  Hit / burst  ","  ·  单发 / 连射  ","  ·  Один / очередь  ")+Ms(false)+" / "+Ms(true)+" ms");
     }else{
      bool hit=edit==1;
      var size=hit?hitSize:killSize;
@@ -136,7 +214,10 @@ public sealed partial class Plugin {
      Adjust(154,L("Scale","大小","Масштаб"),size,"%");
      Adjust(205,L("X","水平偏移","Смещение X"),dx);
      Adjust(256,L("Y","垂直偏移","Смещение Y"),dy);
-     if(GUI.Button(new Rect(404,311,360,39),hit?L("Reset hit","重置命中","Сбросить маркер"):L("Reset kill","重置击杀","Сбросить уведомление"))){
+     if(hit&&GUI.Button(new Rect(404,311,202,39),(clearSight.Value?"✓ ":"")+L("Reduce clutter","减少遮挡","Меньше помех")+(hitStyle.Value==HitStyle.Alternative?L(" · Alt"," · 收缩"," · Альт."):L(" · Classic"," · 经典"," · Класс.")))){
+      clearSight.Value=!clearSight.Value;Replay(10);
+     }
+     if(GUI.Button(new Rect(hit?611:404,311,hit?153:360,39),hit?L("Reset hit","重置命中","Сбросить маркер"):L("Reset kill","重置击杀","Сбросить уведомление"))){
       size.Value=100;dx.Value=dy.Value=0;sample=-1;
      }
     }
@@ -174,7 +255,12 @@ public sealed partial class Plugin {
     Slider(248,30,grenadeSize,L("Grenade scale","手雷缩放","Масштаб гранат"),50,200);
     GUI.Label(new Rect(30,330,724,72),L("Choosing alignment resets manual placement. Drag and resize in the layout editor.","选择对齐方式会恢复自动停靠。手雷仍可在布局编辑器中单独拖动和缩放。","Выравнивание сбрасывает ручное положение. Масштаб и позиция доступны в редакторе."));
    }else if(page==4){
-    Toggle(0,aim,L("Muzzle reticle","枪口准星","Прицел по стволу"));
+    void ReticleSwitch(int x,ConfigEntry<bool> setting,string label){
+     if(GUI.Button(new Rect(x,126,366,42),label+(setting.Value?L("  [ ON ]","  [ 开 ]","  [ Вкл ]"):L("  [ OFF ]","  [ 关 ]","  [ Выкл ]"))))setting.Value=!setting.Value;
+     if(setting.Value)Fill(x,126,4,42,teal);
+    }
+    ReticleSwitch(24,aim,L("Muzzle reticle","枪口准星","Прицел по стволу"));
+    ReticleSwitch(396,dimReticle,L("Dim this reticle in reduced clutter mode","减少遮挡时淡化当前准星","Приглушать прицел в режиме «Меньше помех»"));
     void Option(Reticle v,string name){
      int index=(int)v;
      float x=24+248*(index%3),y=188+126*(index/3);
