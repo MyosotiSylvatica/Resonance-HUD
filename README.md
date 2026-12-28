@@ -5,7 +5,19 @@
 A standalone client HUD for SPT 5.0.x. No server plugin or battle pass required.
 适用于 SPT 5.0.x 的独立客户端 HUD，无需服务端插件或通行证。
 
-### New in 1.0.5 · 本版更新
+## 1.0.6 · Magazine display and silhouette fix / 弹匣显示与剪影修复
+
+- Restored weapon, grenade and magazine silhouettes on clients missing the previous graphics call. Icon processing keeps the cache and uses deferred readback if asynchronous readback is unavailable.
+- Spare magazine icons and counts now follow the ammo counter thresholds. Default colors are white above 33%, yellow at 33% or below and red when empty.
+- F12 → HUD settings → Tactical → Hollow magazines is on by default. Turn it off for solid silhouettes while keeping ammo colors and counts.
+
+- 修复部分客户端武器、手雷和弹匣剪影退回原生彩图的问题。保留图标缓存，异步回读不可用时改为延后一帧读取。
+- 备用弹匣图标和数字与主余弹指示器使用相同阈值。默认超过 33% 为白色，剩余 33% 及以下为黄色，打空为红色。
+- F12 → HUD 设置 → 战术 → 空心弹匣，默认开启并按余弹比例填充。关闭后显示实心剪影，保留颜色提示和余弹数字。
+
+Please share feedback in the comments, especially from Fika sessions. 欢迎在评论区反馈，尤其是 Fika 联机体验。
+
+### Weapon alerts · 武器提示
 
 ![JAM animation preview](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.5/media/jam.gif)
 

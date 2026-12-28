@@ -13,8 +13,8 @@ using EFT.Ballistics;
 using EFT.InventoryLogic;
 using HarmonyLib;
 using UnityEngine;
-[assembly: System.Reflection.AssemblyVersion("1.0.5.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.0.5.0")]
+[assembly: System.Reflection.AssemblyVersion("1.0.6.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.0.6.0")]
 namespace ResonanceHUD;
 using static ResonanceHUD.Plugin;
 public enum Reticle { Original, Black, Cross, Open, Ring, Cyan }
@@ -25,7 +25,7 @@ public sealed class ConfigurationManagerAttributes {
  public bool? Browsable,HideDefaultButton,HideSettingName;
 }
 public enum HudMode { Full, Compact, Vanilla }
-[BepInPlugin("resonance.standalone.hud","Echo-ResonanceHUD","1.0.5")]
+[BepInPlugin("resonance.standalone.hud","Echo-ResonanceHUD","1.0.6")]
 public sealed partial class Plugin:BasePlugin {
  internal static ConfigEntry<Reticle> reticle;
  internal static ConfigEntry<HitStyle> hitStyle;
@@ -78,7 +78,7 @@ public sealed partial class Plugin:BasePlugin {
  internal static ConfigEntry<HudMode> mode;
  internal static ConfigEntry<bool> hitAudio,hideNativeAmmo,hits,armor,weapon,team,compass,aim,markers,outlines;
  internal static ConfigEntry<int> hitSize,hitX,hitY,killSize,killX,killY;
- internal static ConfigEntry<bool> grenades,grenadeLeft;
+ internal static ConfigEntry<bool> grenades,grenadeLeft,hollowMag;
  internal static ConfigEntry<int> grenadeSize;
  internal static ConfigEntry<int> volume,alpha,left,bottom,vitalX,vitalY;
  internal static ConfigEntry<VitalStyle> vitalStyle;
@@ -124,6 +124,7 @@ public sealed partial class Plugin:BasePlugin {
   armor=Config.Bind("02 Modules","Armor icons",true,new ConfigDescription("护甲命中和双方破甲图标 / Armor indicators",null,new ConfigurationManagerAttributes{Browsable=false}));
   team=Config.Bind("02 Modules","Squad list",true,new ConfigDescription("Top-left squad list / 左上角队友列表 / Список отряда",null,new ConfigurationManagerAttributes{Browsable=false}));
   hideNativeAmmo=Config.Bind("02 Modules","Hide native ammo panel",true,new ConfigDescription("启用武器 HUD 时隐藏原版倍率、归零、射击模式和查弹提示 / Hide native zoom, zeroing, mode and ammo",null,new ConfigurationManagerAttributes{Browsable=false}));
+  hollowMag=Config.Bind("02 Modules","Hollow magazines",true,new ConfigDescription("Hollow magazines",null,new ConfigurationManagerAttributes{Browsable=false}));
   weapon=Config.Bind("02 Modules","Weapon",true,new ConfigDescription("武器 / Weapon",null,new ConfigurationManagerAttributes{Browsable=false}));
   compass=Config.Bind("02 Modules","Compass",true,new ConfigDescription("指南针 / Compass",null,new ConfigurationManagerAttributes{Browsable=false}));
   reticle=Config.Bind("03 Tactical","Reticle",Reticle.Original,new ConfigDescription("准星样式 / Reticle",null,new ConfigurationManagerAttributes{Browsable=false}));
@@ -377,7 +378,8 @@ public static class HudRules{
    rgba[i*4+3]=(byte)a;
   }
  }
- public static float AmmoWarning(float ratio)=>Math.Clamp(1-ratio,0,1);
+ public static float MagazineFill(float ratio,bool hollow)=>hollow?ratio:1f;
+ public static int AmmoTier(float ratio)=>ratio==0?2:ratio>0&&ratio<=.33f?1:0;
  public static void SmoothMask(byte[] alpha,int w,int h,Span<byte> rgba){
   int count=checked(w*h);
   if(w<=0||h<=0||alpha.Length<count||rgba.Length!=checked(4*count))throw new ArgumentException("mask dimensions");
@@ -1202,6 +1204,11 @@ static partial class Hud{
   GUI.Label(new Rect(cx-50,baseline-3,100,39),value,headingStyle);
   for(int j=0;j<6;j++)Box(cx-5+j,baseline-8+j,11-2*j,1,Tint(Shade.Compass,0x91ffe7));
  }
+ static int AmmoTint(float fraction,Shade normal)=>HudRules.AmmoTier(fraction) switch{
+  2=>Tint(Shade.Empty,0xff6552),
+  1=>Tint(Shade.Low,0xffd27b),
+  _=>Tint(normal,White)
+ };
  static void DrawReserves(float right,float top){
   int visible=Math.Min(3,reserves.Count);
   float edge=right-(reserves.Count>3?HudRules.OverflowWidth:0);
@@ -1211,7 +1218,7 @@ static partial class Hud{
   void DrawOne(float x,float y,Magazine item,NativePicture pic,int n,int cap,float alpha,bool moving){
    if(alpha<=0||y<0)return;
    float ratio=HudRules.Ratio(n,cap);
-   int col=Tint(n==0?Shade.Empty:ratio<.4f?Shade.Low:Shade.Mag,n==0?0xff6359:ratio<.4f?0xffcb75:White);
+   int col=AmmoTint(cap>0?ratio:-1,Shade.Mag);
    float width=moving?34*stretch:34;
    pic.Draw(item,new Rect(x+20-width/2,y,width,36),alpha,fill:cap>0?ratio:-1);
    Box(x+7,y+38,26,1,White,.28f*alpha);
@@ -1542,7 +1549,7 @@ static partial class Hud{
  static void Counter(float right,float baseY,int value,int cap,bool demo){
   float mix=demo?0:LauncherMix(),normal=1-Mathf.SmoothStep(0,1,mix/.58f);
   float ratio=HudRules.Ratio(value,cap);
-  int tint=Tint(value==0?Shade.Empty:ratio<=.33f?Shade.Low:Shade.Rounds,value==0?0xff6552:ratio<=.33f?0xffd27b:White);
+  int tint=AmmoTint(value==0?0:value<0||cap<=0?-1:ratio,Shade.Rounds);
   if(normal>0){
    float dx=18*mix;
    RoundDigits(right-dx,baseY-51,value,tint,normal,demo);

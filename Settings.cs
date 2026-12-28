@@ -71,7 +71,7 @@ public sealed partial class Plugin {
    Tab(5,L("Grenades","手雷","Гранаты"));
    Tab(6,L("Colors","配色","Цвета"));
    void Toggle(int row,ConfigEntry<bool> v,string title){
-    var r=new Rect(24,126+row*50,738,42);
+    var r=new Rect(24,126+row*(page==2?44:50),738,42);
     if(GUI.Button(r,title+(v.Value?L("   [ ON ]","   [ 开 ]","   [ Вкл ]"):L("   [ OFF ]","   [ 关 ]","   [ Выкл ]"))))v.Value=!v.Value;
     if(v.Value)Fill(r.x,r.y,4,42,teal);
    }
@@ -235,9 +235,10 @@ public sealed partial class Plugin {
     Sample(4,5,L("Head","爆头命中","В голову"));Sample(5,6,L("Kill","击杀","Убийство"));
     Sample(6,7,L("Headshot","爆头击杀","Хедшот"));Sample(7,9,L("Triple","三连杀","Тройное"));
    }else if(page==2){
-    Toggle(0,weapon,L("Weapon","武器","Оружие"));Toggle(1,hideNativeAmmo,L("Hide native zoom, zeroing, ammo and mode","隐藏原版倍率、归零、查弹和射击模式","Скрыть подсказки кратности, пристрелки, патронов и режима огня"));
-    Toggle(2,aim,L("Muzzle reticle","枪口准星","Прицел по стволу"));Toggle(3,team,L("Top-left squad list","左上角队友列表","Список отряда слева вверху"));Toggle(4,compass,L("Compass","罗盘","Компас"));
-    Toggle(5,markers,L("Compass teammates","罗盘队友","Отряд на компасе"));Toggle(6,outlines,L("Team outlines","队友轮廓","Контуры союзников"));
+    Toggle(1,hollowMag,L("Hollow magazines · show remaining fill","空心弹匣 · 按余弹比例填充","Контуры магазинов · заполнение по остатку"));
+    Toggle(0,weapon,L("Weapon","武器","Оружие"));Toggle(2,hideNativeAmmo,L("Hide native zoom, zeroing, ammo and mode","隐藏原版倍率、归零、查弹和射击模式","Скрыть подсказки кратности, пристрелки, патронов и режима огня"));
+    Toggle(3,aim,L("Muzzle reticle","枪口准星","Прицел по стволу"));Toggle(4,team,L("Top-left squad list","左上角队友列表","Список отряда слева вверху"));Toggle(5,compass,L("Compass","罗盘","Компас"));
+    Toggle(6,markers,L("Compass teammates","罗盘队友","Отряд на компасе"));Toggle(7,outlines,L("Team outlines","队友轮廓","Контуры союзников"));
    }else if(page==6){PalettePanel(Fill,teal);
    }else if(page==5){
     Toggle(0,grenades,L("Grenade silhouette and count","手雷剪影和数量","Силуэт и количество гранат"));

@@ -1,6 +1,8 @@
 using static ResonanceHUD.HudRules;
 class Test {
  static void CheckMasks(){
+  for(int i=0;i<=60;i++){float r=Ratio(i,60);if(MagazineFill(r,true)!=r||MagazineFill(r,false)!=1)throw new System.Exception("mag fill");}
+  System.Console.WriteLine("122 hollow/solid magazine cases passed");
   var jam=new JamAlert();
   jam.Trigger(true,1);jam.Sample(true,2);jam.Trigger(true,3);jam.Sample(true,4);
   if(!jam.active||jam.start!=2)throw new System.Exception("jam held");
@@ -24,7 +26,9 @@ class Test {
   for(int i=0;i<25;i++)if(pix[4*i+3]!=(i<5||i>=20||i%5==0||i%5==4?255:0))throw new System.Exception("hollow");
   src[0]=0;OutlineMask(src,5,5,1,pix);
   if(pix[3]!=0||pix[27]!=255||pix[51]!=0)throw new System.Exception("angled edge");
-  if(AmmoWarning(Ratio(0,60))!=1||AmmoWarning(Ratio(30,60))!=.5f||AmmoWarning(Ratio(60,60))!=0)throw new System.Exception("tint");
+  foreach(var (n,expected) in new[]{(60,0),(38,0),(20,0),(19,1),(14,1),(1,1),(0,2)})
+   if(AmmoTier(Ratio(n,60))!=expected)throw new System.Exception("ammo tier "+n);
+  System.Console.WriteLine("Ammo white/yellow/red tiers passed");
   src=new byte[128*192];pix=new byte[src.Length*4];System.Array.Fill(src,(byte)255);
   OutlineMask(src,128,192,9,pix);
   var sw=System.Diagnostics.Stopwatch.StartNew();

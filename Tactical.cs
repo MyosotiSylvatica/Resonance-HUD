@@ -14,7 +14,7 @@ static partial class Hud {
  // Only the small alpha masks belong to the HUD. At most one new icon per frame.
  static readonly Dictionary<(int sprite,int texture,Rect rect), (Texture2D mask,Texture2D edge,Rect crop,int used)> whiteIcons=new();
  static int bakedFrame=-1;
- static bool bakeUnavailable;
+ static bool loggedSilhouette,loggedMagazine;
  static float blankRetry;
  static void ReleaseMasks(){
   discardIcon=true;blankRetry=0;
@@ -28,22 +28,30 @@ static partial class Hud {
    edge=cached.edge;whiteIcons[key]=(cached.mask,edge,cached.crop,Time.frameCount);
    source=cached.mask;rect=cached.crop;return true;
   }
-  if(bakeUnavailable||readingIcon||now<blankRetry||bakedFrame==Time.frameCount)return false;
+  if(readingIcon||now<blankRetry||bakedFrame==Time.frameCount)return false;
   bakedFrame=Time.frameCount;
   RenderTexture temp=null;
+  CommandBuffer buffer=null;
   var saved=RenderTexture.active;
   try{
-   if(!SystemInfo.supportsAsyncGPUReadback){bakeUnavailable=true;return false;}
    float scale=Math.Min(1f,560f/Math.Max(rect.width,rect.height));
    int w=Math.Max(1,Mathf.RoundToInt(rect.width*scale)),h=Math.Max(1,Mathf.RoundToInt(rect.height*scale));
    temp=RenderTexture.GetTemporary(w,h,0,RenderTextureFormat.ARGB32);
-   Graphics.Blit(source,temp,new Vector2(rect.width/source.width,rect.height/source.height),
+   // EFT strips Graphics.Blit4_Injected. Use the command buffer path for atlas UVs.
+   buffer=new CommandBuffer();
+   buffer.Blit(source,new RenderTargetIdentifier(temp),new Vector2(rect.width/source.width,rect.height/source.height),
     new Vector2(rect.x/source.width,rect.y/source.height));
-   iconRequest=AsyncGPUReadback.Request(temp,0,TextureFormat.RGBA32,null);
+   Graphics.ExecuteCommandBuffer(buffer);
+   if(!useLegacyRead){
+    try{
+     if(!SystemInfo.supportsAsyncGPUReadback)useLegacyRead=true;
+     else iconRequest=AsyncGPUReadback.Request(temp,0,TextureFormat.RGBA32,null);
+    }catch(Exception e){LegacyRead(e);}
+   }
    readMagazine=mag;readKey=key;readTarget=temp;readWidth=w;readHeight=h;
    discardIcon=false;readingIcon=true;temp=null;
-  }catch(Exception e){DisableBake(e);}
-  finally{RenderTexture.active=saved;if(temp)RenderTexture.ReleaseTemporary(temp);}
+  }catch(Exception e){IconError(e);blankRetry=now+2;}
+  finally{RenderTexture.active=saved;buffer?.Release();if(temp)RenderTexture.ReleaseTemporary(temp);}
   return false;
  }
  static AsyncGPUReadbackRequest iconRequest;
@@ -52,17 +60,27 @@ static partial class Hud {
  static int readWidth,readHeight;
  static byte[] readBytes=Array.Empty<byte>(),readAlpha=Array.Empty<byte>();
  static bool readingIcon,discardIcon,readMagazine;
- static void DisableBake(Exception ex){
-  bakeUnavailable=true;
-  Debug.LogWarning("[Resonance HUD] using native icons: "+ex.Message);
+ static bool useLegacyRead;
+ static void LegacyRead(Exception ex){
+  useLegacyRead=true;
+  Debug.LogWarning("[Resonance HUD] using deferred icon readback: "+ex.Message);
  }
- // Poll once per Update, even while the HUD is hidden. Never wait for GPU work on repaint.
- static void FinishIcon(){
-  if(!readingIcon)return;
-  bool complete=true;
+ // Only on a cache miss, in the Update following submission, never inside OnGUI.
+ static void ReadLegacyIcon(){
+  var saved=RenderTexture.active;
+  Texture2D copy=null;
   try{
-   if(!iconRequest.done){complete=false;return;}
-   if(discardIcon)return;
+   RenderTexture.active=readTarget;
+   copy=new Texture2D(readWidth,readHeight,TextureFormat.RGBA32,false);
+   copy.ReadPixels(new Rect(0,0,readWidth,readHeight),0,0,false);
+   Color32[] pixels=copy.GetPixels32();
+   if(readAlpha.Length<pixels.Length)readAlpha=new byte[pixels.Length];
+   for(int i=0;i<pixels.Length;i++)readAlpha[i]=pixels[i].a;
+  }finally{RenderTexture.active=saved;if(copy)Object.Destroy(copy);}
+ }
+ static bool ReadAsyncIcon(){
+   if(!iconRequest.done)return false;
+   if(discardIcon)return true;
    if(iconRequest.hasError)throw new InvalidOperationException("GPU readback failed");
    int count=checked(readWidth*readHeight*4);
    if(iconRequest.layerDataSize!=count)throw new InvalidOperationException("unexpected icon format");
@@ -71,8 +89,20 @@ static partial class Hud {
    if(readBytes.Length<count){readBytes=new byte[count];readAlpha=new byte[count/4];}
    System.Runtime.InteropServices.Marshal.Copy(data,readBytes,0,count);
    for(int i=0;i<count/4;i++)readAlpha[i]=readBytes[i*4+3];
+   return true;
+ }
+ static void FinishIcon(){
+  if(!readingIcon)return;
+  bool complete=true;
+  try{
+   if(!useLegacyRead){
+    try{if(!ReadAsyncIcon()){complete=false;return;}}
+    catch(Exception e){LegacyRead(e);}
+   }
+   if(discardIcon)return;
+   if(useLegacyRead)ReadLegacyIcon();
    BakeMask(readAlpha,readWidth,readHeight);
-  }catch(Exception e){DisableBake(e);}
+  }catch(Exception e){IconError(e);blankRetry=Time.unscaledTime+2;}
   finally{
    if(complete){
     readingIcon=false;
@@ -107,6 +137,10 @@ static partial class Hud {
     if(whiteIcons.Remove(victim,out var evicted)){if(evicted.mask)Object.Destroy(evicted.mask);if(evicted.edge)Object.Destroy(evicted.edge);}
    }
    whiteIcons[key]=(mask,edge,new Rect(x,y,width,height),Time.frameCount);mask=edge=null;
+   if(readMagazine?!loggedMagazine:!loggedSilhouette){
+    if(readMagazine)loggedMagazine=true;else loggedSilhouette=true;
+    Debug.Log("[Resonance HUD] "+(readMagazine?"magazine outline":"white silhouette")+" ready via "+(useLegacyRead?"deferred":"async")+" readback");
+   }
   }finally{
    if(mask)Object.Destroy(mask);if(edge)Object.Destroy(edge);
   }
@@ -144,9 +178,9 @@ static partial class Hud {
     bool gauge=white&&fill>=0&&outline;
     Color ammo=default;
     if(gauge){
-     ammo=Ink(Shade.Mag,Color.white);
-     float warn=HudRules.AmmoWarning(fill);
-     ammo.r+=(1-ammo.r)*warn;ammo.g+=(.24f-ammo.g)*warn;ammo.b+=(.19f-ammo.b)*warn;
+     int rgb=AmmoTint(fill,Shade.Mag);
+     fill=HudRules.MagazineFill(fill,Plugin.hollowMag.Value);
+     ammo=new Color((rgb>>16&255)/255f,(rgb>>8&255)/255f,(rgb&255)/255f,1);
     }
     int slices=fade?10:1;
     for(int i=0;i<slices;i++){
@@ -183,7 +217,7 @@ static partial class Hud {
  static float checkIcon;
  static bool iconWarn;
  static void ResetIcon(){
-  ReleaseMasks();bakeUnavailable=false;gunView=null;gunItem=null;iconWeapon=IntPtr.Zero;checkIcon=0;
+  ReleaseMasks();gunView=null;gunItem=null;iconWeapon=IntPtr.Zero;checkIcon=0;
  }
  static void RequestIcon(EFT.InventoryLogic.Weapon item){
   if(iconWeapon==item.Pointer&&iconMag==inserted&&now<checkIcon)return;

@@ -1,3 +1,15 @@
+## 1.0.6 · Magazine display and silhouette fix / 弹匣显示与剪影修复
+
+- Restored weapon, grenade and magazine silhouettes on clients missing the previous graphics call. Icon processing keeps the cache and uses deferred readback if asynchronous readback is unavailable.
+- Spare magazine icons and counts now follow the ammo counter thresholds. Default colors are white above 33%, yellow at 33% or below and red when empty.
+- F12 → HUD settings → Tactical → Hollow magazines is on by default. Turn it off for solid silhouettes while keeping ammo colors and counts.
+
+- 修复部分客户端武器、手雷和弹匣剪影退回原生彩图的问题。保留图标缓存，异步回读不可用时改为延后一帧读取。
+- 备用弹匣图标和数字与主余弹指示器使用相同阈值。默认超过 33% 为白色，剩余 33% 及以下为黄色，打空为红色。
+- F12 → HUD 设置 → 战术 → 空心弹匣，默认开启并按余弹比例填充。关闭后显示实心剪影，保留颜色提示和余弹数字。
+
+Please share feedback in the comments, especially from Fika sessions. 欢迎在评论区反馈，尤其是 Fika 联机体验。
+
 ## 1.0.5 · Weapon malfunctions, ammo and hit feedback / 枪械故障、余弹与命中反馈
 
 - A red JAM replaces the fire mode when the held firearm reports a malfunction. The label hops and sends out two hollow outlines. Release and press the trigger again to replay the warning. Clearing the fault restores the fire mode. JAM covers all reported malfunction types.
