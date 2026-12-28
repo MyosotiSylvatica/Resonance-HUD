@@ -89,7 +89,40 @@ class Test {
   if(n!=0)throw new System.Exception("length");
   System.Console.WriteLine($"Atlas bounds passed. 100k heading and counts: direct {direct} B, cached {cached} B");
  }
+ static void CheckLauncherAndLayout(){
+  if(LauncherCapacity("5e81ebcd8e146c7080625e15")!=1||LauncherCapacity("6275303a9f372d6ea97f9ec7")!=6||LauncherCapacity("639c3fbbd0446708ee622ee9")!=0)throw new System.Exception("launcher identification");
+  int cases=0;
+  for(int live=0;live<64;live++)for(int used=0;used<64;used++){
+   if((live&used)!=0)continue;
+   int total=0;
+   for(int i=0;i<6;i++){
+    int state=TubeState(live,used,i);
+    int bit=1<<i;
+    if(state!=((live&bit)!=0?1:(used&bit)!=0?2:0))throw new System.Exception("tube state");
+    if(state==1)total++;
+   }
+   if(total!=Loaded6(live))throw new System.Exception("shell count");
+   cases++;
+  }
+  for(int a=0;a<6;a++)for(int b=0;b<6;b++){
+   int d=Step6(a,b);
+   if((a+d+6)%6!=b||System.Math.Abs(d)>3)throw new System.Exception("drum step");
+  }
+  if(Step6(5,0)!=1||Step6(0,5)!=-1||EaseTurn(0)!=0||EaseTurn(1)!=1)throw new System.Exception("drum wrap");
+  float prev=0;for(int n=0;n<=100;n++){float v=EaseTurn(n*.01f);if(v<prev||v>1)throw new System.Exception("ease");prev=v;}
+  int totalMoves=0;
+  foreach(int screen in new[]{810,1080,1440,2560,3440})
+   for(int scale=50;scale<=200;scale+=5)
+    for(int dx=-4000;dx<=4000;dx+=37){
+     float x=12,right=12+320*scale*.01f;
+     float step=ShiftGroup(dx,x,right,screen);
+     if(x+step<-.001f||right+step>screen+.001f)throw new System.Exception("group escaped");
+     totalMoves++;
+    }
+  System.Console.WriteLine(cases+" drum combinations, 36 index transitions, "+totalMoves+" group moves passed");
+ }
  static void Main(){
+  CheckLauncherAndLayout();
   foreach(var (label,value) in new[]{("×1",1f),("2x",2f),("X 4.2",4.2f),("<b>6,5 Х</b>",6.5f),("× 12.0",12f)})
    if(!ZoomLabel(label,out var z)||z!=value)throw new System.Exception("zoom label "+label);
   foreach(var label in new[]{"2x3","50 m","×0","xNaN","×","AUTO","x2x","1000×","30","F-1 × 2"})

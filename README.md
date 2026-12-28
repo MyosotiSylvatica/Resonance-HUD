@@ -5,17 +5,29 @@
 A standalone client HUD for SPT 5.0.x. No server plugin or battle pass required.
 适用于 SPT 5.0.x 的独立客户端 HUD，无需服务端插件或通行证。
 
-## 1.0.6 · Magazine display and silhouette fix / 弹匣显示与剪影修复
+## 1.0.7 · HUD layout editor and standalone launchers / 布局编辑器与独立榴弹发射器
 
-- Restored weapon, grenade and magazine silhouettes on clients missing the previous graphics call. Icon processing keeps the cache and uses deferred readback if asynchronous readback is unavailable.
-- Spare magazine icons and counts now follow the ammo counter thresholds. Default colors are white above 33%, yellow at 33% or below and red when empty.
-- F12 → HUD settings → Tactical → Hollow magazines is on by default. Turn it off for solid silhouettes while keeping ammo colors and counts.
+- Move and resize 14 HUD elements in F12, including the compass, squad list, zoom, reticle, hit marker, kill banner and armor indicators. The weapon panel stays together. Shift-click to move several elements, scroll to resize and use the arrow keys to fine-tune. Select overlapping elements from the menu.
+- Set up the squad panel solo with sample teammates and matching compass markers. Fixed clipped arrows, reticles, kill previews and magnification labels in the editor.
+- FN40GL and M32A1 now have dedicated ammo displays. The six-chamber cylinder follows the game's chamber index. White means loaded, red means spent and gray means empty. Reloading changes the affected chamber immediately. The first two reserve types follow the game's ammo selector order. +N counts additional types.
+- Updated SPT patch integration, idle GUI handling and cleanup between raids. More testing is welcome, especially with Fika and mixed 40 mm loads. Please include your SPT version and reproduction steps.
 
-- 修复部分客户端武器、手雷和弹匣剪影退回原生彩图的问题。保留图标缓存，异步回读不可用时改为延后一帧读取。
-- 备用弹匣图标和数字与主余弹指示器使用相同阈值。默认超过 33% 为白色，剩余 33% 及以下为黄色，打空为红色。
-- F12 → HUD 设置 → 战术 → 空心弹匣，默认开启并按余弹比例填充。关闭后显示实心剪影，保留颜色提示和余弹数字。
+- F12 布局编辑器支持单独移动和缩放 14 个元素，包括罗盘、队友栏、倍率、准星、命中、击杀及护甲提示。武器栏保持整体。Shift + 单击多选后可一起拖动，滚轮缩放，方向键微调，重叠时可从列表选取。
+- 单人也能通过模拟队友及对应罗盘标记调整布局。修复编辑器中箭头、准星、击杀提示和倍率显示不全的问题。
+- FN40GL 和 M32A1 新增专属弹药显示。六仓转轮跟随游戏仓位旋转，白色为实弹，红色为已击发，灰色为空仓。装卸直接更新对应仓位。备用弹药按游戏选择器顺序显示前两种，+N 表示其他弹种数。
+- 更新 SPT 补丁接入方式、空闲界面处理及跨局缓存清理。欢迎反馈，尤其是 Fika 联机及 40 毫米混装弹药的表现，请附 SPT 版本和复现步骤。
 
-Please share feedback in the comments, especially from Fika sessions. 欢迎在评论区反馈，尤其是 Fika 联机体验。
+### Layout mockups · 布局示意图
+
+**Illustrations with sample data. The in-game controls may differ.** / 以下为模拟数据示意图，具体控件以游戏内为准。
+
+![Multi-select / 多选拖动](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.7/media/HUD-layout-group.png)
+
+![Compass at 125% / 罗盘缩放](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.7/media/HUD-layout-compass.png)
+
+### Cylinder animation simulation · 转轮动画模拟
+
+![M32A1 simulation / 转轮模拟](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.7/media/M32-rotation.gif)
 
 ### Weapon alerts · 武器提示
 
@@ -76,6 +88,8 @@ Feedback is welcome in the comments. For bugs, include your SPT version and step
 ## Build / 构建
 
 Use PowerShell, the .NET SDK Roslyn compiler and a local SPT installation with generated BepInEx interop assemblies. Run from the repository folder. / 使用 PowerShell、.NET SDK 的 Roslyn 编译器和已生成 BepInEx 互操作程序集的本地 SPT 客户端，在仓库目录运行。
+
+Download SPTushonka.Analyzers.IL2CPP 1.3.5.1-48982.8 from the SPT NuGet feed and extract the package into ./analyzer/ before building. / 编译前将上述分析器包解压到 ./analyzer/。
 
     ./build.ps1 -root 'D:\SPT' -compiler 'C:\path\to\Roslyn\bincore\csc.dll'
 

@@ -11,13 +11,6 @@ static partial class Hud {
  static bool cracked,armorWarning;
  const int ShieldBlue=0x70d6ff,ShieldAmber=0xffbf54,ShieldRed=0xff6059;
  static readonly Texture2D[] shields=new Texture2D[2];
- static void HookArmor(){
-  try{
-   patches.Patch(AccessTools.Method(typeof(ArmorComponent),"ApplyDamage"),
-    prefix:new HarmonyMethod(typeof(Hud),nameof(ArmorBefore)),
-    postfix:new HarmonyMethod(typeof(Hud),nameof(ArmorAfter)));
-  }catch(Exception e){Debug.LogWarning("[Resonance HUD] armor hook "+e.Message);}
- }
  static void ArmorBefore(ArmorComponent __instance,out bool __state){
   __state=false;
   try{__state=local!=null&&(Feedback.Enabled||Plugin.hits.Value&&(Plugin.armor.Value||Plugin.hitStyle.Value==HitStyle.Alternative))&&!__instance.IsDestroyed&&__instance.Repairable?.Durability>0;}
@@ -59,11 +52,11 @@ static partial class Hud {
  }
  static void DrawShields(float x,float y,float cxScreen,float cyScreen,float factor)=>
   PaintShields(x,y,cxScreen,cyScreen,Time.unscaledTime-armorTime,cracked,Time.unscaledTime-selfTime,factor);
- static void PaintShields(float x,float y,float cxScreen,float cyScreen,float enemyAge,bool splitArmor,float ownAge,float factor){
+ static void PaintShields(float x,float y,float cxScreen,float cyScreen,float enemyAge,bool splitArmor,float ownAge,float factor,bool placedShield=false,float ownScale=1){
   void Show(float age,float life,bool split,bool own,int color){
    if(age<0||age>=life)return;
    float a=Mathf.Clamp01((life-age)/.2f);
-   float size=(own?26:20*factor)*(1+.18f*Mathf.Exp(-age*14));
+   float size=(own?26*ownScale:20*factor)*(1+.18f*Mathf.Exp(-age*14));
    float cx=own?cxScreen:x+40*factor,cy=own?cyScreen+52:y;
    if(!own&&Plugin.clearSight.Value){
     float duration=split?.48f:.24f;
@@ -71,6 +64,7 @@ static partial class Hud {
     a=Mathf.Clamp01((duration-age)/.14f)*(split?.92f:.72f);
     size=16*factor;cx=x+Mathf.Max(34,47*factor);cy=y+14*factor;
    }
+   if(placedShield){cx=own?cxScreen:x;cy=own?cyScreen:y;}
    a*=Plugin.strength[own?6:split?2:1].Value*.01f;
    if(a<=0)return;
    var image=Shield(split);

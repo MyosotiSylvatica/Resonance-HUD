@@ -335,11 +335,11 @@ static partial class Hud {
   10=>Plugin.L("Regen","恢复","Реген."),
   _=>Plugin.L("Stim","针剂","Стим.")
  };
- static void SquadList(float x,float yaw,float opacity){
+ static void SquadList(float x,float yaw,float opacity,bool demo=false){
   int row=0;
-  foreach(var f in friends){
-   if(!f.present||!f.actor||row>=4)continue;
-   var delta=f.actor.Position-me.Position;
+  foreach(var f in demo?demoFriends:friends){
+   if(!demo&&(!f.present||!f.actor)||row>=4)continue;
+   var delta=demo?SampleDirection(row,yaw):f.actor.Position-me.Position;
    int meters=Mathf.RoundToInt(delta.magnitude);
    if(meters!=f.meters){f.meters=meters;f.range=meters+" m";}
    float y=row++*62;
@@ -359,9 +359,9 @@ static partial class Hud {
     float angle=HudRules.Offset(yaw,Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg);
     var saved=GUI.matrix;
     try{
-     GUI.matrix=saved*Matrix4x4.TRS(new Vector3(center.x,center.y,0),Quaternion.Euler(0,0,angle),Vector3.one);
-     GUI.color=new Color(0,0,0,.8f);GUI.DrawTexture(new Rect(-11,-11,22,22),ArrowMask());
-     GUI.color=Ink(Shade.Squad,new Color(.57f,.99f,.88f));GUI.DrawTexture(new Rect(-9,-9,18,18),ArrowMask());
+     GUI.matrix=saved*Matrix4x4.TRS(new Vector3(center.x,center.y,0),Quaternion.Euler(0,0,angle),Vector3.one)*Matrix4x4.Translate(new Vector3(-12,-12,0));
+     GUI.color=new Color(0,0,0,.8f);GUI.DrawTexture(new Rect(1,1,22,22),ArrowMask());
+     GUI.color=Ink(Shade.Squad,new Color(.57f,.99f,.88f));GUI.DrawTexture(new Rect(3,3,18,18),ArrowMask());
     }finally{GUI.matrix=saved;}
    }else Box(center.x-2,center.y-2,4,4,Tint(Shade.Squad,0x91f5d5));
    Box(x+30,y+37,66,18,0x071217,.74f);
@@ -458,11 +458,16 @@ static partial class Hud {
   GUI.color=prior;
  }
  static readonly string[] pinMeters=new string[2048];
- static void Pins(float cx,float h){
+ static Vector3 SampleDirection(int row,float yaw){
+  float angle=(yaw+(row==0?-38:row==1?22:123))*Mathf.Deg2Rad;
+  return new Vector3(Mathf.Sin(angle),0,Mathf.Cos(angle))*(row==0?7:row==1?23:40);
+ }
+ static void Pins(float cx,float h,bool demo=false){
   pinPositions.Clear();
-  foreach(var f in friends){
-   var p=f.actor;if(!p||!f.present)continue;
-   var d=p.Position-me.Position;
+  int sampleRow=0;
+  foreach(var f in demo?demoFriends:friends){
+   var p=f.actor;if(!demo&&(!p||!f.present))continue;
+   var d=demo?SampleDirection(sampleRow++,bearing):p.Position-me.Position;
    if(d.sqrMagnitude<.01f)continue;
    float delta=HudRules.Offset(bearing,Mathf.Atan2(d.x,d.z)*Mathf.Rad2Deg);
    float x=cx+Mathf.Clamp(delta,-60,60)*4.5f;
@@ -499,7 +504,7 @@ static partial class Hud {
    anchor=new Vector2(x,y);
    float opacity=Plugin.hits.Value&&Plugin.clearSight.Value&&Plugin.dimReticle.Value?
     HudRules.AimOpacity(Time.unscaledTime-pulseAt,pulseKind,Plugin.hitX.Value,Plugin.hitY.Value):1;
-   ReticleAt(x,y,Plugin.reticle.Value,opacity);
+   DrawReticleAt(anchor+placed[9].center-new Vector2(w/2,h/2),placed[9].width/42,opacity);
    if(!projectionLogged){
     projectionLogged=true;
     Debug.Log("[Resonance HUD] view "+cam.name+" rect="+cam.rect+" screen="+Screen.width+"x"+Screen.height+" muzzle="+x/w+","+y/h);

@@ -1,3 +1,15 @@
+## 1.0.7 · HUD layout editor and standalone launchers / 布局编辑器与独立榴弹发射器
+
+- Move and resize 14 HUD elements in F12, including the compass, squad list, zoom, reticle, hit marker, kill banner and armor indicators. The weapon panel stays together. Shift-click to move several elements, scroll to resize and use the arrow keys to fine-tune. Select overlapping elements from the menu.
+- Set up the squad panel solo with sample teammates and matching compass markers. Fixed clipped arrows, reticles, kill previews and magnification labels in the editor.
+- FN40GL and M32A1 now have dedicated ammo displays. The six-chamber cylinder follows the game's chamber index. White means loaded, red means spent and gray means empty. Reloading changes the affected chamber immediately. The first two reserve types follow the game's ammo selector order. +N counts additional types.
+- Updated SPT patch integration, idle GUI handling and cleanup between raids. More testing is welcome, especially with Fika and mixed 40 mm loads. Please include your SPT version and reproduction steps.
+
+- F12 布局编辑器支持单独移动和缩放 14 个元素，包括罗盘、队友栏、倍率、准星、命中、击杀及护甲提示。武器栏保持整体。Shift + 单击多选后可一起拖动，滚轮缩放，方向键微调，重叠时可从列表选取。
+- 单人也能通过模拟队友及对应罗盘标记调整布局。修复编辑器中箭头、准星、击杀提示和倍率显示不全的问题。
+- FN40GL 和 M32A1 新增专属弹药显示。六仓转轮跟随游戏仓位旋转，白色为实弹，红色为已击发，灰色为空仓。装卸直接更新对应仓位。备用弹药按游戏选择器顺序显示前两种，+N 表示其他弹种数。
+- 更新 SPT 补丁接入方式、空闲界面处理及跨局缓存清理。欢迎反馈，尤其是 Fika 联机及 40 毫米混装弹药的表现，请附 SPT 版本和复现步骤。
+
 ## 1.0.6 · Magazine display and silhouette fix / 弹匣显示与剪影修复
 
 - Restored weapon, grenade and magazine silhouettes on clients missing the previous graphics call. Icon processing keeps the cache and uses deferred readback if asynchronous readback is unavailable.

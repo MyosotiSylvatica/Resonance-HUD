@@ -17,7 +17,8 @@ public sealed partial class Plugin {
  static void Replay(int kind){
   sample=kind;played=-1;sampleAt=Time.realtimeSinceStartup;
  }
- static void DrawStyles(ConfigEntryBase entry){
+ static void DrawStyles(ConfigEntryBase entry){try{DrawStylesCore(entry);}catch(Exception e){expanded=false;Warn(e);}}
+ static void DrawStylesCore(ConfigEntryBase entry){
   if(!GUILayout.Button(L("Open HUD settings","打开 HUD 设置","Настройки HUD")))return;
   foreach(var info in IL2CPPChainloader.Instance.Plugins.Values){
    var instance=info.Instance;
@@ -45,7 +46,8 @@ public sealed partial class Plugin {
   }catch(Exception e){expanded=false;Debug.LogWarning("[Resonance HUD] settings "+e.Message);}
   finally{GUI.color=c;}
  }
- static void Panel(int id){
+ static void Panel(int id){try{PanelCore(id);}catch(Exception e){expanded=false;Warn(e);}}
+ static void PanelCore(int id){
   var saved=GUI.matrix;
   var color=GUI.color;
   try{
@@ -287,18 +289,40 @@ public sealed partial class Plugin {
  }
 
  internal sealed class Place { internal ConfigEntry<int> X,Y,Size; }
- internal static readonly Place[] places=new Place[6];
+ internal static readonly Place[] places=new Place[14];
  internal static readonly int[] draftX=new int[places.Length],draftY=new int[places.Length],draftSize=new int[places.Length];
  static bool arranging,lowerTools,resizing;
  static int selected,drag=-1;
  static Vector2 origin;
  static Rect initial;
+ static readonly Rect[] groupStart=new Rect[places.Length];
+ static int selection;
+ static bool listOpen;
+ static string PartName(int i)=>i switch{
+  0=>L("Health","生命","Здоровье"),1=>L("Energy","能量","Энергия"),2=>L("Water","水分","Вода"),
+  3=>L("Weapon","武器组","Оружие"),4=>L("Weight","负重","Вес"),5=>L("Grenade","手雷","Граната"),
+  6=>L("Compass","罗盘","Компас"),7=>L("Squad","队友栏","Отряд"),8=>L("Zoom","倍率","Кратность"),
+  9=>L("Reticle","准星","Прицел"),10=>L("Hit","命中","Попадание"),11=>L("Kill","击杀","Убийство"),
+  12=>L("Self armor","自身护甲","Своя броня"),_=>L("Target armor","目标护甲","Броня цели")};
+ static bool Picked(int i)=>(selection&(1<<i))!=0;
+ static void Pick(int i,bool add){
+  if(add){
+   selection^=1<<i;
+   if(selection==0)selection=1<<i;
+   if(!Picked(i))for(int j=0;j<places.Length;j++)if(Picked(j)){i=j;break;}
+  }else selection=1<<i;
+  selected=i;
+ }
+ static void ResetPlace(int i){
+  draftX[i]=draftY[i]=i==10||i==11?0:-1;
+  draftSize[i]=HudRules.LayoutScale(i);
+ }
  static GUI.WindowFunction editor;
  static void BeginLayout(){
   for(int i=0;i<places.Length;i++){
    draftX[i]=places[i].X.Value;draftY[i]=places[i].Y.Value;draftSize[i]=places[i].Size.Value;
   }
-  selected=page==5?5:0;drag=-1;lowerTools=false;arranging=true;
+  Pick(page==5?5:0,false);listOpen=false;drag=-1;lowerTools=false;arranging=true;
  }
  static void StoreLayout(){
   for(int i=0;i<places.Length;i++){
@@ -306,7 +330,9 @@ public sealed partial class Plugin {
   }
   arranging=false;drag=-1;
  }
- static void EditLayout(int id){
+ static void EditLayout(int id){try{EditLayoutCore(id);}catch(Exception e){expanded=false;Warn(e);}}
+ static void EditLayoutCore(int id){
+  var background=GUI.backgroundColor;
   var matrix=GUI.matrix;var color=GUI.color;
   try{
    var e=Event.current;
@@ -317,24 +343,50 @@ public sealed partial class Plugin {
     if(e.type!=EventType.Repaint)return;
     GUI.color=ink;GUI.DrawTexture(r,Texture2D.whiteTexture);GUI.color=Color.white;
    }
-   Paint(new Rect(0,0,W,H),new Color(.025f,.055f,.065f,.85f));
-   Hud.Widgets(W,H,true);
+   Paint(new Rect(0,0,W,H),new Color(.025f,.055f,.065f,.68f));
+   var grid=new Color(.5f,.94f,.85f,.2f);
+   for(int x=0;x<W;x+=16)Paint(new Rect(x,H/2,7,1),grid);
+   for(int y=0;y<H;y+=16)Paint(new Rect(W/2,y,1,7),grid);
+   Hud.Widgets(W,H,true);Hud.ExtraWidgets(W,H,true,new Vector2(W/2,H/2));
    float tx=(W-876)/2,ty=lowerTools?H-116:12;
    var tools=new Rect(tx,ty,876,104);
    var accent=new Color(.44f,.94f,.8f);
    for(int i=0;i<places.Length;i++){
     var r=Hud.placed[i];
-    var line=i==selected?accent:new Color(.78f,.85f,.92f,.44f);
+    var line=Picked(i)?accent:new Color(.78f,.85f,.92f,.44f);
     Paint(new Rect(r.x,r.y,r.width,1),line);Paint(new Rect(r.x,r.yMax-1,r.width,1),line);
     Paint(new Rect(r.x,r.y,1,r.height),line);Paint(new Rect(r.xMax-1,r.y,1,r.height),line);
+    if((Picked(i)||i==7)&&e.type==EventType.Repaint){
+     float tagY=r.y>25?r.y-23:r.yMax+1;
+     if(i<3||i==4){
+      float side=r.x>103?r.x-102:r.xMax+2;
+      Paint(new Rect(side,r.y,100,21),new Color(.03f,.1f,.12f,.92f));GUI.Label(new Rect(side+4,r.y,96,21),PartName(i));
+     }else{
+      Paint(new Rect(r.x,tagY,112,21),new Color(.03f,.1f,.12f,.92f));GUI.Label(new Rect(r.x+4,tagY,108,21),i==7?L("Squad · demo","队友栏 · 模拟","Отряд · демо"):PartName(i));
+     }
+    }
     Paint(new Rect(r.xMax-10,r.yMax-10,10,10),line);
    }
    void Move(int i,float x,float y,int size){
     draftSize[i]=Math.Clamp(size,50,200);
     var basis=Hud.defaults[i];
     float scale=draftSize[i]*.01f;
+    if(i==10||i==11){
+     float w=basis.width*scale,h=basis.height*scale;
+     draftX[i]=Mathf.RoundToInt(Mathf.Clamp(x,0,W-w)+w/2-W/2);
+     draftY[i]=Mathf.RoundToInt(Mathf.Clamp(y,0,H-h)+h/2-(i==10?H/2:H*718/1080));
+     return;
+    }
     draftX[i]=HudRules.EncodeAxis(x,W-basis.width*scale);
     draftY[i]=HudRules.EncodeAxis(y,H-basis.height*scale);
+   }
+   void MoveGroup(float dx,float dy){
+    float x=W,y=H,right=0,bottom=0;
+    for(int j=0;j<places.Length;j++)if(Picked(j)){
+     var r=groupStart[j];x=Math.Min(x,r.x);y=Math.Min(y,r.y);right=Math.Max(right,r.xMax);bottom=Math.Max(bottom,r.yMax);
+    }
+    dx=HudRules.ShiftGroup(dx,x,right,W);dy=HudRules.ShiftGroup(dy,y,bottom,H);
+    for(int j=0;j<places.Length;j++)if(Picked(j))Move(j,groupStart[j].x+dx,groupStart[j].y+dy,draftSize[j]);
    }
    void Zoom(int i,int delta){
     var r=Hud.placed[i];var b=Hud.defaults[i];
@@ -348,46 +400,66 @@ public sealed partial class Plugin {
      var b=Hud.defaults[drag];
      float ratio=((initial.width+d.x)*b.width+(initial.height+d.y)*b.height)/(b.width*b.width+b.height*b.height);
      Move(drag,initial.x,initial.y,Mathf.RoundToInt(ratio*100));
-    }else Move(drag,initial.x+d.x,initial.y+d.y,draftSize[drag]);
+    }else if(d.sqrMagnitude>0||e.type==EventType.MouseDrag)MoveGroup(d.x,d.y);
     if(e.type==EventType.MouseUp)drag=-1;
     e.Use();return;
    }
-   if(!tools.Contains(mouse)&&(e.type==EventType.ScrollWheel||e.type==EventType.MouseDown&&e.button==0)){
-    int i=Hud.placed[selected].Contains(mouse)?selected:-1;
-    for(int j=places.Length-1;j>=0&&i<0;j--)if(Hud.placed[j].Contains(mouse))i=j;
+   var menu=new Rect(tx+10,lowerTools?ty-244:ty+104,352,244);
+   if(listOpen&&e.type==EventType.MouseDown&&!menu.Contains(mouse)&&!tools.Contains(mouse)){listOpen=false;e.Use();return;}
+   if(!listOpen&&!tools.Contains(mouse)&&(e.type==EventType.ScrollWheel||e.type==EventType.MouseDown&&e.button==0)){
+    int i=Hud.placed[selected].Contains(mouse)&&!e.shift?selected:-1;
+    if(i<0){
+     float best=float.MaxValue;
+     for(int j=0;j<places.Length;j++){
+      var r=Hud.placed[j];if(!r.Contains(mouse))continue;
+      float area=r.width*r.height;
+      if(area<best){best=area;i=j;}
+     }
+    }
     if(i>=0){
-     selected=i;
+     if(e.shift&&e.type==EventType.MouseDown){Pick(i,true);e.Use();return;}
+     if(!Picked(i))Pick(i,false);else selected=i;
      if(e.type==EventType.ScrollWheel)Zoom(i,e.delta.y<0?5:-5);
      else{
-      drag=i;initial=Hud.placed[i];origin=mouse;
+      Array.Copy(Hud.placed,groupStart,places.Length);drag=i;initial=Hud.placed[i];origin=mouse;
       resizing=initial.xMax-mouse.x<=16&&initial.yMax-mouse.y<=16;
      }
      e.Use();return;
     }
    }
    Paint(tools,new Color(.045f,.09f,.11f,.98f));
-   string Name(int i)=>i switch{0=>L("Health","生命值","Здоровье"),1=>L("Energy","能量","Энергия"),2=>L("Water","水分","Вода"),3=>L("Weapon","武器组","Оружие"),5=>L("Grenade","手雷","Граната"),_=>L("Weight","负重","Вес")};
+   Paint(new Rect(tx,ty,876,2),accent);
    bool Button(float x,float y,float width,string label)=>GUI.Button(new Rect(tx+x,ty+y,width,34),label);
-   for(int i=0;i<places.Length;i++){
-    if(Button(10+70*i,8,67,Name(i)))selected=i;
-    if(i==selected)Paint(new Rect(tx+10+i*70,ty+39,67,3),accent);
+   int count=0;for(int i=0;i<places.Length;i++)if(Picked(i))count++;
+   GUI.Label(new Rect(tx+12,ty+17,115,25),L("HUD layout","HUD 布局","Разметка"));
+   if(Button(125,9,145,(count>1?L("Group ","多选 ","Группа ")+count:PartName(selected))+"  v"))listOpen=!listOpen;
+   if(Button(280,9,36,"−"))Zoom(selected,-5);
+   GUI.Label(new Rect(tx+327,ty+16,56,25),draftSize[selected]+"%");
+   if(Button(380,9,36,"+"))Zoom(selected,5);
+   if(Button(425,9,102,L("Reset selected","复位所选","Сбросить")))for(int i=0;i<places.Length;i++)if(Picked(i))ResetPlace(i);
+   if(Button(532,9,118,L("Move toolbar","移动工具栏","Сдвиг меню")))lowerTools=!lowerTools;
+   if(Button(655,9,110,L("Reset all","全部复位","Сбросить всё")))for(int i=0;i<places.Length;i++)ResetPlace(i);
+   if(Button(770,9,94,L("Cancel","取消","Отмена")))arranging=false;
+   GUI.Label(new Rect(tx+14,ty+58,748,40),L("Drag to move  /  Wheel to resize  /  Shift + click to group  /  Arrows to nudge  ·  Sample data",
+    "拖动移动    /    滚轮缩放    /    Shift + 单击多选    /    方向键微调       ·       单人编辑时使用模拟数据",
+    "Перетащить  /  Масштаб колесом  /  Shift + клик — группа  /  Стрелки — шаг  ·  Пример"));
+   GUI.backgroundColor=accent;
+   if(Button(752,56,112,L("Save layout","保存布局","Сохранить")))StoreLayout();
+   GUI.backgroundColor=background;
+   if(listOpen){
+    Paint(menu,new Color(.045f,.09f,.11f,.99f));
+    for(int j=0;j<places.Length;j++){
+     var box=new Rect(menu.x+6+j%2*172,menu.y+4+j/2*34,168,32);
+     if(GUI.Button(box,(Picked(j)?"✓ ":"")+PartName(j))){Pick(j,e.shift);listOpen=e.shift;}
+    }
    }
-   if(Button(438,8,36,"−"))Zoom(selected,-5);
-   GUI.Label(new Rect(tx+483,ty+14,65,26),draftSize[selected]+"%");
-   if(Button(542,8,36,"+"))Zoom(selected,5);
-   if(Button(588,8,124,L("Reset item","复位当前","Сбросить"))){draftX[selected]=draftY[selected]=-1;draftSize[selected]=HudRules.DefaultScale;}
-   if(Button(719,8,146,L("Move toolbar","移动工具栏","Сдвинуть меню")))lowerTools=!lowerTools;
-   GUI.Label(new Rect(tx+13,ty+54,474,44),L("Drag to move · Wheel / corner to resize · Arrows to nudge","拖动移动 · 滚轮或拖动右下角缩放 · 选中后可用方向键微调","Перетаскивание · Масштаб колёсиком или за угол"));
-   if(Button(490,56,130,L("Reset all","全部复位","Сбросить всё")))for(int i=0;i<places.Length;i++){draftX[i]=draftY[i]=-1;draftSize[i]=HudRules.DefaultScale;}
-   if(Button(626,56,115,L("Cancel","取消","Отмена")))arranging=false;
-   if(Button(747,56,118,L("Save","保存","Сохранить")))StoreLayout();
    if(e.type==EventType.KeyDown){
     int dx=e.keyCode==KeyCode.LeftArrow?-1:e.keyCode==KeyCode.RightArrow?1:0;
     int dy=e.keyCode==KeyCode.UpArrow?-1:e.keyCode==KeyCode.DownArrow?1:0;
-    if(dx!=0||dy!=0){var r=Hud.placed[selected];Move(selected,r.x+dx,r.y+dy,draftSize[selected]);e.Use();}
+    if(dx!=0||dy!=0){Array.Copy(Hud.placed,groupStart,places.Length);MoveGroup(dx/k,dy/k);e.Use();}
    }
   }catch(Exception ex){arranging=false;Debug.LogWarning("[Resonance HUD] layout "+ex.Message);}
-  finally{GUI.matrix=matrix;GUI.color=color;}
+  finally{GUI.backgroundColor=background;GUI.matrix=matrix;GUI.color=color;}
  }
 }
 
