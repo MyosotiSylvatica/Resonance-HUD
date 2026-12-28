@@ -2,10 +2,20 @@
 
 ## Resonance HUD
 
-A standalone client HUD for SPT 5.0.x. No server plugin or battle pass required.  
+A standalone client HUD for SPT 5.0.x. No server plugin or battle pass required.
 适用于 SPT 5.0.x 的独立客户端 HUD，无需服务端插件或通行证。
 
 ### Weapon and grenades · 武器与手雷
+
+![Continuous and stepped zoom with load warnings](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.4/media/zoom.gif)
+
+**Animation demo.** Smooth zoom updates in tenths. Stepped changes roll vertically. The lightning bolt and arrows show increasing load penalties.
+**动画演示。** 无级变倍按 0.1× 更新，分档切换时数字上下滚动。闪电和向下箭头提示负重惩罚档位。
+
+![Switching to the underbarrel launcher](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.4/media/launcher.gif)
+
+**Animation demo.** Switch to the underbarrel launcher to see the loaded grenade count in place of rifle ammo.
+**动画演示。** 切换至下挂榴弹发射器时，步枪余弹位置改为榴弹剪影与装填数量。
 
 ![Left and right alignment with EMPTY preview](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.4/media/weapon.png)
 
@@ -17,7 +27,7 @@ A standalone client HUD for SPT 5.0.x. No server plugin or battle pass required.
 
 ![Vitals in game](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.0.4/media/vitals.png)
 
-**In game.** Customize colors in F12. Overweight warnings show one to three arrows. Drag and resize health, energy, hydration and weight separately. Weight markers reflect your character's thresholds. Prefer icons? Try Classic.  
+**In game.** Customize colors in F12. Overweight warnings show one to three arrows. Drag and resize health, energy, hydration and weight separately. Weight markers reflect your character's thresholds. Prefer icons? Try Classic.
 **实机截图。** F12 可分项调色，超重时显示一至三个向下箭头。生命、能量、水分和负重可以独立拖动和缩放。负重分段按角色阈值变化，也可切换经典图标样式。
 
 ### Squad and hit feedback · 队友与命中反馈
@@ -27,15 +37,15 @@ A standalone client HUD for SPT 5.0.x. No server plugin or battle pass required.
 **Sample data.** The arrow points towards your teammate relative to your view. The panel shows range, health and supported effects. Use outlines only with your host's permission. Fika compatibility testing passed for 1.0.3.<br>
 **模拟数据。** 指针按视角显示队友方向，列表提供距离、血量和可读取的状态。请征得房主同意后再使用队友轮廓。1.0.3 已通过 Fika 兼容性测试。
 
-Choose from six muzzle reticles and preview eight hit and kill effects in the main menu. Adjust sounds, size and placement. The reticle follows the muzzle and does not predict bullet drop.  
+Choose from six muzzle reticles and preview eight hit and kill effects in the main menu. Adjust sounds, size and placement. The reticle follows the muzzle and does not predict bullet drop.
 可选六种枪口准星，主菜单可预览八种命中和击杀效果并调节音量、大小和位置。准星沿枪口投射，不预测弹道下坠。
 
 ### Installation · 安装
 
-Close the game and merge the ZIP's **BepInEx** folder into the game root. Keep only one ResonanceHUD.dll. Open **F12 → Echo-ResonanceHUD → Open HUD settings**. Settings are available in English, Chinese and Russian.  
+Close the game and merge the ZIP's **BepInEx** folder into the game root. Keep only one ResonanceHUD.dll. Open **F12 → Echo-ResonanceHUD → Open HUD settings**. Settings are available in English, Chinese and Russian.
 关闭游戏，把压缩包内的 **BepInEx** 合并到游戏根目录。升级时只保留一份 ResonanceHUD.dll。按 **F12 → Echo-ResonanceHUD → Open HUD settings**，可切换中英俄三语。
 
-Feedback is welcome in the comments. For bugs, include your SPT version and steps to reproduce.  
+Feedback is welcome in the comments. For bugs, include your SPT version and steps to reproduce.
 欢迎在评论区留下建议。反馈问题时请附上 SPT 版本和复现步骤。
 
 ## Build / 构建
