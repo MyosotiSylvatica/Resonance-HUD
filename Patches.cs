@@ -22,8 +22,8 @@ static partial class Hud {
   patched=true;
   Install<LooseStart>();Install<MagazineStart>();Install<QuickMagazineStart>();Install<MagFeed>();Install<ChamberFeed>();Install<ChamberShot>();Install<ChamberEject>();Install<Trigger>();Install<Zero>();Install<FirePanel>();Install<Message>();Install<Optic>();Install<ArmorHook>();Install<KillHook>();
   var fika=Type.GetType("Fika.Core.Main.Players.FikaPlayer, Fika.Core",false);
-  Install<BaseShot>();Install<BaseDamage>();
-  if(fika!=null){Install<FikaShot>();Install<FikaDamage>();Install<ObservedShot>();Install<ObservedDamage>();}
+  Install<TeamFire>();Install<BaseShot>();Install<BaseDamage>();
+  if(fika!=null){Install<RemoteFire>();Install<FikaShot>();Install<FikaDamage>();Install<ObservedShot>();Install<ObservedDamage>();}
  }
  static void ReloadAction(Player.FirearmController fc,bool loose){
   if(!Plugin.MainThread)return;
@@ -148,6 +148,25 @@ static partial class Hud {
   [PatchPostfix] static void Postfix(BaseStatisticsManager __instance,KillSample __state){
    if(!Plugin.MainThread)return;
    try{AfterKill(__instance,__state);}catch(Exception e){Plugin.Warn(e);}
+  }
+ }
+ sealed class RemoteFire:ModulePatch {
+  protected override MethodBase GetTargetMethod()=>AccessTools.DeclaredMethod(Type.GetType("Fika.Core.Main.ObservedClasses.HandsControllers.ObservedFirearmController, Fika.Core",true),"HandleShotInfoPacket");
+  [PatchPostfix] static void Postfix(Player.FirearmController __instance){
+   if(!Plugin.MainThread||friends.Count==0)return;
+   try{
+    if(!Plugin.compass.Value||!Plugin.markers.Value)return;
+    foreach(var f in friends)if(f.present&&f.actor&&f.actor.HandsController?.Pointer==__instance.Pointer){
+     TrackEvent(f.actor,true);break;
+    }
+   }catch(Exception e){Plugin.Warn(e);}
+  }
+ }
+ sealed class TeamFire:ModulePatch {
+  protected override MethodBase GetTargetMethod()=>AccessTools.DeclaredMethod(typeof(Player),"OnMakingShot");
+  [PatchPostfix] static void Postfix(Player __instance){
+   if(!Plugin.MainThread||friends.Count==0)return;
+   try{TrackEvent(__instance,true);}catch(Exception e){Plugin.Warn(e);}
   }
  }
  sealed class BaseShot:ModulePatch {

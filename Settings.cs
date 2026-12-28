@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using BepInEx.Configuration;
 using BepInEx.Unity.IL2CPP;
 using UnityEngine;
@@ -240,7 +240,7 @@ public sealed partial class Plugin {
     Toggle(1,hollowMag,L("Hollow magazines · show remaining fill","空心弹匣 · 按余弹比例填充","Контуры магазинов · заполнение по остатку"));
     Toggle(0,weapon,L("Weapon","武器","Оружие"));Toggle(2,hideNativeAmmo,L("Hide native zoom, zeroing, ammo and mode","隐藏原版倍率、归零、查弹和射击模式","Скрыть подсказки кратности, пристрелки, патронов и режима огня"));
     Toggle(3,aim,L("Muzzle reticle","枪口准星","Прицел по стволу"));Toggle(4,team,L("Top-left squad list","左上角队友列表","Список отряда слева вверху"));Toggle(5,compass,L("Compass","罗盘","Компас"));
-    Toggle(6,markers,L("Compass teammates","罗盘队友","Отряд на компасе"));Toggle(7,outlines,L("Team outlines","队友轮廓","Контуры союзников"));
+    Toggle(6,markers,L("Compass teammates","罗盘队友","Отряд на компасе"));Toggle(7,outlines,L("Team outlines / ADS markers","队友轮廓 / 开镜角标","Контуры / метки в прицеле"));
    }else if(page==6){PalettePanel(Fill,teal);
    }else if(page==5){
     Toggle(0,grenades,L("Grenade silhouette and count","手雷剪影和数量","Силуэт и количество гранат"));
@@ -552,7 +552,7 @@ public sealed partial class Plugin {
   if(next!=v)pending=next;
   if(GUIUtility.hotControl==0)CommitTint();
   if(chosen==(int)Shade.Pin&&Event.current.type==EventType.Repaint){
-   Hud.DrawPin(701,180,-1,next);Hud.DrawPin(712,180,0,next);Hud.DrawPin(739,180,0,next);Hud.DrawPin(750,180,1,next);
+   Hud.DrawPin(710,180,1,next);Hud.DrawPin(739,180,4,next);
   }
   if(GUI.Button(new Rect(301,410,224,40),L("Reset selected","当前项恢复默认","Сбросить цвет")))cfg.Value=-1;
   if(GUI.Button(new Rect(533,410,229,40),L("Reset all colors","全部配色恢复默认","Сбросить все цвета")))

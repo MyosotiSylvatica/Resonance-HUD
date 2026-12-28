@@ -1,31 +1,60 @@
-## 1.1.0 · Magazine and squad layout fixes
+# Resonance HUD · Changelog / 更新记录
+
+## 1.1.1 · Tactical compass and squad feedback
+
+- **Compass** — Turns and combat expand the scale. A red arc shows the approximate direction of incoming bullet hits in 15° steps. Nearby bearings merge into a diamond with up to three chevrons. Distances stay on the squad panel.
+- **Squad** — Orange flashes indicate firing. A red pulse signals damage, a hollow red marker means health below 40%, and a gray cross briefly marks a confirmed death. After Fika confirms extraction, the card folds into a line and fades. Other players keep their numbers.
+- **Visibility and performance** — Aiming replaces outlines with overhead triangles. Hip fire switches to triangles beyond 100 m and restores outlines within 95 m. The HUD shares position samples and staggers health checks and mesh refreshes.
+
+**Testing** — Offline checks passed. Live Fika behavior, scope alignment and frame times still need testing. Please include your SPT and Fika versions, host or client role, map and squad size when reporting issues.
+
+## 1.1.1 · 战术罗盘与小队反馈
+
+- **罗盘** — 转向或交战时展开，平静后收起。子弹命中时红弧按 15° 分档提示大致来向。相近方位的队友合并为菱形，每多一人增加一档箭头，最多三档。距离保留在队友栏。
+- **小队** — 橙闪表示开火，红色脉冲表示受伤，红色空心表示生命低于 40%，灰叉短暂标记确认阵亡的队友。Fika 确认撤离后，队友卡片缩成亮线并淡出，其他队友保留原编号。
+- **视野与性能** — 开镜时用头顶倒三角替代轮廓。腰射时超过 100 米切换角标，回到 95 米内恢复轮廓。共享位置读数，错开血量采样和轮廓模型刷新。
+
+**测试情况** — 已通过离线检查，Fika 实战、倍镜定位和帧时间仍需验证。欢迎反馈，请附 SPT 和 Fika 版本、主客机、地图及队伍人数。
+
+[Offline previews · 动画示意](README.md)
+
+<details>
+<summary>1.1.0 · Magazine and squad layout fixes / 弹匣与队友栏</summary>
+
+### 1.1.0 · Magazine and squad layout fixes
 
 - **Quick reloads** — Only compatible magazines directly in the tactical rig or pockets appear on the HUD. Backpack magazines no longer inflate the count. Loose ammo counts and totals follow the same rule. Reload priority applies only to accessible stacks.
 - **Spare magazines** — Fixed clipped magazine icons, fill bars and round counts on weapons such as the TRG M10. When both spare magazines and loose ammunition are available, the magazines use a compact row above the loose rounds. With no loose rounds, magazines keep the full-height layout.
 - **Squad panel** — The health readout and status badges now sit flush against the health bar. The bar also reaches the end marker without a gap.
 - Existing HUD settings are preserved. Please include the weapon, reserve loadout, resolution and HUD scale when reporting layout issues.
 
-## 1.1.0 · 弹匣与队友栏排版修复
+### 1.1.0 · 弹匣与队友栏排版修复
 
 - **快速换弹** — 只显示胸挂和口袋内直接存放的兼容弹匣，背包里的弹匣不再计入。散装弹药的弹种、数量和总数也只统计胸挂和口袋内可直接装填的兼容弹药。
 - **备用弹匣** — 修复 TRG M10 等武器的弹匣图标、余量条和数字被裁切的问题。同时携带备用弹匣与散装备弹时，弹匣在上排紧凑显示，散装备弹信息单独放在下排。没有散装备弹时，弹匣恢复正常高度。
 - **队友栏** — 血量数字底板和状态标记贴紧血条，消除血条与末端标记之间的空隙。
 - 保留原有 HUD 设置。如仍有排版问题，欢迎附上武器、备弹组合、分辨率和 HUD 缩放比例。
 
-# Resonance HUD 1.0.9
 
-## Reloading and chamber status
+</details>
+
+<details>
+<summary>1.0.9 · Chamber timing and launchers / 上膛与榴弹</summary>
+
+### Resonance HUD 1.0.9
+
+### Reloading and chamber status
 - The Mosin, SKS and shotguns now show individual rounds or magazines according to the feed system and reload action. Slots fill one at a time and retain the loaded count if you interrupt a reload.
 - The +1 appears only above the round counter. The blue chamber icon stands on its own. The next round stays in the magazine display until chambering is confirmed. Chamber tracking now checks shot, ejection and feed events against the live round to address premature bolt-action indicators and missing shotgun indicators.
 - Rifle rounds have a tapered neck and pointed tip. Shotgun shells have a distinct base and rim. The chamber flashes red on firing, then fades outward to both sides.
 
-## Launchers and revolvers
+### Launchers and revolvers
 - The GL40 and M32A1 show separate labels for the current round and the preferred reload type. This makes mixed loads easier to read.
 - The reserve display follows the first entry in the game’s reload list. If the list is empty, it falls back to the most plentiful compatible loose round.
 - M433 ×4 | +9 means four M433 rounds out of nine compatible loose rounds in total. The total includes those four and may include backpack rounds that are unavailable for a quick reload.
 - The GL40 silhouette expands on firing and leaves a hollow outline with a red slash. Revolvers and revolving launchers show a ripple around the fired chamber as the cylinder turns.
 
-## Other changes
+### Other changes
 - Added a thin black outline to the equipped weapon silhouette for better contrast on bright backgrounds, with a slightly stronger edge on compact weapons.
 - Split 10–20 cartridge slots across two rows with equal divider gaps. Enlarged revolver and revolving shotgun cylinders below the rail, with inventory ammo icons on the right. Linked chambers now rotate with the active ring.
 - Tightened spacing between the ammo type, stack count and total using measured text widths.
@@ -34,20 +63,20 @@
 
 The GIFs are UI mockups. Firing effects are shown in slow motion. If you spot an issue, please share your weapon, magazine, ammo type and reload sequence.
 
-# Resonance HUD 1.0.9 更新日志
+### Resonance HUD 1.0.9 更新日志
 
-## 逐发装填与膛内状态
+### 逐发装填与膛内状态
 - 莫辛、SKS 和霰弹枪等武器按实际供弹方式显示弹列或弹匣。逐发装填时，弹位随装填进度逐个亮起，中断后保留已经装入的数量。
 - +1 仅显示在余弹数字右上角，独立膛位只用蓝色图标表示。逐发装填时，待送弹的那一发保留在弹仓栏，确认上膛后才扣除。击发后检查退壳、送弹与膛内实弹，修正未拉栓时重复显示和霰弹枪补弹时漏显的问题。
 - 步枪弹改用尖头收颈剪影，霰弹改用分段弹壳。击发时膛内弹短暂闪红，向左右扩散后淡出。
 
-## 榴弹与转轮
+### 榴弹与转轮
 - GL40 和 M32A1 分别标出「当前」和「换弹」弹种，混装时可直接查看型号。
 - 备弹栏优先显示游戏换弹列表中的第一种弹药。没有可用列表时，优先显示数量最多的兼容散装弹药。
 - 例如 M433 ×4 | +9 表示有 4 发 M433，共有 9 发兼容备弹。总数已包含这 4 发，也可能包含背包内无法直接按 R 装填的弹药。
 - GL40 击发时榴弹剪影向外扩散，空心轮廓上出现红色斜杠。左轮和六管榴弹的扩散环从击发仓位向外展开，弹巢随当前仓位转动。
 
-## 其他调整
+### 其他调整
 - 当前武器剪影增加细黑色描边，小型武器的边缘略加粗，改善亮背景下的辨识度。
 - 弹仓 10～20 发自动分两排，竖线两侧等距。左轮和转轮霰弹枪的弹巢移至下方，放大弹位，右侧显示库存备弹图标。转轮增加连线，外圈跟随当前弹位。
 - 备弹栏按文字宽度紧凑排列，缩短弹种名称、数量和总数之间的间距。
@@ -56,7 +85,13 @@ The GIFs are UI mockups. Firing effects are shown in slow motion. If you spot an
 
 动图为界面示意，击发反馈部分经过慢放。欢迎反馈具体武器、弹匣和弹种组合，以及出现问题时的装填步骤。
 
-## 1.0.8 · Tube magazines, break actions and revolvers
+
+</details>
+
+<details>
+<summary>1.0.8 · Tube magazines, break actions and revolvers / 逐发装填与转轮</summary>
+
+### 1.0.8 · Tube magazines, break actions and revolvers
 
 - **Tube and fixed magazines** show filled and empty slots as you reload. On the MP-153, 05 / 8 +1 means five shells in the tube and one in the chamber. Capacities above 20 use a proportional bar.
 - **MP-18 and MP-43** use individual chamber indicators. On the MP-43, L and R show each barrel's load separately, including mixed loads.
@@ -64,7 +99,7 @@ The GIFs are UI mockups. Firing effects are shown in slow motion. If you spot an
 - **Reserve ammo** shows up to two loose ammo types in selector order when available. +N counts additional types, not rounds. Weapons that support both reload methods keep spare magazines visible. Single-use signal devices without chambers show SINGLE USE.
 - Please report unexpected chamber order, ammo selection or Fika behavior with the weapon, magazine and ammo types.
 
-## 1.0.8 · 逐发装填、折开式武器与转轮
+### 1.0.8 · 逐发装填、折开式武器与转轮
 
 - **管式与固定弹仓**随装填逐格更新。以 MP-153 为例，05 / 8 +1 表示弹仓内有 5 发，膛内另有 1 发。容量超过 20 发时改用比例条。
 - **MP-18 和 MP-43** 独立显示弹膛状态。双管的 L、R 分别显示两侧弹种，混装时也能区分。
@@ -76,7 +111,13 @@ The GIFs are UI mockups. Firing effects are shown in slow motion. If you spot an
 
 ![MP-153, MP-18, MP-43 and MTs-255-12](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/3e3735ae969fc513c5c34088ffdecf28536bfceb/media/Resonance-HUD-108.gif)
 
-## 1.0.7 · HUD layout editor and standalone launchers / 布局编辑器与独立榴弹发射器
+
+</details>
+
+<details>
+<summary>1.0.7 · HUD layout editor and standalone launchers / 布局编辑器与独立榴弹发射器</summary>
+
+### 1.0.7 · HUD layout editor and standalone launchers / 布局编辑器与独立榴弹发射器
 
 - Move and resize 14 HUD elements in F12, including the compass, squad list, zoom, reticle, hit marker, kill banner and armor indicators. The weapon panel stays together. Shift-click to move several elements, scroll to resize and use the arrow keys to fine-tune. Select overlapping elements from the menu.
 - Set up the squad panel solo with sample teammates and matching compass markers. Fixed clipped arrows, reticles, kill previews and magnification labels in the editor.
@@ -88,7 +129,13 @@ The GIFs are UI mockups. Firing effects are shown in slow motion. If you spot an
 - FN40GL 和 M32A1 新增专属弹药显示。六仓转轮跟随游戏仓位旋转，白色为实弹，红色为已击发，灰色为空仓。装卸直接更新对应仓位。备用弹药按游戏选择器顺序显示前两种，+N 表示其他弹种数。
 - 更新 SPT 补丁接入方式、空闲界面处理及跨局缓存清理。欢迎反馈，尤其是 Fika 联机及 40 毫米混装弹药的表现，请附 SPT 版本和复现步骤。
 
-## 1.0.6 · Magazine display and silhouette fix / 弹匣显示与剪影修复
+
+</details>
+
+<details>
+<summary>1.0.6 · Magazine display and silhouette fix / 弹匣显示与剪影修复</summary>
+
+### 1.0.6 · Magazine display and silhouette fix / 弹匣显示与剪影修复
 
 - Restored weapon, grenade and magazine silhouettes on clients missing the previous graphics call. Icon processing keeps the cache and uses deferred readback if asynchronous readback is unavailable.
 - Spare magazine icons and counts now follow the ammo counter thresholds. Default colors are white above 33%, yellow at 33% or below and red when empty.
@@ -100,7 +147,13 @@ The GIFs are UI mockups. Firing effects are shown in slow motion. If you spot an
 
 Please share feedback in the comments, especially from Fika sessions. 欢迎在评论区反馈，尤其是 Fika 联机体验。
 
-## 1.0.5 · Weapon malfunctions, ammo and hit feedback / 枪械故障、余弹与命中反馈
+
+</details>
+
+<details>
+<summary>1.0.5 · Weapon malfunctions, ammo and hit feedback / 枪械故障、余弹与命中反馈</summary>
+
+### 1.0.5 · Weapon malfunctions, ammo and hit feedback / 枪械故障、余弹与命中反馈
 
 - A red JAM replaces the fire mode when the held firearm reports a malfunction. The label hops and sends out two hollow outlines. Release and press the trigger again to replay the warning. Clearing the fault restores the fire mode. JAM covers all reported malfunction types.
 - Spare magazines fill from the bottom according to remaining rounds and turn red as they run low. Empty magazines and empty underbarrel launchers show a red outline. Counts and reload animations remain visible.
@@ -116,7 +169,13 @@ Please share feedback in the comments, especially from Fika sessions. 欢迎在�
 - 移除重复的全场景 HUD 查找，图标改用异步回读和缓存，不支持时回退到原生图标。
 - 本版仍需实战和 Fika 联机验证，欢迎在评论区留下建议。反馈问题时请附上武器、SPT 版本和复现步骤。
 
-## 1.0.4 · Optics and weapon HUD / 倍率与武器栏
+
+</details>
+
+<details>
+<summary>1.0.4 · Optics and weapon HUD / 倍率与武器栏</summary>
+
+### 1.0.4 · Optics and weapon HUD / 倍率与武器栏
 
 - Scope magnification now sits above zeroing. Continuous zoom updates in tenths, while stepped changes roll up or down. A 1–6× optic now reads 1.0× to 6.0× instead of showing field-of-view angles.
 - Align grenades left or right in F12, or move them independently. Underbarrel launchers show a grenade icon and loaded count. Ammo rolls down on firing, and EMPTY appears in red when both magazine and chamber are empty.
@@ -128,7 +187,13 @@ Please share feedback in the comments, especially from Fika sessions. 欢迎在�
 - F12 支持分项配色和恢复默认。超重提醒按档位显示一至三个向下箭头，罗盘队友标记边缘更平滑。
 - 仅在连续开火期间额外检查余弹。1.0.3 已通过 Fika 测试，1.0.4 仍需更多实战验证，尤其是联机和模组瞄具。欢迎在评论区留下建议。遇到倍率异常时，请附上瞄具名称、实际档位和 HUD 读数。
 
-## 1.0.3 · HUD numbers and performance / 状态栏数字与性能优化
+
+</details>
+
+<details>
+<summary>1.0.3 · HUD numbers and performance / 状态栏数字与性能优化</summary>
+
+### 1.0.3 · HUD numbers and performance / 状态栏数字与性能优化
 
 **Fika compatibility testing passed. This build still needs more in-raid testing.** Please leave a comment if you see incorrect numbers or frame drops. Include your HUD preset, the action that triggered it and, if possible, a screenshot or before-and-after FPS.
 
@@ -140,7 +205,13 @@ Please share feedback in the comments, especially from Fika sessions. 欢迎在�
 - 生命、能量、水分和负重改用独立数字图集，针对状态栏误显示罗盘角度或弹药数的问题做了调整。
 - 图标缓存满后逐个替换旧图标，跳过同一帧同一相机的重复队友轮廓绘制，并复用常用数字文本。
 
-## 1.0.2 · Grenade HUD, mounted ammo and feedback preview / 手雷栏、固定武器余弹与反馈预览
+
+</details>
+
+<details>
+<summary>1.0.2 · Grenade HUD, mounted ammo and feedback preview / 手雷栏、固定武器余弹与反馈预览</summary>
+
+### 1.0.2 · Grenade HUD, mounted ammo and feedback preview / 手雷栏、固定武器余弹与反馈预览
 
 - The grenade widget can be moved and resized independently. Holding a grenade keeps the last firearm readout visible.
 - Mounted weapons use the emplacement ammo counter and skip personal reserve magazines and chamber bonuses.
@@ -152,14 +223,20 @@ Please share feedback in the comments, especially from Fika sessions. 欢迎在�
 - 调整 F12 命中和击杀预览的坐标，统一不同预览页的击杀位置。
 - 隔离负重和各状态栏数字与预览、其他 HUD 文本，偶发串值仍需实机复核。
 
-## 1.0.1 · Grenades, squad status and layout
+
+</details>
+
+<details>
+<summary>1.0.1 · Grenades, squad status and layout / 手雷与小队</summary>
+
+### 1.0.1 · Grenades, squad status and layout
 
 - See the selected grenade and count above or below your weapon. Switching types slides the label and icon left. Throwing another of the same type moves only the icon. Adjust the scale in F12.
 - Track health, energy, hydration and carried weight with four movable bars. Weight segments follow your character's limits.
 - The weapon panel shows a chambered +1 separately. Spare magazines follow reload priority and slide together.
 - The squad panel now shows direction, distance, health and supported effects below the injury display. Fixed the F12 bar preview.
 
-## 1.0.1 · 手雷、队友状态与布局
+### 1.0.1 · 手雷、队友状态与布局
 
 - 手雷栏显示当前型号、剪影和同型号数量。切换型号时图文左移，投出同型号时仅剪影滑动。F12 可调上下位置和大小。
 - 生命、能量、水分和负重可分别拖动。负重分段跟随角色阈值。
@@ -168,3 +245,6 @@ Please share feedback in the comments, especially from Fika sessions. 欢迎在�
 
 Fika compatibility is unverified. Please share feedback and bug reports in the comments.  
 Fika 联机兼容性待验证。欢迎在评论区提出建议或反馈问题。
+
+</details>
+

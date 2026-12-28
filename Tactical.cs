@@ -1,4 +1,5 @@
-﻿using System;
+using EFT.Ballistics;
+using System;
 using System.Collections.Generic;
 using EFT;
 using EFT.UI.DragAndDrop;
@@ -244,8 +245,20 @@ static partial class Hud {
   public string nick,range,health;
   public readonly BarField number=new();
   public int life,limit,meters=-1,status,slot;
-  public float effectsAt;
+  public float effectsAt,healthAt;
+  bool far;
+  public bool Far(){
+   far=HudRules.Distant(far,Relative().sqrMagnitude);
+   return far;
+  }
   public Player actor;
+  int offsetFrame=-1;
+  Vector3 relative;
+  public Vector3 Relative(){
+   int frame=Time.frameCount;
+   if(frame!=offsetFrame){relative=actor.Position-me.Position;offsetFrame=frame;}
+   return relative;
+  }
   public readonly List<(SkinnedMeshRenderer mesh,int group,int lod)> parts=new();
   readonly Dictionary<int,(int group,int lod)> slots=new();
   public readonly Dictionary<int,int> selected=new();
@@ -281,6 +294,8 @@ static partial class Hud {
   }
   public float refresh;
   public bool present;
+  public float fireUntil,hurtUntil,exitAt=-1,missingAt=-1;
+  public int? net;
  }
  static readonly List<(SkinnedMeshRenderer mesh,int group,int priority)> candidates=new();
  static readonly List<Friend> friends=new();
@@ -308,6 +323,21 @@ static partial class Hud {
   mateArrow=new Texture2D(n,n,TextureFormat.RGBA32,true){wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear};
   mateArrow.SetPixels(pixels);mateArrow.Apply(true,true);return mateArrow;
  }
+ static bool liveMates; static int readCursor;
+ static float nextExitCheck;
+ static void SampleOneFriend(){
+  if(!liveMates||friends.Count==0||!me||!(Plugin.team.Value||Plugin.compass.Value&&Plugin.markers.Value))return;
+  for(int i=0;i<friends.Count;i++){
+   if(readCursor>=friends.Count)readCursor=0;
+   var f=friends[readCursor++];
+   if(!f.present||now<f.healthAt||!f.actor)continue;
+   f.healthAt=now+.2f;
+   int before=f.life;
+   ReadMate(f);
+   if(f.limit>0&&before>f.life&&Plugin.compass.Value&&Plugin.markers.Value){f.hurtUntil=now+1;Wake(now);}
+   break;
+  }
+ }
  static void ReadMate(Friend f){
   var p=f.actor;
   try{
@@ -319,8 +349,8 @@ static partial class Hud {
     f.life=value;f.limit=cap;
    }else f.limit=0;
   }catch{f.limit=0;}
-  if(now<f.effectsAt)return;
-  f.effectsAt=now+.35f;
+  if(!Plugin.team.Value||now<f.effectsAt)return;
+  f.effectsAt=now+.5f;
   int flags=0;
   try{
    foreach(var effect in p.HealthController.GetAllActiveEffects(EBodyPart.Common)){
@@ -345,13 +375,17 @@ static partial class Hud {
   _=>Plugin.L("Stim","针剂","Стим.")
  };
  static void SquadList(float x,float yaw,float opacity,bool demo=false){
-  int row=0;
+  int row=0;float top=0;
   foreach(var f in demo?demoFriends:friends){
-   if(!demo&&(!f.present||!f.actor)||row>=4)continue;
-   var delta=demo?SampleDirection(row,yaw):f.actor.Position-me.Position;
+   if(row>=4)break;
+   if(!demo&&f.exitAt>=0){
+    float age=now-f.exitAt;ExitCard(f,x,top,age);top+=HudRules.ExitGap(age);row++;continue;
+   }
+   if(!demo&&(!f.present||!f.actor)){top+=62;row++;continue;}
+   var delta=demo?SampleDirection(row,yaw):f.Relative();
    int meters=Mathf.RoundToInt(delta.magnitude);
    if(meters!=f.meters){f.meters=meters;f.range=meters+" m";}
-   float y=row++*62,join=y+34;
+   float y=top,join=y+34;row++;top+=62;
    float ratio=HudRules.Ratio(f.life,f.limit);
    int tint=f.limit<=0?0xb7c4c7:ratio<.4f?0xff8270:ratio<.65f?0xffc660:Tint(Shade.Squad,0x91f5d5);
    Box(x+25,y,215,29,0x071013,Math.Max(.48f,opacity));
@@ -401,30 +435,58 @@ static partial class Hud {
  }
  static void UpdateFriends(){
 
+  bool poll=now>=nextExitCheck;
+  if(poll)nextExitCheck=now+.5f;
+  var extracted=cachedExits??(poll?Extracted():null);
+  bool anyPresent=false;
   foreach(var f in friends)f.present=false;
   if(Plugin.team.Value||Plugin.compass.Value&&Plugin.markers.Value||Plugin.outlines.Value){
    var list=world.AllAlivePlayersList;
-   for(int i=0;i<list.Count;i++){
-    var p=list[i];if(!IsMate(p))continue;
+   int count=list.Count;
+   string group=me.GroupId;
+   for(int i=0;i<count;i++){
+    var p=list[i];
+    if(!p||p==me||p.IsAI||p.IsYourPlayer||!HudRules.Squad(group,p.GroupId,false,false)||p.HealthController?.IsAlive!=true)continue;
     Friend f=null;
     foreach(var cached in friends)if(cached.actor==p){f=cached;break;}
-    if(f==null){f=new Friend{actor=p};friends.Add(f);}
+    if(f==null){
+     int? net=NetId(p);
+     if(net is int known&&extracted?.Contains(known)==true)continue;
+     f=new Friend{actor=p,net=net};friends.Add(f);
+    }
+    if(f.exitAt>=0)continue;
+    f.missingAt=-1;
     if(f.present)continue;
     f.present=true;
 
    }
   }
-  for(int i=friends.Count-1;i>=0;i--)if(!friends[i].present)friends.RemoveAt(i);
-  if(Plugin.team.Value)foreach(var f in friends){
+  for(int i=friends.Count-1;i>=0;i--){
+   var f=friends[i];
+   if(f.net==null&&f.actor&&networkId!=null)f.net=NetId(f.actor);
+   if(f.exitAt<0&&(poll||!f.present)&&f.net is int id&&extracted?.Contains(id)==true){
+    f.present=false;f.exitAt=now;
+   }
+   if(f.exitAt>=0){
+    if(now-f.exitAt>=2.07f)friends.RemoveAt(i);
+    continue;
+   }
+   if(f.present){anyPresent=true;continue;}
+   if(f.missingAt<0)f.missingAt=now;
+   if(now-f.missingAt<.45f&&f.net!=null)continue;
+   NoteLoss(f);friends.RemoveAt(i);
+  }
+  if(Plugin.team.Value||Plugin.compass.Value&&Plugin.markers.Value)foreach(var f in friends){
+   if(!f.present)continue;
    if(f.slot==0){
     int slot=1;
     while(friends.Exists(other=>other.slot==slot))slot++;
     if(f.slot!=slot||f.number.content==null)f.number.Update(slot.ToString("00"));
     f.slot=slot;
    }
-   ReadMate(f);
+
   }
-  if(!Plugin.outlines.Value||friends.Count==0){
+  liveMates=anyPresent;if(!Plugin.outlines.Value||!anyPresent){
    if(outlineCallback!=null||commands!=null)FreeOutline();
   }
   else if(now>=retryOutline&&outlineCallback==null){
@@ -433,40 +495,30 @@ static partial class Hud {
    outlineCallback=cb;
   }
  }
- static readonly List<Vector2> pinPositions=new();
- static readonly Texture2D[] pinMasks=new Texture2D[3];
- static Texture2D PinMask(int direction){
-  int slot=direction+1;
+ static readonly List<(float x,int count,int alert)> pinPositions=new(4);
+ static readonly Texture2D[] pinMasks=new Texture2D[40];
+ static Texture2D PinMask(int count,int side,bool shadow,bool hollow){
+  int slot=(count==1?0:2+(count-2)*3+side)*2+(shadow?1:0)+(hollow?20:0);
   if(pinMasks[slot])return pinMasks[slot];
-  const int n=96;
-  var pixels=new Color[n*n];
-  for(int y=0;y<n;y++)for(int x=0;x<n;x++){
-   float u=(x+.5f)*12/n-6,v=Math.Abs((y+.5f)*12/n-6);
-   float d;
-   if(direction==0){
-    // Rounded square rotated 45 degrees, measured in HUD units.
-    float dx=Math.Max(0,Math.Abs(u+v)*.707107f-2.25f);
-    float dy=Math.Max(0,Math.Abs(u-v)*.707107f-2.25f);
-    d=Mathf.Sqrt(dx*dx+dy*dy)-1.65f;
-   }else{
-    float a=direction*u-1.7f,t=Mathf.Clamp((v-a)*.5f,0,3.2f);
-    d=Mathf.Sqrt((a+t)*(a+t)+(v-t)*(v-t))-1.08f;
-   }
-   pixels[y*n+x]=new Color(1,1,1,Mathf.Clamp01(.5f-d*1.6f));
+  const int n=144,height=48;
+  var pixels=new Color[n*height];
+  for(int y=0;y<height;y++)for(int x=0;x<n;x++){
+   float d=HudRules.PinDistance((x+.5f)/3-24,(y+.5f)/3-8,count,side);
+   if(hollow&&Math.Abs(x+.5f-72)<18)d=Math.Abs(d+.7f)-.7f;
+   pixels[y*n+x]=new Color(1,1,1,Mathf.Clamp01(.5f+((shadow?.85f:0)-d)*2));
   }
-  var mask=new Texture2D(n,n,TextureFormat.RGBA32,true){wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear};
+  var mask=new Texture2D(n,height,TextureFormat.RGBA32,true){wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear};
   mask.SetPixels(pixels);mask.Apply(true,true);return pinMasks[slot]=mask;
  }
- internal static void DrawPin(float x,float y,int direction,int tint){
-  var tex=PinMask(direction);
+ internal static void DrawPin(float x,float y,int count,int tint,int side=0,float opacity=1,bool hollow=false){
+  var rect=new Rect(x-24,y-8,48,16);
   var prior=GUI.color;
-  GUI.color=new Color(.02f,.06f,.08f,.74f);
-  GUI.DrawTexture(new Rect(x-7.25f,y-6.75f,14.5f,14.5f),tex);
-  GUI.color=new Color((tint>>16)/255f,(tint>>8&255)/255f,(tint&255)/255f);
-  GUI.DrawTexture(new Rect(x-6,y-6,12,12),tex);
+  GUI.color=new Color(.02f,.06f,.08f,.78f*opacity);
+  GUI.DrawTexture(rect,PinMask(count,side,true,hollow));
+  GUI.color=new Color((tint>>16)/255f,(tint>>8&255)/255f,(tint&255)/255f,opacity);
+  GUI.DrawTexture(rect,PinMask(count,side,false,hollow));
   GUI.color=prior;
  }
- static readonly string[] pinMeters=new string[2048];
  static Vector3 SampleDirection(int row,float yaw){
   float angle=(yaw+(row==0?-38:row==1?22:123))*Mathf.Deg2Rad;
   return new Vector3(Mathf.Sin(angle),0,Mathf.Cos(angle))*(row==0?7:row==1?23:40);
@@ -476,21 +528,27 @@ static partial class Hud {
   int sampleRow=0;
   foreach(var f in demo?demoFriends:friends){
    var p=f.actor;if(!demo&&(!p||!f.present))continue;
-   var d=demo?SampleDirection(sampleRow++,bearing):p.Position-me.Position;
+   var d=demo?SampleDirection(sampleRow++,bearing):f.Relative();
    if(d.sqrMagnitude<.01f)continue;
    float delta=HudRules.Offset(bearing,Mathf.Atan2(d.x,d.z)*Mathf.Rad2Deg);
-   float x=cx+Mathf.Clamp(delta,-60,60)*4.5f;
-   int tint=Tint(Shade.Pin,0x78ffe4);
-   DrawPin(x,h-65,0,tint);
-   if(Math.Abs(delta)>60)DrawPin(x+Math.Sign(delta)*10,h-65,Math.Sign(delta),tint);
-   float y=h-91;
-   for(int i=0;i<pinPositions.Count;i++){
-    var mark=pinPositions[i];
-    if(Math.Abs(mark.x-x)<42 && Math.Abs(mark.y-y)<16){y-=16;i=-1;}
+   float x=Mathf.Clamp(delta,-60,60)*4.5f;
+   HudRules.AddPin(pinPositions,x,HudRules.FriendAlert(now<f.hurtUntil,f.limit>0&&f.life<f.limit*.4f,now<f.fireUntil));
+  }
+  HudRules.MergePins(pinPositions);
+  int tint=Tint(Shade.Pin,0x78ffe4);
+  foreach(var pin in pinPositions){
+   float alpha=demo?1:.48f+.52f*opened;
+   if(pin.alert==1)alpha=.78f+.22f*Mathf.Sin(now*15);
+   if(pin.alert>=2)alpha=1;
+   if(pin.alert==3){
+    float q=now*1.7f%1;
+    var saved=GUI.color;
+    GUI.color=new Color(1,.34f,.26f,1-q);
+    var size=15+q*21;
+    GUI.DrawTexture(new Rect(cx+pin.x-size/2,h-68-size/2,size,size),PulseRing());
+    GUI.color=saved;
    }
-   pinPositions.Add(new Vector2(x,y));
-   int m=Mathf.RoundToInt(d.magnitude);
-   WeaponText(x-14,y,52,(uint)m<pinMeters.Length?(pinMeters[m]??=m+"m"):m+"m",12,tint);
+   DrawPin(cx+pin.x,h-68,pin.count,pin.alert>=2?0xff6254:pin.alert==1?0xffbc55:tint,HudRules.PinSide(pin.x),alpha,pin.alert==2);
   }
  }
  static bool projectionLogged;
@@ -588,6 +646,7 @@ static partial class Hud {
   try{
    if(!cam||!me||friends.Count==0||now<retryOutline||!Plugin.outlines.Value||
       Cursor.visible||cam!=View()||Plugin.mode.Value==HudMode.Vanilla)return;
+   if(TeamAds()){outlinedFrame=-1;return;}
    int frame=Time.frameCount,id=cam.GetInstanceID();
    int width=Math.Max(1,Screen.width),height=Math.Max(1,Screen.height);
    if(silhouette&&HudRules.FreshOutline(outlinedFrame,frame,outlineCamera,id,
@@ -598,12 +657,13 @@ static partial class Hud {
    outlinedFrame=-1;
    {
     visibleParts.Clear();
+    bool refreshed=false;
     foreach(var f in friends){
      var p=f.actor;
-     if(!f.present||!IsMate(p)||!p.gameObject.activeInHierarchy)continue;
+     if(!f.present||!p||f.Far()||!IsMate(p)||!p.gameObject.activeInHierarchy)continue;
      var pos=cam.WorldToViewportPoint(p.Position+Vector3.up);
      if(pos.z<=0||pos.x<-.3f||pos.x>1.3f||pos.y<-.5f||pos.y>1.5f)continue;
-     if(now>=f.refresh){f.refresh=now+2;f.RefreshParts();}
+     if(!refreshed&&now>=f.refresh){refreshed=true;f.refresh=now+2;f.RefreshParts();}
      f.selected.Clear();
      candidates.Clear();
      foreach(var part in f.parts){
@@ -650,7 +710,69 @@ static partial class Hud {
    }
   }catch(Exception e){retryOutline=now+10;FreeOutline();Debug.LogWarning("[Resonance HUD] teammate outline "+e.Message);}
  }
+ static bool TeamAds()=>me.ProceduralWeaponAnimation?.IsAiming==true;
+ static bool badgeWarning;
+ static Texture2D badgeMask;
+ static Texture2D BadgeMask(){
+  if(badgeMask)return badgeMask;
+  var pixels=new Color[64*32];
+  for(int y=0;y<32;y++)for(int x=0;x<64;x++)
+   if(Math.Abs(x-31.5f)<=y+.5f)pixels[y*64+x]=Color.white;
+  badgeMask=new Texture2D(64,32,TextureFormat.RGBA32,true){wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear};
+  badgeMask.SetPixels(pixels);badgeMask.Apply(true,true);return badgeMask;
+ }
+ static void TeamBadges(Camera cam,bool ads){
+  var saved=GUI.color;
+  try{
+   float width=Screen.width/Scale,height=Screen.height/Scale;
+   Camera optic=null;
+   float cx=0,cy=0,r=0;
+   var scope=ads?me.ProceduralWeaponAnimation?.CurrentScope:null;
+   if(scope?.IsOptic==true||scope?.UsesOpticCamera==true){
+    var manager=EFT.CameraControl.CameraManager.Instance?.OpticCameraManager;
+    if(manager==null)return;
+    optic=manager.Camera;
+    var lens=manager.CurrentOpticSight?.LensRenderer;
+    if(!optic||!lens||!lens.gameObject.activeInHierarchy)return;
+    // Estimate the projected lens radius from its three local half axes.
+    var bounds=lens.localBounds;
+    var tr=lens.transform;
+    Vector3 center=tr.TransformPoint(bounds.center);
+    var v=cam.WorldToViewportPoint(center);
+    if(v.z<=0)return;
+    cx=v.x*width;cy=(1-v.y)*height;
+    var ext=bounds.extents;
+    for(int i=0;i<3;i++){
+     var axis=i==0?Vector3.right*ext.x:i==1?Vector3.up*ext.y:Vector3.forward*ext.z;
+     var end=cam.WorldToViewportPoint(tr.TransformPoint(bounds.center+axis));
+     if(end.z<=0)return;
+     var dx=(end.x-v.x)*width;var dy=(end.y-v.y)*height;
+     r=Math.Max(r,Mathf.Sqrt(dx*dx+dy*dy));
+    }
+    if(!(r>18&&r<height*.8f))return;
+   }
+   var tint=Ink(Shade.Outline,new Color(.35f,1,.86f,.94f));
+   foreach(var f in friends){
+    var p=f.actor;
+    if(!f.present||!p||(!ads&&!f.Far())||!p.gameObject.activeInHierarchy||p.HealthController?.IsAlive!=true)continue;
+    var head=p.PlayerBones?.Head;
+    if(head==null)continue;
+    var pos=head.position+Vector3.up*.19f;
+    var point=(optic?optic:cam).WorldToViewportPoint(pos);
+    if(!HudRules.BadgePoint(point.x,point.y,point.z,width,height,cx,cy,r,out var x,out var y))continue;
+    GUI.color=new Color(.01f,.04f,.06f,.9f);
+    var mask=BadgeMask();
+    GUI.DrawTexture(new Rect(x-8,y-9,16,9),mask);
+    GUI.color=tint;
+    GUI.DrawTexture(new Rect(x-5,y-8,10,6),mask);
+   }
+  }catch(Exception e){if(!badgeWarning)Debug.LogWarning("[Resonance HUD] ADS badge "+e.Message);badgeWarning=true;}
+  finally{GUI.color=saved;}
+ }
  static void Outline(Camera cam){
+  if(!liveMates||friends.Count==0)return;
+  if(TeamAds()){TeamBadges(cam,true);return;}
+  foreach(var f in friends)if(f.present&&f.actor&&f.Far()){TeamBadges(cam,false);break;}
   if(!silhouette||!HudRules.FreshOutline(outlinedFrame,Time.frameCount,outlineCamera,cam.GetInstanceID(),
     silhouette.width,silhouette.height,Screen.width,Screen.height))return;
   var prior=GUI.matrix;var color=GUI.color;
@@ -661,3 +783,237 @@ static partial class Hud {
   }finally{GUI.matrix=prior;GUI.color=color;}
  }
 }
+
+public static partial class HudRules {
+ public static bool BadgePoint(float u,float v,float z,float w,float h,float cx,float cy,float radius,out float x,out float y){
+  x=u*w;y=(1-v)*h;
+  if(!(z>0&&u>=0&&u<=1&&v>=0&&v<=1))return false;
+  if(radius>0){
+   float dx=(2*u-1)*radius,dy=(1-2*v)*radius;
+   if(radius<=12||dx*dx+dy*dy>(radius-12)*(radius-12))return false;
+   x=cx+dx;y=cy+dy;
+  }
+  return x>=8&&x<=w-8&&y>=9&&y<=h-1;
+ }
+ // The middle +/- 3 degrees keep the symmetric marker.
+ public static int PinSide(float offset)=>offset < -13.5f?-1:offset>13.5f?1:0;
+ public static float PinDistance(float x,float y,int count,int side=0){
+  float u=Math.Abs(x),v=Math.Abs(y);
+  float a=Math.Max(0,(u+v)*.707107f-2.25f),b=Math.Max(0,Math.Abs(u-v)*.707107f-2.25f);
+  float d=MathF.Sqrt(a*a+b*b)-1.65f;
+  if(side*x<0)return d;
+  for(int i=0;i<count-1;i++){
+   float dx=u-(11.6f+5*i);
+   float t=Math.Clamp((v-dx)*.5f,0,3.6f);
+   d=Math.Min(d,MathF.Sqrt((dx+t)*(dx+t)+(v-t)*(v-t))-.9f);
+  }
+  return d;
+ }
+ static float PinExtent((float x,int count,int alert) p,int side)=>
+  p.count==1||PinSide(p.x)*side<0?5:12.5f+5*(p.count-2);
+ public static void AddPin(List<(float x,int count,int alert)> pins,float x,int alert=0){
+  int at=0;
+  while(at<pins.Count&&pins[at].x<x)at++;
+  pins.Insert(at,(x,1,alert));
+ }
+ public static void MergePins(List<(float x,int count,int alert)> pins){
+  // Merge closest collisions first. Recheck after the footprint grows.
+  while(pins.Count>1){
+   int best=-1;float gap=float.MaxValue;
+   for(int i=1;i<pins.Count;i++){
+    var a=pins[i-1];var b=pins[i];
+    float dx=b.x-a.x;
+    if(dx<gap&&dx<PinExtent(a,1)+PinExtent(b,-1)+2){
+     gap=dx;best=i;
+    }
+   }
+   if(best<0)return;
+   var l=pins[best-1];var r=pins[best];int n=l.count+r.count;
+   pins[best-1]=((l.x*l.count+r.x*r.count)/n,Math.Min(n,4),Math.Max(l.alert,r.alert));
+   pins.RemoveAt(best);
+  }
+ }
+}
+
+public static partial class HudRules {
+ public static float AlertBearing(float dx,float dz){
+  if(!float.IsFinite(dx)||!float.IsFinite(dz)||!(dx*dx+dz*dz>.0001f))return float.NaN;
+  return Bearing((int)MathF.Round(MathF.Atan2(-dx,-dz)*12/MathF.PI)*15);
+ }
+ public static float CompassReach(float open,float distance)=>Math.Clamp((96+204*open-distance)/32,0,1)*(.48f+.52f*open);
+ public static int FriendAlert(bool hurt,bool critical,bool firing)=>hurt?3:critical?2:firing?1:0;
+}
+static partial class Hud {
+ static float expandUntil,opened,lastTurnAt;
+ static int lastYaw=-1;
+ static readonly (float until,float dir)[] incoming=new (float,float)[3];
+ static readonly (float until,Vector3 pos)[] lost=new (float,Vector3)[4];
+ static int incomingAt,lostAt;
+ static Texture2D arcMask;
+ static void ClearEvents(){
+  Array.Clear(incoming,0,incoming.Length);Array.Clear(lost,0,lost.Length);
+  liveMates=false;readCursor=0;nextExitCheck=0;cachedExits=null;humanPlayers=null;lastYaw=-1;opened=expandUntil=lastTurnAt=0;incomingAt=lostAt=0;
+ }
+ static void Wake(float t)=>expandUntil=Math.Max(expandUntil,t+1.8f);
+ static void TrackEvent(Player p,bool fire){
+  if(!Plugin.compass.Value||!Plugin.markers.Value)return;
+  foreach(var f in friends)if(f.present&&f.actor==p){
+   float t=Time.unscaledTime;
+   if(fire)f.fireUntil=t+.8f;else f.hurtUntil=t+1;
+   Wake(t);return;
+  }
+ }
+ static void Incoming(Player p,DamageInfo info){
+  if(!me||!p||info==null||!Plugin.compass.Value||info.DamageType!=EDamageType.Bullet||
+     !(info.Damage>0||info.DidArmorDamage>0))return;
+  if(p!=me){TrackEvent(p,false);return;}
+  var d=info.Direction;
+  float angle=HudRules.AlertBearing(d.x,d.z);
+  if(float.IsNaN(angle))return;
+  float t=Time.unscaledTime;
+  foreach(var a in incoming)if(a.until>t+1.39f&&a.dir==angle)return;
+  incoming[incomingAt++%3]=(t+1.45f,angle);Wake(t);
+ }
+ static void NoteLoss(Friend f){
+  try{
+   if(!Plugin.markers.Value||!Plugin.compass.Value||!f.actor||f.actor.HealthController?.IsAlive!=false)return;
+   var pos=f.actor.Position;
+   lost[lostAt++%4]=(now+1.6f,pos);Wake(now);
+  }catch(Exception e){Plugin.Warn(e);}
+ }
+ static void OpenCompass(bool demo){
+  if(demo)return;
+  float t=Time.unscaledTime;
+  if(lastYaw<0||t-lastTurnAt>.25f){lastYaw=bearing;lastTurnAt=t;}
+  else if(t-lastTurnAt>=.07f){
+   if(Math.Abs(HudRules.Offset(lastYaw,bearing))>=3)Wake(t);
+   lastYaw=bearing;lastTurnAt=t;
+  }
+  opened=Mathf.MoveTowards(opened,t<expandUntil?1:0,Time.unscaledDeltaTime*(t<expandUntil?4:1.5f));
+ }
+ static Texture2D EventArc(){
+  if(arcMask)return arcMask;
+  const int w=192,h=48;
+  var pixels=new Color[w*h];
+  for(int i=0;i<w;i++)for(int j=0;j<h;j++){
+   float x=(i+.5f)/96-1,dist=Math.Abs(j-36+28*x*x);
+   pixels[j*w+i]=new Color(1,1,1,Mathf.Clamp01(4-dist)+.22f*Mathf.Clamp01(1-dist/12));
+  }
+  arcMask=new Texture2D(w,h,TextureFormat.RGBA32,true){wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear};
+  arcMask.SetPixels(pixels);arcMask.Apply(true,true);return arcMask;
+ }
+ static void DrawEvents(float cx,float h){
+  float t=Time.unscaledTime;
+  var prior=GUI.color;
+  foreach(var a in incoming){
+   if(a.until<=t)continue;
+   float age=1.45f-(a.until-t),radius=32+42*Mathf.SmoothStep(0,1,age/.65f);
+   float x=cx+Mathf.Clamp(HudRules.Offset(bearing,a.dir)*4.5f,-300+radius,300-radius);
+   GUI.color=new Color(1,.32f,.24f,Mathf.SmoothStep(0,1,(a.until-t)/1.45f));
+   GUI.DrawTexture(new Rect(x-radius,h-104-age*4,radius*2,21),EventArc());
+  }
+  if(Plugin.markers.Value)foreach(var entry in lost){
+   if(entry.until<=t)continue;
+   var dir=entry.pos-me.Position;
+   float x=cx+Mathf.Clamp(HudRules.Offset(bearing,Mathf.Atan2(dir.x,dir.z)*Mathf.Rad2Deg),-60,60)*4.5f;
+   var matrix=GUI.matrix;
+   try{
+    GUI.matrix=matrix*Matrix4x4.TRS(new Vector3(x,h-84,0),Quaternion.Euler(0,0,45),Vector3.one);
+    float opacity=Math.Min(1,(entry.until-t)*2);
+    Box(-6,-1,12,2,0xb6c0c3,opacity);Box(-1,-6,2,12,0xb6c0c3,opacity);
+   }finally{GUI.matrix=matrix;}
+  }
+  GUI.color=prior;
+ }
+}
+
+static partial class Hud {
+ static System.Collections.Generic.ICollection<int> cachedExits;
+ static System.Collections.IList humanPlayers;
+ static System.Reflection.PropertyInfo humans;
+ static readonly object[] coopArgs=new object[1];
+ static System.Reflection.MethodInfo findCoop;
+ static System.Reflection.FieldInfo networkId;
+ static System.Reflection.PropertyInfo exits;
+ static bool checkedCoop;
+ static System.Collections.Generic.ICollection<int> Extracted(){
+  if(cachedExits!=null)return cachedExits;
+  if(!checkedCoop){
+   checkedCoop=true;
+   var handler=Type.GetType("Fika.Core.Main.Components.CoopHandler, Fika.Core",false);
+   if(handler==null)return null;
+   findCoop=handler.GetMethod("TryGetCoopHandler");
+   humans=handler.GetProperty("HumanPlayers");
+   exits=handler.GetProperty("ExtractedPlayers");
+   networkId=Type.GetType("Fika.Core.Main.Players.FikaPlayer, Fika.Core",false)?.GetField("NetId",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic);
+  }
+  if(findCoop==null||networkId==null||exits==null)return null;
+  try{
+   if(findCoop.Invoke(null,coopArgs) is true&&coopArgs[0]!=null){
+    humanPlayers=humans?.GetValue(coopArgs[0]) as System.Collections.IList;
+    return cachedExits=exits.GetValue(coopArgs[0]) as System.Collections.Generic.ICollection<int>;
+   }
+  }catch(Exception e){findCoop=null;Plugin.Warn(e);}
+  finally{coopArgs[0]=null;}
+  return null;
+ }
+ static int? NetId(Player p){
+  try{
+   if(networkId?.DeclaringType?.IsInstanceOfType(p)==true)return (int?)networkId.GetValue(p);
+   if(humanPlayers!=null)for(int i=0;i<humanPlayers.Count;i++)
+    if(humanPlayers[i] is Player q&&q&&q.Pointer==p.Pointer)return (int?)networkId.GetValue(q);
+   return null;
+  }
+  catch(Exception e){networkId=null;Plugin.Warn(e);return null;}
+ }
+ static void ExitCard(Friend f,float x,float y,float age){
+  var old=GUI.matrix;
+  try{
+   float center=y+26;
+   float k=HudRules.ExitScale(age);
+   if(k>.015f){
+    GUI.matrix=old*Matrix4x4.TRS(new Vector3(0,center*(1-k),0),Quaternion.identity,new Vector3(1,k,1));
+    Box(x+25,y,215,29,0x071013,.85f);
+    Box(x+29,y+29,211,5,0x91f5d5);
+    GUI.color=new Color(.57f,1,.84f);
+    GUI.DrawTexture(new Rect(x,y,40,34),SlantedTab());
+    BarLabel(x+6,y+17,32,f.number,18,new Color(.04f,.1f,.12f));
+    Readout(x+45,y+3,118,f.nick??"—",16);
+    Readout(x+164,y+4,72,Plugin.L("EXFIL","已撤离","Вышел"),13,0x91f5d5,1,true,TextAnchor.MiddleRight);
+    Box(x+30,y+34,66,18,0x071217,.74f);
+    Readout(x+31,y+33,64,f.limit>0?f.health:"—",12,White,1,true,TextAnchor.MiddleCenter);
+    if(age<.54f)Box(x+age*440,y,2,34,White,.85f);
+   }
+   GUI.matrix=old;
+   if(age>1.15f){
+    float alpha=Mathf.SmoothStep(0,1,(age-1.15f)/.19f)*Mathf.SmoothStep(1,0,(age-1.69f)/.17f);
+    float w=Mathf.SmoothStep(240,3,(age-1.4f)/.28f);
+    Box(x+120-w/2,center-3,w,6,0x70ffe1,alpha*.28f);
+    Box(x+120-w/2,center-1,w,2,0xd5fff9,alpha);
+    Box(x+118,center-2,4,4,White,alpha);
+   }
+  }finally{GUI.matrix=old;}
+ }
+}
+public static partial class HudRules {
+ public static float ExitScale(float age)=>1-EaseTurn(Math.Clamp((age-1.13f)/.24f,0,1));
+ public static float ExitGap(float age)=>62*(1-EaseTurn(Math.Clamp((age-1.73f)/.34f,0,1)));
+}
+static partial class Hud {
+ static Texture2D pulseCircle;
+ static Texture2D PulseRing(){
+  if(pulseCircle)return pulseCircle;
+  var pixels=new Color[64*64];
+  for(int x=0;x<64;x++)for(int y=0;y<64;y++){
+   float a=x-31.5f,b=y-31.5f;
+   pixels[y*64+x]=new Color(1,1,1,Mathf.Clamp01(2-Math.Abs(Mathf.Sqrt(a*a+b*b)-29)));
+  }
+  pulseCircle=new Texture2D(64,64,TextureFormat.RGBA32,true){wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear};
+  pulseCircle.SetPixels(pixels);pulseCircle.Apply(true,true);return pulseCircle;
+ }
+}
+
+public static partial class HudRules {
+ public static bool Distant(bool far,float squared)=>squared>(far?95*95:100*100);
+}
+

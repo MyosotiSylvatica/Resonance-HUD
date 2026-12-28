@@ -388,6 +388,61 @@ class Test {
  if(!InkBounds(new byte[]{255,0,0,255},2,2,out left,out bottom,out width,out height)||left!=0||bottom!=0||width!=2||height!=2)throw new System.Exception("edges");
  if(PanelWidth-4-OverflowWidth-3*MagStep<ReserveStart)throw new System.Exception("mag layout");
  CheckMasks();
+ if(!BadgePoint(.5f,.5f,4,1440,810,702,390,210,out var bx,out var by)||bx!=702||by!=390||
+    !BadgePoint(.75f,.25f,4,1440,810,702,390,210,out bx,out by)||bx!=807||by!=495||
+    !BadgePoint(.25f,.5f,4,1440,810,0,0,0,out bx,out by)||bx!=360||by!=405||
+    BadgePoint(.99f,.99f,4,1440,810,702,390,210,out _,out _)||
+    BadgePoint(.5f,.5f,-1,1440,810,0,0,0,out _,out _)||
+    BadgePoint(1.2f,.5f,4,1440,810,0,0,0,out _,out _))throw new System.Exception("ADS projection");
+ System.Console.WriteLine("ADS badge projection passed");
+ var pins=new System.Collections.Generic.List<(float x,int count,int alert)>();
+ for(int n=1;n<=4;n++){
+  pins.Clear();
+  for(int k=0;k<n;k++)AddPin(pins,270);
+  MergePins(pins);
+  if(pins.Count!=1||pins[0].count!=n||pins[0].x!=270||PinDistance(0,0,n)>=0)throw new System.Exception("pin count");
+  foreach(int side in new[]{-1,0,1})foreach(int sign in new[]{-1,1})for(int k=1;k<=3;k++)
+   if((PinDistance(sign*(11.6f+5*(k-1)),0,n,side)<0)!=(k<n&&sign*side>=0))throw new System.Exception("directional pin");
+  if(PinSide(-14)!=-1||PinSide(14)!=1||PinSide(-13.5f)!=0||PinSide(13.5f)!=0)throw new System.Exception("center band");
+ }
+ pins.Clear();foreach(float x in new float[]{103,-100,100,-99})AddPin(pins,x);
+ MergePins(pins);
+ if(pins.Count!=2||pins[0].x!=-99.5f||pins[1].x!=101.5f)throw new System.Exception("split pairs");
+ pins.Clear();foreach(float x in new float[]{113,20,0,100})AddPin(pins,x);
+ MergePins(pins);if(pins.Count!=4)throw new System.Exception("separate pins");
+ System.Console.WriteLine("Compass diamonds, left/right/center arrows, edge clamp, split pairs and separation passed");
+ if(AlertBearing(0,-1)!=0||AlertBearing(-1,0)!=90||AlertBearing(1,0)!=270||!float.IsNaN(AlertBearing(0,0))||
+    CompassReach(0,160)!=0||CompassReach(1,160)!=1||ExitScale(0)!=1||ExitScale(1.4f)!=0||ExitGap(1.7f)!=62||ExitGap(2.1f)!=0)throw new System.Exception("events");
+ pins.Clear();AddPin(pins,10,1);AddPin(pins,11,3);MergePins(pins);
+ if(pins[0].alert!=3||FriendAlert(false,true,true)!=2)throw new System.Exception("priority");
+ System.Console.WriteLine("Incoming angles, compass expansion, group priority, shutdown and gap passed");
+ float previousGap=124;
+ for(int frame=0;frame<=220;frame++){
+  float age=frame*.01f;
+  float gap=ExitGap(age)+ExitGap(age-.08f);
+  if(gap>previousGap||gap<0||gap>124)throw new System.Exception("double exit");
+  previousGap=gap;
+ }
+ if(previousGap!=0)throw new System.Exception("exit gap");
+ System.Console.WriteLine("Two simultaneous squad exits: row spacing passed");
+ if(Distant(false,99*99)||!Distant(false,101*101)||!Distant(true,96*96)||Distant(true,95*95))throw new System.Exception("distance hysteresis");
+ foreach(int fps in new[]{30,60,120,144})foreach(float delay in new[]{0f,.2f}){
+  float prior=248;int done=0;
+  for(int frame=0;frame<=fps*3;frame++){
+   float total=0;done=0;
+   foreach(int index in new[]{2,0,3,1}){
+    float age=(float)frame/fps-index*delay;
+    float gap=ExitGap(age);
+    if(gap<0||gap>62||ExitScale(age)<0||ExitScale(age)>1)throw new System.Exception("exit bounds");
+    if(age>=2.07f){if(gap!=0)throw new System.Exception("gap at removal");done++;}
+    total+=gap;
+   }
+   if(total>prior+.001f)throw new System.Exception("exit jump");
+   prior=total;
+  }
+  if(done!=4||prior!=0)throw new System.Exception("exit cleanup");
+ }
+ System.Console.WriteLine("Four exits: simultaneous and staggered at 30/60/120/144 FPS, distance hysteresis passed");
  int reserve=0;
  foreach(var (slot,n) in new[]{("TacticalVest",28),("Pockets",5),("Backpack",40),("SecuredContainer",20)})if(ScanPocket(slot))reserve+=n;
  if(reserve!=33)throw new System.Exception("loose reserves");

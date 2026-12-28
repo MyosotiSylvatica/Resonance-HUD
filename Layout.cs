@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 using static ResonanceHUD.Plugin;
@@ -70,7 +70,7 @@ static partial class Hud {
     Transform(7);slotIndex=80;SquadList(0,bearing,Plugin.alpha.Value*.01f,demo);
    }
    if(demo||compass.Value){
-    Transform(6);Compass(300,110);if(demo||markers.Value)Pins(300,110,demo);
+    Transform(6);OpenCompass(demo);Compass(300,110,demo);if(!demo)DrawEvents(300,110);if(demo||markers.Value)Pins(300,110,demo);
    }
    GUI.matrix=old;
    if(demo)DrawReticleAt(placed[9].center,placed[9].width/42,1);

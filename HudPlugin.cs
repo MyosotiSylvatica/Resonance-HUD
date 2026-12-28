@@ -13,8 +13,8 @@ using EFT.Ballistics;
 using EFT.InventoryLogic;
 using HarmonyLib;
 using UnityEngine;
-[assembly: System.Reflection.AssemblyVersion("1.0.7.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.0.7.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.1.1.0")]
 namespace ResonanceHUD;
 using static ResonanceHUD.Plugin;
 public enum Reticle { Original, Black, Cross, Open, Ring, Cyan }
@@ -26,7 +26,7 @@ public sealed class ConfigurationManagerAttributes {
 }
 public enum HudMode { Full, Compact, Vanilla }
 [BepInDependency("com.sptushonka.core")]
-[BepInPlugin("resonance.standalone.hud","Echo-ResonanceHUD","1.1.0")]
+[BepInPlugin("resonance.standalone.hud","Echo-ResonanceHUD","1.1.1")]
 public sealed partial class Plugin:BasePlugin {
  internal static ConfigEntry<Reticle> reticle;
  internal static ConfigEntry<HitStyle> hitStyle;
@@ -147,8 +147,8 @@ public sealed partial class Plugin:BasePlugin {
   compass=Config.Bind("02 Modules","Compass",true,new ConfigDescription("指南针 / Compass",null,new ConfigurationManagerAttributes{Browsable=false}));
   reticle=Config.Bind("03 Tactical","Reticle",Reticle.Original,new ConfigDescription("准星样式 / Reticle",null,new ConfigurationManagerAttributes{Browsable=false}));
   aim=Config.Bind("03 Tactical","Muzzle dot",true,new ConfigDescription("枪口指向准星，开镜隐藏 / Muzzle ray while hip firing",null,new ConfigurationManagerAttributes{Browsable=false}));
-  markers=Config.Bind("03 Tactical","Compass teammates",true,new ConfigDescription("罗盘显示队友方向与距离 / Squad bearings",null,new ConfigurationManagerAttributes{Browsable=false}));
-  outlines=Config.Bind("03 Tactical","Team outlines",true,new ConfigDescription("透视同组玩家轮廓 / Friendly silhouettes through walls",null,new ConfigurationManagerAttributes{Browsable=false}));
+  markers=Config.Bind("03 Tactical","Compass teammates",true,new ConfigDescription("罗盘队友方向，重叠时每多一人增加一档方向箭头 / Squad bearings with directional chevrons for grouped teammates",null,new ConfigurationManagerAttributes{Browsable=false}));
+  outlines=Config.Bind("03 Tactical","Team outlines",true,new ConfigDescription("腰射显示队友轮廓，开镜显示头顶角标 / Friendly outlines, overhead markers when aiming",null,new ConfigurationManagerAttributes{Browsable=false}));
   gui=AddComponent<OverlayGui>();gui.enabled=false;AddComponent<Overlay>();
  }
 }
@@ -1264,12 +1264,12 @@ static partial class Hud{
  static readonly string[] directions={"N","NE","E","SE","S","SW","W","NW"};
  static readonly string[] scales=Enumerable.Range(0,24).Select(i=>i%3==0?directions[i/3]:(i*15).ToString()).ToArray();
  static GUIStyle headingStyle;
- static void Compass(float cx,float h){
+ static void Compass(float cx,float h,bool demo){
   float baseline=h-48;
   for(int i=bearing/5*5-60;i<=bearing+60;i+=5){
    float dx=(i-bearing)*4.5f,dist=Math.Abs(dx);
    if(dist>270||dist<43)continue;
-   float alpha=1-dist/300;
+   float alpha=(1-dist/300)*HudRules.CompassReach(demo?1:opened,dist);if(alpha<=0)continue;
    Box(cx+dx-1,baseline,1.5f,i%15==0?10:5,Tint(Shade.Scale,White),alpha);
    if(i%15!=0||dist<56)continue;
    var name=scales[HudRules.Bearing(i)/15];
@@ -1902,6 +1902,7 @@ static partial class Hud{
  static void Damage(Player __instance,DamageInfo __0,EBodyPart __1)=>Capture(__instance,__0,__1,null);
  static void Capture(Player target,DamageInfo d,EBodyPart part,PlayerHitInfo result){
   try{
+   Incoming(target,d);
    if(local==null||(!Plugin.hits.Value&&!Feedback.Enabled)||d==null||!target)return;
    if(!HudRules.ShowShot(local,d.Player?.iPlayer?.ProfileId,target.IsAI,target.IsYourPlayer,d.DamageType==EDamageType.Bullet,result!=null||d.Damage>0||d.DidArmorDamage>0))return;
    bool deflected=d.DeflectedBy?.HasValue==true;
@@ -1912,17 +1913,17 @@ static partial class Hud{
   }catch(Exception e){if(!hitWarning)Debug.LogWarning("[Resonance HUD] hit capture "+e);hitWarning=true;}
  }
  static void Clear(){
-  candidates.Clear();visibleParts.Clear();pinPositions.Clear();quickIds.Clear();
+  ClearEvents();candidates.Clear();visibleParts.Clear();pinPositions.Clear();quickIds.Clear();
   inserted=null;emptySince=-1;nextInventory=0;zeroSight=IntPtr.Zero;zoomLabel=priorZoom="";
   demoFriends.Clear();Array.Clear(styles,0,styles.Length);headingStyle=caption=null;
   faces.Clear();Array.Clear(slots,0,slots.Length);slotIndex=0;
   ResetMotion();carry=default;currentGrenade=priorGrenade=null;weightMax=0;weightPanel=null;nativeUp=nativeDown=null;nextPalette=0;Array.Clear(liveMotion,0,liveMotion.Length);zeroWeapon=IntPtr.Zero;zeroMeters=zeroDir=0;Feedback.Cancel();projectionLogged=false;pulseAt=armorTime=selfTime=-10;cracked=false;ResetIcon();friends.Clear();FreeOutline();retryOutline=0;killTime=-10;chain=0;motionStart=-10;previous.Clear();reserves.Clear();found.Clear();lastWeapon=IntPtr.Zero;stance=stanceHead=feetBar=handsBar=null;world=null;me=null;local=null;hitsLogged=0;reportMarker=hitWarning=false;scan=0;gun="";}
- public static void Stop(){foreach(var d in cartridges)if(d)UnityEngine.Object.Destroy(d);foreach(var d in discs)if(d)UnityEngine.Object.Destroy(d);Uninstall();Clear();if(jamSolid)UnityEngine.Object.Destroy(jamSolid);if(jamEdge)UnityEngine.Object.Destroy(jamEdge);Feedback.Stop();foreach(var tex in pinMasks)if(tex)UnityEngine.Object.Destroy(tex);if(mateArrow)UnityEngine.Object.Destroy(mateArrow);foreach(var tex in satin)if(tex)UnityEngine.Object.Destroy(tex);if(barAtlas)UnityEngine.Object.Destroy(barAtlas);if(kettlebell)UnityEngine.Object.Destroy(kettlebell);if(tabMask)UnityEngine.Object.Destroy(tabMask);if(shellMask)UnityEngine.Object.Destroy(shellMask);if(shellOutline)UnityEngine.Object.Destroy(shellOutline);if(zeroIcon)UnityEngine.Object.Destroy(zeroIcon);if(skull)UnityEngine.Object.Destroy(skull);if(killShade)UnityEngine.Object.Destroy(killShade);if(killFont)UnityEngine.Object.Destroy(killFont);caption=null;foreach(var tex in shields)if(tex)UnityEngine.Object.Destroy(tex);foreach(var tex in icons)if(tex)UnityEngine.Object.Destroy(tex);foreach(var tex in strokes)if(tex)UnityEngine.Object.Destroy(tex);}
+ public static void Stop(){foreach(var d in cartridges)if(d)UnityEngine.Object.Destroy(d);foreach(var d in discs)if(d)UnityEngine.Object.Destroy(d);Uninstall();Clear();if(jamSolid)UnityEngine.Object.Destroy(jamSolid);if(jamEdge)UnityEngine.Object.Destroy(jamEdge);Feedback.Stop();foreach(var tex in pinMasks)if(tex)UnityEngine.Object.Destroy(tex);if(arcMask)UnityEngine.Object.Destroy(arcMask);if(pulseCircle)UnityEngine.Object.Destroy(pulseCircle);if(badgeMask)UnityEngine.Object.Destroy(badgeMask);if(mateArrow)UnityEngine.Object.Destroy(mateArrow);foreach(var tex in satin)if(tex)UnityEngine.Object.Destroy(tex);if(barAtlas)UnityEngine.Object.Destroy(barAtlas);if(kettlebell)UnityEngine.Object.Destroy(kettlebell);if(tabMask)UnityEngine.Object.Destroy(tabMask);if(shellMask)UnityEngine.Object.Destroy(shellMask);if(shellOutline)UnityEngine.Object.Destroy(shellOutline);if(zeroIcon)UnityEngine.Object.Destroy(zeroIcon);if(skull)UnityEngine.Object.Destroy(skull);if(killShade)UnityEngine.Object.Destroy(killShade);if(killFont)UnityEngine.Object.Destroy(killFont);caption=null;foreach(var tex in shields)if(tex)UnityEngine.Object.Destroy(tex);foreach(var tex in icons)if(tex)UnityEngine.Object.Destroy(tex);foreach(var tex in strokes)if(tex)UnityEngine.Object.Destroy(tex);}
  static float Scale=>Math.Min(Screen.width/1440f,Screen.height/810f);
  public static void Tick(){
   if(readingIcon)FinishIcon();
   now=Time.unscaledTime;
-  if(now<next){QuickRead();return;}next=now+.1f;
+  if(now<next){QuickRead();SampleOneFriend();return;}next=now+.1f;
   try{
    if(!patched)Patch();
    var w=Singleton<GameWorld>.Instance;
@@ -2000,7 +2001,7 @@ static partial class Hud{
     liveMagazine=null;
     if(gun==""){ResetMotion();zeroWeapon=IntPtr.Zero;zeroMeters=zeroDir=0;}
    }
-   UpdateFriends();
+   UpdateFriends();SampleOneFriend();
   }catch(Exception e){friends.Clear();FreeOutline();if(!broken)Debug.LogWarning("[Resonance HUD] "+e);broken=true;next=now+1;}
  }
  static bool mountWarning;
