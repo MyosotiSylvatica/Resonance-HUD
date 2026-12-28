@@ -55,8 +55,7 @@ public static partial class HudRules {
  public static float CartridgeWidth(float width,float height)=>Math.Min(width,height*48f/112f);
  public static int StepN(int old,int current,int n)=>(current-old+n+n/2)%n-n/2;
  public static bool ShotShell(string c)=>c is "12 GA" or "20 GA" or "23×75";
- public static bool ScanPocket(string slot,bool shotgun,bool fallback)=>
-  slot=="Backpack"?shotgun:(shotgun||fallback)&&slot is "TacticalVest" or "Pockets";
+ public static bool ScanPocket(string slot)=>MagazineSource(slot);
  public static bool IsHull(string c)=>c is "12 GA" or "20 GA" or "23×75" or "26×75";
  public static int Step6(int old,int current)=>StepN(old,current,6);
  public static int VisibleCells(int capacity)=>capacity>20?0:Math.Max(0,capacity);
@@ -109,7 +108,7 @@ static partial class Hud {
  static float startTurn,targetTurn,turnedAt,nextShells;
  static IntPtr drum;
  static readonly List<(string key,string label,int n)> shells=new();
- static readonly HashSet<string> shellIds=new();
+ static readonly Dictionary<string,Ammo> shellIds=new();
  static readonly Texture2D[] discs=new Texture2D[4];
  static string moreShells;
  // Keep only the visible inventory samples. NativePicture shares the async atlas mask cache.
@@ -137,10 +136,10 @@ static partial class Hud {
  static void ScanShells(Player p,Weapon item){
   nextShells=now+.4f;shells.Clear();shellIds.Clear();moreShells=null;
   try{
-   samples.Clear();bool shotgun=OneStock;
+   samples.Clear();stockTotal=null;
    var choices=feed==Feed.Magazine&&!looseAction?null:AmmoSelector.FindAmmoForWeapon(p.InventoryController,item);
    void Include(Ammo a){
-    if(a==null||a.IsUsed||!shellIds.Add(a.Id.ToString()))return;
+    if(a==null||!shellIds.Remove(a.Id.ToString(),out a))return;
     string key=a.StringTemplateId;
     int i=0;while(i<shells.Count&&shells[i].key!=key)i++;
     int n=a.StackObjectsCount;if(n<=0)return;
@@ -150,23 +149,26 @@ static partial class Hud {
     }
     else shells[i]=(key,shells[i].label,shells[i].n+n);
    }
-   if(choices!=null)foreach(var option in choices)Include(option?.TryCast<Ammo>());
-   bool fallback=shells.Count==0;
-   if((shotgun||fallback)&&p.Inventory?.Equipment is {} gear){
+   if(p.Inventory?.Equipment is {} gear){
     var stockMag=item.GetCurrentMagazine();
     var box=stockMag?.Cartridges;
     var drumCells=stockMag?.TryCast<CylinderMagazine>()?.Camoras;
     var chambers=item.Chambers;
     foreach(var root in gear.Slots){
-     if(!HudRules.ScanPocket(root.ID,shotgun,fallback))continue;
+     if(!HudRules.ScanPocket(root.ID))continue;
      var grids=root.ContainedItem?.TryCast<CompoundItem>()?.Grids;
      if(grids==null)continue;
      foreach(var grid in grids)foreach(var obj in grid.Items){
       var a=obj?.TryCast<Ammo>();
-      if(a!=null&&((drumCells?.Length>0?drumCells[0].CheckCompatibility(a):box?.CheckCompatibility(a)==true)||(chambers?.Length>0&&chambers[0].CheckCompatibility(a))))Include(a);
+      if(a!=null&&!a.IsUsed&&a.StackObjectsCount>0&&((drumCells?.Length>0?drumCells[0].CheckCompatibility(a):box?.CheckCompatibility(a)==true)||(chambers?.Length>0&&chambers[0].CheckCompatibility(a))))shellIds.TryAdd(a.Id.ToString(),a);
      }
     }
    }
+   // Honor reload priority only for stacks directly accessible in the rig or pockets.
+   if(choices!=null)foreach(var option in choices)Include(option?.TryCast<Ammo>());
+   bool fallback=shells.Count==0;
+   // Dictionary.Remove is supported during enumeration on .NET 6+.
+   foreach(var a in shellIds.Values)Include(a);
    if(OneStock&&shells.Count>0){
     int best=0,total=0;
     for(int j=0;j<shells.Count;j++){
@@ -180,7 +182,7 @@ static partial class Hud {
    }
    for(int j=0;j<2;j++)loosePictures[j].Set(j<samples.Count?samples[j]:null);
    if(shells.Count>2)moreShells="+"+HudRules.CountText(shells.Count-2);
-  }catch(Exception e){shells.Clear();WarnMotion(e);}
+  }catch(Exception e){shells.Clear();WarnMotion(e);}finally{shellIds.Clear();}
  }
  static void ReadLauncher(Player p,Weapon item,Magazine mag,int count){
   int live=0,spent=0,index=0;
@@ -316,12 +318,7 @@ static partial class Hud {
      Rising(new Rect(grid.Center(i,n)-5.5f,grid.Top(i),11,grid.height),i>=rounds,i);
     }
    }else if(feed==Feed.Hybrid||feed==Feed.Magazine&&reserves.Count>0){
-    var matrix=GUI.matrix;
-    GUI.BeginGroup(new Rect(HudRules.ReserveStart,81,344-HudRules.ReserveStart,42));
-    try{
-     GUIUtility.ScaleAroundPivot(new Vector2(.72f,.68f),Vector2.zero);
-     DrawReserves((340-HudRules.ReserveStart)/.72f,0);
-    }finally{GUI.matrix=matrix;GUI.EndGroup();}
+    ReserveStrip(OneStock&&shells.Count>0);
    }else if(feed==Feed.Barrel){
     for(int i=0;i<tubes;i++){
      int state=HudRules.TubeState(liveBits,usedBits,i);

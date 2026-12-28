@@ -1,4 +1,4 @@
-using static ResonanceHUD.HudRules;
+﻿using static ResonanceHUD.HudRules;
 class Test {
  static void CheckMasks(){
   for(int i=0;i<=60;i++){float r=Ratio(i,60);if(MagazineFill(r,true)!=r||MagazineFill(r,false)!=1)throw new System.Exception("mag fill");}
@@ -95,7 +95,7 @@ class Test {
    if(w<=0||w>slot.Item1||h>slot.Item2+.001f||System.Math.Abs(System.Math.Min(slot.Item1-w,slot.Item2-h))>.001f)throw new System.Exception("ammo aspect");
   }
   if(!ShotShell(Caliber("Caliber12g"))||!ShotShell(Caliber("Caliber20g"))||!ShotShell(Caliber("Caliber23x75"))||ShotShell(Caliber("Caliber26x75"))||
-     !ScanPocket("Backpack",true,false)||!ScanPocket("TacticalVest",true,false)||!ScanPocket("Pockets",true,true)||ScanPocket("Backpack",false,true)||ScanPocket("SecuredContainer",true,true))throw new System.Exception("shotgun reserves");
+     ScanPocket("Backpack")||!ScanPocket("TacticalVest")||!ScanPocket("Pockets")||ScanPocket("Backpack")||ScanPocket("SecuredContainer"))throw new System.Exception("shotgun reserves");
   if(!IsHull(Caliber("Caliber12g"))||!IsHull(Caliber("Caliber23x75"))||IsHull(Caliber("Caliber127x55"))||VisibleCells(75)!=0)throw new System.Exception("feed icon");
   for(int n=2;n<=6;n++)for(int a=0;a<n;a++)for(int b=0;b<n;b++){
    int step=StepN(a,b,n);
@@ -388,6 +388,26 @@ class Test {
  if(!InkBounds(new byte[]{255,0,0,255},2,2,out left,out bottom,out width,out height)||left!=0||bottom!=0||width!=2||height!=2)throw new System.Exception("edges");
  if(PanelWidth-4-OverflowWidth-3*MagStep<ReserveStart)throw new System.Exception("mag layout");
  CheckMasks();
+ int reserve=0;
+ foreach(var (slot,n) in new[]{("TacticalVest",28),("Pockets",5),("Backpack",40),("SecuredContainer",20)})if(ScanPocket(slot))reserve+=n;
+ if(reserve!=33)throw new System.Exception("loose reserves");
+ System.Console.WriteLine("Loose ammo sources: 28+5=33, excluded 40+20");
+ int mdrSpare=0;
+ foreach(var source in new[]{"TacticalVest","Backpack","Backpack"})if(MagazineSource(source))mdrSpare++;
+ if(mdrSpare!=1||!MagazineSource("Pockets")||MagazineSource("SecuredContainer")||MagazineSource("FirstPrimaryWeapon")||ScanPocket("Backpack"))throw new System.Exception("magazine sources");
+ System.Console.WriteLine("MDR one rig + two backpack magazines: 1 spare. Pockets and loose stock passed");
+ foreach(bool compact in new[]{false,true}){
+  var strip=new ReserveRow(compact);
+  if(strip.icon>strip.bar||strip.bar+1>strip.text||strip.text+strip.font+6>strip.height||compact&&81+strip.height>122)throw new System.Exception("reserve vertical crop");
+  for(int n=1;n<=8;n++){
+   int show=System.Math.Min(n,3),right=PanelWidth-ReserveStart-4-(n>3?OverflowWidth:0);
+   for(int i=0;i<show;i++){
+    float x=MagX(right,show,i,1,false);
+    if(x<0||x+40>PanelWidth-ReserveStart)throw new System.Exception("reserve horizontal crop");
+   }
+  }
+ }
+ System.Console.WriteLine("Standard and compact reserve bounds passed (1-8 magazines)");
  if(!SingleReserve("40×46",true,false)||!SingleReserve("40×46",false,true)||SingleReserve(".357 MAG",false,true)||SingleReserve("40×46",false,false))throw new System.Exception("stock");
  if(FiredCells(63,59,4,false)!=4||FiredCells(5,1,0,false)!=0||FiredCells(1,0,0,true)!=1||FiredCells(0,1,0,true)!=0)throw new System.Exception("flash");
  if(Profile(32,false)!=0||Profile(20,false)!=20||Profile(80,true)>=Profile(40,true)||Profile(104,true)>=Profile(80,true))throw new System.Exception("profile");

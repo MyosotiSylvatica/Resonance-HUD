@@ -351,15 +351,15 @@ static partial class Hud {
    var delta=demo?SampleDirection(row,yaw):f.actor.Position-me.Position;
    int meters=Mathf.RoundToInt(delta.magnitude);
    if(meters!=f.meters){f.meters=meters;f.range=meters+" m";}
-   float y=row++*62;
+   float y=row++*62,join=y+34;
    float ratio=HudRules.Ratio(f.life,f.limit);
    int tint=f.limit<=0?0xb7c4c7:ratio<.4f?0xff8270:ratio<.65f?0xffc660:Tint(Shade.Squad,0x91f5d5);
-   Box(x+25,y,215,34,0x071013,Math.Max(.48f,opacity));
-   Box(x+29,y+29,209,5,0x68787b,.75f);
-   if(ratio>0)Box(x+29,y+29,209*ratio,5,tint);
+   Box(x+25,y,215,29,0x071013,Math.Max(.48f,opacity));
+   Box(x+29,join-5,211,5,0x68787b,.75f);
+   if(ratio>0)Box(x+29,join-5,211*ratio,5,tint);
    GUI.color=new Color((tint>>16)/255f,(tint>>8&255)/255f,(tint&255)/255f);
    GUI.DrawTexture(new Rect(x,y,40,34),SlantedTab());
-   Box(x+240,y+29,1.5f,5,White,.8f);
+   Box(x+240,join-5,1.5f,5,White,.8f);
    BarLabel(x+6,y+17,32,f.number,18,new Color(.04f,.1f,.12f));
    Readout(x+45,y+3,118,f.nick??"—",16);
    Readout(x+188,y+4,47,f.range,14,Tint(Shade.Squad,0xb5fff0),1,true,TextAnchor.MiddleRight);
@@ -373,29 +373,29 @@ static partial class Hud {
      GUI.color=Ink(Shade.Squad,new Color(.57f,.99f,.88f));GUI.DrawTexture(new Rect(3,3,18,18),ArrowMask());
     }finally{GUI.matrix=saved;}
    }else Box(center.x-2,center.y-2,4,4,Tint(Shade.Squad,0x91f5d5));
-   Box(x+30,y+37,66,18,0x071217,.74f);
-   Readout(x+31,y+36,64,f.limit>0?f.health:"—",12,White,1,true,TextAnchor.MiddleCenter);
+   Box(x+30,join,66,18,0x071217,.74f);
+   Readout(x+31,join-1,64,f.limit>0?f.health:"—",12,White,1,true,TextAnchor.MiddleCenter);
    int shown=0,extra=0;
    for(int i=0;i<12;i++){
     if((f.status&(1<<i))==0)continue;
     if(shown>=2){extra++;continue;}
     float sx=x+99+shown++*62;
     int color=i<3?0xff7972:i<9?0xffc660:i==11?0xa2dfff:0x88fbd1;
-    Box(sx,y+37,60,18,0x071217,.8f);
+    Box(sx,join,60,18,0x071217,.8f);
     bool sign=i<=1||i==3||i>=9;
     if(i<=1||i>=9){
      GUI.color=new Color((color>>16)/255f,(color>>8&255)/255f,(color&255)/255f);
-     GUI.DrawTexture(new Rect(sx+2,y+40,12,12),Icon(i<=1?2:0));
+     GUI.DrawTexture(new Rect(sx+2,join+3,12,12),Icon(i<=1?2:0));
     }else if(i==3){
      var prior=GUI.matrix;
      try{
-      GUI.matrix=prior*Matrix4x4.TRS(new Vector3(sx+8,y+46,0),Quaternion.Euler(0,0,-40),Vector3.one);
+      GUI.matrix=prior*Matrix4x4.TRS(new Vector3(sx+8,join+9,0),Quaternion.Euler(0,0,-40),Vector3.one);
       Box(-2,-6,3,5,color);Box(0,0,3,6,color);
      }finally{GUI.matrix=prior;}
     }
-    Readout(sx+(sign?14:1),y+36,sign?45:58,EffectName(i),12,color,1,true,TextAnchor.MiddleCenter);
+    Readout(sx+(sign?14:1),join-1,sign?45:58,EffectName(i),12,color,1,true,TextAnchor.MiddleCenter);
    }
-   if(extra>0)Readout(x+224,y+36,24,"+"+extra,11);
+   if(extra>0)Readout(x+224,join-1,24,"+"+extra,11);
   }
   GUI.color=Color.white;
  }

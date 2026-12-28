@@ -26,7 +26,7 @@ public sealed class ConfigurationManagerAttributes {
 }
 public enum HudMode { Full, Compact, Vanilla }
 [BepInDependency("com.sptushonka.core")]
-[BepInPlugin("resonance.standalone.hud","Echo-ResonanceHUD","1.0.9")]
+[BepInPlugin("resonance.standalone.hud","Echo-ResonanceHUD","1.1.0")]
 public sealed partial class Plugin:BasePlugin {
  internal static ConfigEntry<Reticle> reticle;
  internal static ConfigEntry<HitStyle> hitStyle;
@@ -337,6 +337,14 @@ public static partial class HudRules{
   if(native!=0)return native;
   return n!=otherN?otherN.CompareTo(n):otherCap.CompareTo(cap);
  }
+ public readonly struct ReserveRow {
+  public readonly int height,icon,bar,text,font;
+  public ReserveRow(bool compact){
+   height=compact?41:65;icon=compact?22:36;bar=compact?22:38;
+   text=compact?24:40;font=compact?11:15;
+  }
+ }
+ public static bool MagazineSource(string root)=>root is "TacticalVest" or "Pockets";
  public static float MagX(float edge,int count,int index,float ease,bool old)=>
   edge-MagStep*(count-index+(old?ease:ease-1));
  public const int MagStep=40,OverflowWidth=56,PanelWidth=344,ReserveStart=162;
@@ -1111,7 +1119,7 @@ static partial class Hud{
     if(spare==null||!slot.CheckCompatibility(spare))return;
     string id=spare.Id.ToString();
     if(id==active)return;
-    if(quick)quickIds.Add(id);
+    if(quick){quickIds.Add(id);return;}
     foreach(var seen in found)if(seen.id==id)return;
     NativePicture pic=null;
     foreach(var old in reserves)if(old.id==id){pic=old.pic;break;}
@@ -1123,13 +1131,14 @@ static partial class Hud{
      if(choices!=null)foreach(var choice in choices)AddSpare(choice,true);
     }catch(Exception e){selectorFailed=true;Debug.LogWarning("[Resonance HUD] Ammo selector fallback: "+e.Message);}
    }
-   bool useSlots=selectorFailed||quickIds.Count==0;
+   // Selector supplies priority only. Membership requires a directly accessible grid.
    foreach(var root in equipment.Slots){
-    if(root.ID is not ("TacticalVest" or "Pockets" or "Backpack"))continue;
+    if(!HudRules.MagazineSource(root.ID))continue;
     var grids=root.ContainedItem?.TryCast<CompoundItem>()?.Grids;
     if(grids==null)continue;
-    foreach(var grid in grids)foreach(var candidate in grid.Items)AddSpare(candidate,useSlots&&root.ID!="Backpack");
+    foreach(var grid in grids)foreach(var candidate in grid.Items)AddSpare(candidate,false);
    }
+   if(selectorFailed||quickIds.Count==0)foreach(var m in found)quickIds.Add(m.id);
    TrackInventory(reload);inserted=active;
   }catch(Exception ex){previous.Clear();reserves.Clear();if(!inventoryWarned)Debug.LogWarning("[Resonance HUD] inventory "+ex);inventoryWarned=true;}
  }
@@ -1284,7 +1293,13 @@ static partial class Hud{
   1=>Tint(Shade.Low,0xffd27b),
   _=>Tint(normal,White)
  };
- static void DrawReserves(float right,float top){
+ static void ReserveStrip(bool compact){
+  var row=new HudRules.ReserveRow(compact);
+  const int width=HudRules.PanelWidth-HudRules.ReserveStart;
+  GUI.BeginGroup(new Rect(HudRules.ReserveStart,compact?81:82,width,row.height));
+  try{DrawReserves(width-4,0,row);}finally{GUI.EndGroup();}
+ }
+ static void DrawReserves(float right,float top,HudRules.ReserveRow row){
   int visible=Math.Min(3,reserves.Count);
   float edge=right-(reserves.Count>3?HudRules.OverflowWidth:0);
   float u=Mathf.Clamp01((Time.unscaledTime-motionStart)/.55f);
@@ -1295,10 +1310,10 @@ static partial class Hud{
    float ratio=HudRules.Ratio(n,cap);
    int col=AmmoTint(cap>0?ratio:-1,Shade.Mag);
    float width=moving?34*stretch:34;
-   pic.Draw(item,new Rect(x+20-width/2,y,width,36),alpha,fill:cap>0?ratio:-1);
-   Box(x+7,y+38,26,1,White,.28f*alpha);
-   if(n>0)Box(x+7,y+38,26*ratio,1,col,alpha);
-   Readout(x,y+40,40,HudRules.CountText(n),15,col,alpha,true,TextAnchor.MiddleCenter);
+   pic.Draw(item,new Rect(x+20-width/2,y,width,row.icon),alpha,fill:cap>0?ratio:-1);
+   Box(x+7,y+row.bar,26,1,White,.28f*alpha);
+   if(n>0)Box(x+7,y+row.bar,26*ratio,1,col,alpha);
+   Readout(x,y+row.text,40,HudRules.CountText(n),row.font,col,alpha,true,TextAnchor.MiddleCenter);
   }
   // The whole strip travels one pitch. Shared slots keep their picture throughout.
   int oldCount=Math.Min(3,previous.Count);
@@ -1322,8 +1337,8 @@ static partial class Hud{
   if(reserves.Count>3){
    var more=reserves[3];
    float alpha=u>=1?1:Mathf.SmoothStep(0,1,(ease-.34f)/.66f);
-   more.pic.Draw(more.item,new Rect(edge+HudRules.MagStep*(1-ease),top,34,36),alpha,true,fill:more.cap>0?HudRules.Ratio(more.n,more.cap):-1);
-   Readout(edge+24,top+9,36,"+"+(reserves.Count-visible),12,Tint(Shade.Mag,0xe1e9ef),alpha);
+   more.pic.Draw(more.item,new Rect(edge+HudRules.MagStep*(1-ease),top,34,row.icon),alpha,true,fill:more.cap>0?HudRules.Ratio(more.n,more.cap):-1);
+   Readout(edge+24,top+(row.icon-18)/2,36,"+"+(reserves.Count-visible),12,Tint(Shade.Mag,0xe1e9ef),alpha);
   }
 
  }
@@ -2136,7 +2151,7 @@ static partial class Hud{
     Counter(right,baseY,rounds,capacity,demo);
     slotIndex=32;
     if(!demo&&!inGL&&(feed!=Feed.Magazine||looseAction||shells.Count>0&&HudRules.ShotShell(caliber))){DrawLauncher();return;}
-    const int reserveWidth=HudRules.PanelWidth-HudRules.ReserveStart;
+
     if(demo){
      for(int j=0;j<3;j++){
       float mx=right-124+j*40;
@@ -2145,8 +2160,7 @@ static partial class Hud{
      }
      return;
     }
-    GUI.BeginGroup(new Rect(u+HudRules.ReserveStart,baseY+6,reserveWidth,65));
-    try{DrawReserves(reserveWidth-4,0);}finally{GUI.EndGroup();}
+    ReserveStrip(false);
  }
  internal static readonly Rect[] defaults=new Rect[Plugin.places.Length],placed=new Rect[Plugin.places.Length];
  internal static void Widgets(float W,float H,bool demo){
@@ -2306,4 +2320,5 @@ public static class LocalDigits {
   finally{if(dc!=IntPtr.Zero)DeleteDC(dc);if(bitmap!=IntPtr.Zero)DeleteObject(bitmap);}
  }
 }
+
 

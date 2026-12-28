@@ -1,3 +1,17 @@
+## 1.1.0 · Magazine and squad layout fixes
+
+- **Quick reloads** — Only compatible magazines directly in the tactical rig or pockets appear on the HUD. Backpack magazines no longer inflate the count. Loose ammo counts and totals follow the same rule. Reload priority applies only to accessible stacks.
+- **Spare magazines** — Fixed clipped magazine icons, fill bars and round counts on weapons such as the TRG M10. When both spare magazines and loose ammunition are available, the magazines use a compact row above the loose rounds. With no loose rounds, magazines keep the full-height layout.
+- **Squad panel** — The health readout and status badges now sit flush against the health bar. The bar also reaches the end marker without a gap.
+- Existing HUD settings are preserved. Please include the weapon, reserve loadout, resolution and HUD scale when reporting layout issues.
+
+## 1.1.0 · 弹匣与队友栏排版修复
+
+- **快速换弹** — 只显示胸挂和口袋内直接存放的兼容弹匣，背包里的弹匣不再计入。散装弹药的弹种、数量和总数也只统计胸挂和口袋内可直接装填的兼容弹药。
+- **备用弹匣** — 修复 TRG M10 等武器的弹匣图标、余量条和数字被裁切的问题。同时携带备用弹匣与散装备弹时，弹匣在上排紧凑显示，散装备弹信息单独放在下排。没有散装备弹时，弹匣恢复正常高度。
+- **队友栏** — 血量数字底板和状态标记贴紧血条，消除血条与末端标记之间的空隙。
+- 保留原有 HUD 设置。如仍有排版问题，欢迎附上武器、备弹组合、分辨率和 HUD 缩放比例。
+
 # Resonance HUD 1.0.9
 
 ## Reloading and chamber status
