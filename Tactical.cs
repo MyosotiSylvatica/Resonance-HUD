@@ -1,6 +1,4 @@
-// Resonance HUD | Copyright (c) 2026 Echo
-// SPDX-License-Identifier: MIT
-
+// Read health and effects from the local game state. Fika is optional and resolved at runtime.
 using System;
 using System.Collections.Generic;
 using EFT;
@@ -35,9 +33,13 @@ static partial class Hud
         foreach (var value in whiteIcons.Values)
         {
             if (value.mask)
+            {
                 Object.Destroy(value.mask);
+            }
             if (value.edge)
+            {
                 Object.Destroy(value.edge);
+            }
         }
         whiteIcons.Clear();
     }
@@ -62,7 +64,9 @@ static partial class Hud
             return true;
         }
         if (readingIcon || now < blankRetry || bakedFrame == Time.frameCount)
+        {
             return false;
+        }
         bakedFrame = Time.frameCount;
         RenderTexture temp = null;
         CommandBuffer buffer = null;
@@ -87,9 +91,13 @@ static partial class Hud
                 try
                 {
                     if (!SystemInfo.supportsAsyncGPUReadback)
+                    {
                         useLegacyRead = true;
+                    }
                     else
+                    {
                         iconRequest = AsyncGPUReadback.Request(temp, 0, TextureFormat.RGBA32, null);
+                    }
                 }
                 catch (Exception e)
                 {
@@ -115,7 +123,9 @@ static partial class Hud
             RenderTexture.active = saved;
             buffer?.Release();
             if (temp)
+            {
                 RenderTexture.ReleaseTemporary(temp);
+            }
         }
         return false;
     }
@@ -138,7 +148,7 @@ static partial class Hud
         Debug.LogWarning("[Resonance HUD] using deferred icon readback: " + ex.Message);
     }
 
-    // Only on a cache miss, in the Update following submission, never inside OnGUI.
+    // Only on a cache miss, in the Update following submission, never inside OnBattleUI.
     static void ReadLegacyIcon()
     {
         var saved = RenderTexture.active;
@@ -150,32 +160,48 @@ static partial class Hud
             copy.ReadPixels(new Rect(0, 0, readWidth, readHeight), 0, 0, false);
             Color32[] pixels = copy.GetPixels32();
             if (readAlpha.Length < pixels.Length)
+            {
                 readAlpha = new byte[pixels.Length];
+            }
             for (int i = 0; i < pixels.Length; i++)
+            {
                 readAlpha[i] = pixels[i].a;
+            }
         }
         finally
         {
             RenderTexture.active = saved;
             if (copy)
+            {
                 Object.Destroy(copy);
+            }
         }
     }
 
     static bool ReadAsyncIcon()
     {
         if (!iconRequest.done)
+        {
             return false;
+        }
         if (discardIcon)
+        {
             return true;
+        }
         if (iconRequest.hasError)
+        {
             throw new InvalidOperationException("GPU readback failed");
+        }
         int count = checked(readWidth * readHeight * 4);
         if (iconRequest.layerDataSize != count)
+        {
             throw new InvalidOperationException("unexpected icon format");
+        }
         var data = iconRequest.GetDataRaw(0);
         if (data == IntPtr.Zero)
+        {
             throw new InvalidOperationException("empty readback");
+        }
         if (readBytes.Length < count)
         {
             readBytes = new byte[count];
@@ -183,14 +209,18 @@ static partial class Hud
         }
         System.Runtime.InteropServices.Marshal.Copy(data, readBytes, 0, count);
         for (int i = 0; i < count / 4; i++)
+        {
             readAlpha[i] = readBytes[i * 4 + 3];
+        }
         return true;
     }
 
     static void FinishIcon()
     {
         if (!readingIcon)
+        {
             return;
+        }
         bool complete = true;
         try
         {
@@ -210,9 +240,13 @@ static partial class Hud
                 }
             }
             if (discardIcon)
+            {
                 return;
+            }
             if (useLegacyRead)
+            {
                 ReadLegacyIcon();
+            }
             BakeMask(readAlpha, readWidth, readHeight);
         }
         catch (Exception e)
@@ -226,7 +260,9 @@ static partial class Hud
             {
                 readingIcon = false;
                 if (readTarget)
+                {
                     RenderTexture.ReleaseTemporary(readTarget);
+                }
                 readTarget = null;
             }
         }
@@ -280,12 +316,14 @@ static partial class Hud
                 System.Runtime.InteropServices.MemoryMarshal.AsBytes(pixels.AsSpan())
             );
             if (key.faded)
+            {
                 HudRules.FadeReserve(
                     System.Runtime.InteropServices.MemoryMarshal.AsBytes(pixels.AsSpan()),
                     w,
                     x,
                     width
                 );
+            }
             mask = UploadIcon(w, h, pixels);
             if (readMagazine)
             {
@@ -298,12 +336,14 @@ static partial class Hud
                     System.Runtime.InteropServices.MemoryMarshal.AsBytes(pixels.AsSpan())
                 );
                 if (key.faded)
+                {
                     HudRules.FadeReserve(
                         System.Runtime.InteropServices.MemoryMarshal.AsBytes(pixels.AsSpan()),
                         w,
                         x,
                         width
                     );
+                }
                 edge = UploadIcon(w, h, pixels);
             }
             if (whiteIcons.Count >= 24 && !whiteIcons.ContainsKey(key))
@@ -311,17 +351,23 @@ static partial class Hud
                 var victim = key;
                 int oldest = int.MaxValue;
                 foreach (var pair in whiteIcons)
+                {
                     if (pair.Value.used < oldest)
                     {
                         oldest = pair.Value.used;
                         victim = pair.Key;
                     }
+                }
                 if (whiteIcons.Remove(victim, out var evicted))
                 {
                     if (evicted.mask)
+                    {
                         Object.Destroy(evicted.mask);
+                    }
                     if (evicted.edge)
+                    {
                         Object.Destroy(evicted.edge);
+                    }
                 }
             }
             whiteIcons[key] = (mask, edge, new Rect(x, y, width, height), Time.frameCount);
@@ -329,9 +375,13 @@ static partial class Hud
             if (readMagazine ? !loggedMagazine : !loggedSilhouette)
             {
                 if (readMagazine)
+                {
                     loggedMagazine = true;
+                }
                 else
+                {
                     loggedSilhouette = true;
+                }
                 Debug.Log(
                     "[Resonance HUD] "
                         + (readMagazine ? "magazine outline" : "white silhouette")
@@ -344,9 +394,13 @@ static partial class Hud
         finally
         {
             if (mask)
+            {
                 Object.Destroy(mask);
+            }
             if (edge)
+            {
                 Object.Destroy(edge);
+            }
         }
     }
 
@@ -372,8 +426,10 @@ static partial class Hud
         )
         {
             if (item == null || alpha <= 0 || now < retry)
+            {
                 return false;
-            var saved = GUI.color;
+            }
+            var saved = BattleUI.color;
             try
             {
                 // Only retain our immutable mask. Recheck the native atlas when icons settle or change.
@@ -384,13 +440,19 @@ static partial class Hud
                     handle ??= ItemViewFactory.LoadItemIcon(item);
                     var sprite = handle?.Sprite;
                     if (!sprite)
+                    {
                         return false;
+                    }
                     src = sprite.texture;
                     if (!src)
+                    {
                         return false;
+                    }
                     var r = sprite.textureRect;
                     if (r.width <= 0 || r.height <= 0)
+                    {
                         return false;
+                    }
                     white = Mask(sprite, ref src, ref r, part == Shade.Mag, fade, out outline);
                     readyFade = fade;
                     ready = white ? src : null;
@@ -401,7 +463,9 @@ static partial class Hud
                     uv = new Rect(r.x / sw, r.y / sh, r.width / sw, r.height / sh);
                 }
                 if ((cartridge || fade) && !white)
+                {
                     return false;
+                }
                 float pad =
                     cartridge ? 0
                     : slot.width > 60 ? 4f
@@ -434,15 +498,17 @@ static partial class Hud
                 if (gauge)
                 {
                     ammo.a = a;
-                    GUI.color = ammo;
+                    BattleUI.color = ammo;
                     if (fill < 1)
-                        GUI.DrawTextureWithTexCoords(d, outline, v);
+                    {
+                        BattleUI.DrawTextureWithTexCoords(d, outline, v);
+                    }
                     if (fill > 0)
                     {
                         d.y += h * (1 - fill);
                         d.height = h * fill;
                         v.height *= fill;
-                        GUI.DrawTextureWithTexCoords(d, src, v);
+                        BattleUI.DrawTextureWithTexCoords(d, src, v);
                     }
                     return true;
                 }
@@ -450,26 +516,42 @@ static partial class Hud
                 {
                     // Reuse the cached alpha mask, keeping the silhouette itself at native HUD size.
                     float r = w < 100 ? 1.05f : .85f;
-                    GUI.color = new Color(0, 0, 0, .82f * a);
-                    GUI.DrawTextureWithTexCoords(new Rect(d.x - r, d.y, d.width, d.height), src, v);
-                    GUI.DrawTextureWithTexCoords(new Rect(d.x + r, d.y, d.width, d.height), src, v);
-                    GUI.DrawTextureWithTexCoords(new Rect(d.x, d.y - r, d.width, d.height), src, v);
-                    GUI.DrawTextureWithTexCoords(new Rect(d.x, d.y + r, d.width, d.height), src, v);
+                    BattleUI.color = new Color(0, 0, 0, .82f * a);
+                    BattleUI.DrawTextureWithTexCoords(
+                        new Rect(d.x - r, d.y, d.width, d.height),
+                        src,
+                        v
+                    );
+                    BattleUI.DrawTextureWithTexCoords(
+                        new Rect(d.x + r, d.y, d.width, d.height),
+                        src,
+                        v
+                    );
+                    BattleUI.DrawTextureWithTexCoords(
+                        new Rect(d.x, d.y - r, d.width, d.height),
+                        src,
+                        v
+                    );
+                    BattleUI.DrawTextureWithTexCoords(
+                        new Rect(d.x, d.y + r, d.width, d.height),
+                        src,
+                        v
+                    );
                 }
                 else if (white)
                 {
-                    GUI.color = new Color(0, 0, 0, .60f * a);
-                    GUI.DrawTextureWithTexCoords(
+                    BattleUI.color = new Color(0, 0, 0, .60f * a);
+                    BattleUI.DrawTextureWithTexCoords(
                         new Rect(d.x + .7f, d.y + 1, d.width, d.height),
                         src,
                         v
                     );
                 }
-                GUI.color = Ink(
+                BattleUI.color = Ink(
                     part,
                     white ? new Color(1, .995f, .965f, .97f * a) : new Color(1.65f, 1.65f, 1.65f, a)
                 );
-                GUI.DrawTextureWithTexCoords(d, src, v);
+                BattleUI.DrawTextureWithTexCoords(d, src, v);
                 return true;
             }
             catch (Exception e)
@@ -482,7 +564,7 @@ static partial class Hud
             }
             finally
             {
-                GUI.color = saved;
+                BattleUI.color = saved;
             }
         }
     }
@@ -507,7 +589,9 @@ static partial class Hud
     static void RequestIcon(EFT.InventoryLogic.Weapon item)
     {
         if (iconWeapon == item.Pointer && iconMag == inserted && now < checkIcon)
+        {
             return;
+        }
         int hash = 0;
         try
         {
@@ -519,7 +603,9 @@ static partial class Hud
         }
         checkIcon = now + .7f;
         if (iconWeapon == item.Pointer && hash == iconHash && iconMag == inserted)
+        {
             return;
+        }
         iconMag = inserted;
         iconWeapon = item.Pointer;
         iconHash = hash;
@@ -530,7 +616,9 @@ static partial class Hud
     static void IconError(Exception e)
     {
         if (!iconWarn)
+        {
             Debug.LogWarning("[Resonance HUD] native icon " + e.Message);
+        }
         iconWarn = true;
     }
 
@@ -549,7 +637,11 @@ static partial class Hud
             status,
             slot;
         public float effectsAt,
-            healthAt;
+            healthAt,
+            validEffectsUntil,
+            validHealthUntil;
+        public int badgeFrame = -1;
+        public Vector3 headOffset;
         bool far;
 
         public bool Far()
@@ -588,45 +680,70 @@ static partial class Hud
             )
             {
                 if (levels == null || levels.Length < 2)
+                {
                     return;
+                }
                 ++key;
                 for (int i = 0; i < levels.Length; i++)
                 {
                     var mesh = levels[i]?.SkinnedMeshRenderer;
                     if (mesh)
+                    {
                         slots.TryAdd(mesh.GetInstanceID(), (key, i));
+                    }
                 }
             }
             foreach (var skin in actor.GetComponentsInChildren<EFT.Visual.LoddedSkin>(true))
+            {
                 if (skin)
+                {
                     Skin(skin._lods);
+                }
+            }
             foreach (var dress in actor.GetComponentsInChildren<EFT.Visual.SkinDress>(true))
+            {
                 if (dress)
+                {
                     Skin(dress._lods);
-            // Unity groups may have many distinct pieces in the same level.
+                }
+            } // Unity groups may have many distinct pieces in the same level.
             foreach (var group in actor.GetComponentsInChildren<LODGroup>(true))
             {
                 if (!group || group.lodCount < 2)
+                {
                     continue;
+                }
                 var levels = group.GetLODs();
                 ++key;
                 for (int i = 0; i < levels.Length; i++)
                 {
                     var renderers = levels[i].renderers;
                     if (renderers != null)
+                    {
                         foreach (var r in renderers)
+                        {
                             if (r)
+                            {
                                 slots.TryAdd(r.GetInstanceID(), (key, i));
+                            }
+                        }
+                    }
                 }
             }
             foreach (var mesh in actor.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
                 if (!mesh || !mesh.sharedMesh)
+                {
                     continue;
+                }
                 if (slots.TryGetValue(mesh.GetInstanceID(), out var slot))
+                {
                     parts.Add((mesh, slot.group, slot.lod));
+                }
                 else
+                {
                     parts.Add((mesh, ++key, 0));
+                }
             }
         }
 
@@ -669,16 +786,22 @@ static partial class Hud
     static Texture2D ArrowMask()
     {
         if (mateArrow)
+        {
             return mateArrow;
+        }
         const int n = 96;
         var pixels = new Color[n * n];
         for (int y = 0; y < n; y++)
-        for (int x = 0; x < n; x++)
         {
-            float u = Math.Abs(x - 47.5f),
-                v = 95 - y;
-            if (u <= v * .43f && v <= 65 + u * .57f)
-                pixels[y * n + x] = Color.white;
+            for (int x = 0; x < n; x++)
+            {
+                float u = Math.Abs(x - 47.5f),
+                    v = 95 - y;
+                if (u <= v * .43f && v <= 65 + u * .57f)
+                {
+                    pixels[y * n + x] = Color.white;
+                }
+            }
         }
         mateArrow = new Texture2D(n, n, TextureFormat.RGBA32, true)
         {
@@ -694,7 +817,7 @@ static partial class Hud
     static int readCursor;
     static float nextExitCheck;
 
-    static void SampleOneFriend()
+    static void SampleNextTeammate()
     {
         if (
             !liveMates
@@ -702,27 +825,32 @@ static partial class Hud
             || !me
             || !(Plugin.team.Value || Plugin.compass.Value && Plugin.markers.Value)
         )
+        {
             return;
+        }
         for (int i = 0; i < friends.Count; i++)
         {
             if (readCursor >= friends.Count)
+            {
                 readCursor = 0;
+            }
             var f = friends[readCursor++];
             if (!f.present || now < f.healthAt || !f.actor)
+            {
                 continue;
+            }
             f.healthAt = now + .2f;
             int before = f.life;
-            ReadMate(f);
+            ReadTeammateHealth(f);
             if (f.limit > 0 && before > f.life && Plugin.compass.Value && Plugin.markers.Value)
             {
                 f.hurtUntil = now + 1;
-                Wake(now);
             }
             break;
         }
     }
 
-    static void ReadMate(Friend f)
+    static void ReadTeammateHealth(Friend f)
     {
         var p = f.actor;
         try
@@ -734,19 +862,29 @@ static partial class Hud
             if (cap > 0 && value >= 0)
             {
                 if (f.life != value || f.limit != cap)
+                {
                     f.health = value + " / " + cap;
+                }
                 f.life = value;
                 f.limit = cap;
+                f.validHealthUntil = now + .6f;
             }
-            else
+            else if (now >= f.validHealthUntil)
+            {
                 f.limit = 0;
+            }
         }
         catch
         {
-            f.limit = 0;
+            if (now >= f.validHealthUntil)
+            {
+                f.limit = 0;
+            }
         }
         if (!Plugin.team.Value || now < f.effectsAt)
+        {
             return;
+        }
         f.effectsAt = now + .5f;
         int flags = 0;
         try
@@ -755,41 +893,49 @@ static partial class Hud
             {
                 int index = HudRules.StatusIndex(effect?.Type?.Name);
                 if (index >= 0)
+                {
                     flags |= 1 << index;
+                }
             }
             f.status = flags;
+            f.validEffectsUntil = now + 1;
         }
         catch
         {
-            f.status = 0;
+            if (now >= f.validEffectsUntil)
+            {
+                f.status = 0;
+            }
         }
     }
 
     static string EffectName(int i) =>
         i switch
         {
-            0 => Plugin.L("Heavy bleed", "大出血", "Сил. кров."),
-            1 => Plugin.L("Bleeding", "出血", "Кровот."),
-            2 => Plugin.L("Toxic", "中毒", "Яд"),
-            3 => Plugin.L("Fracture", "骨折", "Перелом"),
-            4 => Plugin.L("Dehydrated", "脱水", "Жажда"),
-            5 => Plugin.L("Exhausted", "力竭", "Усталость"),
-            6 => Plugin.L("Pain", "疼痛", "Боль"),
-            7 => Plugin.L("Tremor", "震颤", "Тремор"),
-            8 => Plugin.L("Concussed", "脑震荡", "Контузия"),
-            9 => Plugin.L("Painkiller", "镇痛", "Обезбол."),
-            10 => Plugin.L("Regen", "恢复", "Реген."),
-            _ => Plugin.L("Stim", "针剂", "Стим."),
+            0 => Plugin.Localize("Heavy bleed", "大出血", "Сил. кров."),
+            1 => Plugin.Localize("Bleeding", "出血", "Кровот."),
+            2 => Plugin.Localize("Toxic", "中毒", "Яд"),
+            3 => Plugin.Localize("Fracture", "骨折", "Перелом"),
+            4 => Plugin.Localize("Dehydrated", "脱水", "Жажда"),
+            5 => Plugin.Localize("Exhausted", "力竭", "Усталость"),
+            6 => Plugin.Localize("Pain", "疼痛", "Боль"),
+            7 => Plugin.Localize("Tremor", "震颤", "Тремор"),
+            8 => Plugin.Localize("Concussed", "脑震荡", "Контузия"),
+            9 => Plugin.Localize("Painkiller", "镇痛", "Обезбол."),
+            10 => Plugin.Localize("Regen", "恢复", "Реген."),
+            _ => Plugin.Localize("Stim", "针剂", "Стим."),
         };
 
-    static void SquadList(float x, float yaw, float opacity, bool demo = false)
+    static void DrawSquadList(float x, float yaw, float opacity, bool demo = false)
     {
         int row = 0;
         float top = 0;
         foreach (var f in demo ? demoFriends : friends)
         {
             if (row >= 4)
+            {
                 break;
+            }
             if (!demo && f.exitAt >= 0)
             {
                 float age = now - f.exitAt;
@@ -821,20 +967,22 @@ static partial class Hud
                 : ratio < .4f ? 0xff8270
                 : ratio < .65f ? 0xffc660
                 : Tint(Shade.Squad, 0x91f5d5);
-            Box(x + 25, y, 215, 29, 0x071013, Math.Max(.48f, opacity));
-            Box(x + 29, join - 5, 211, 5, 0x68787b, .75f);
+            DrawRectangle(x + 25, y, 215, 29, 0x071013, Math.Max(.48f, opacity));
+            DrawRectangle(x + 29, join - 5, 211, 5, 0x68787b, .75f);
             if (ratio > 0)
-                Box(x + 29, join - 5, 211 * ratio, 5, tint);
-            GUI.color = new Color(
+            {
+                DrawRectangle(x + 29, join - 5, 211 * ratio, 5, tint);
+            }
+            BattleUI.color = new Color(
                 (tint >> 16) / 255f,
                 (tint >> 8 & 255) / 255f,
                 (tint & 255) / 255f
             );
-            GUI.DrawTexture(new Rect(x, y, 40, 34), SlantedTab());
-            Box(x + 240, join - 5, 1.5f, 5, White, .8f);
+            BattleUI.DrawTexture(new Rect(x, y, 40, 34), SlantedTab());
+            DrawRectangle(x + 240, join - 5, 1.5f, 5, White, .8f);
             BarLabel(x + 6, y + 17, 32, f.number, 18, new Color(.04f, .1f, .12f));
-            Readout(x + 45, y + 3, 118, f.nick ?? "—", 16);
-            Readout(
+            DrawReadout(x + 45, y + 3, 118, f.nick ?? "—", 16);
+            DrawReadout(
                 x + 188,
                 y + 4,
                 47,
@@ -849,10 +997,10 @@ static partial class Hud
             if (delta.x * delta.x + delta.z * delta.z > .01f)
             {
                 float angle = HudRules.Offset(yaw, Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg);
-                var saved = GUI.matrix;
+                var saved = BattleUI.matrix;
                 try
                 {
-                    GUI.matrix =
+                    BattleUI.matrix =
                         saved
                         * Matrix4x4.TRS(
                             new Vector3(center.x, center.y, 0),
@@ -860,20 +1008,22 @@ static partial class Hud
                             Vector3.one
                         )
                         * Matrix4x4.Translate(new Vector3(-12, -12, 0));
-                    GUI.color = new Color(0, 0, 0, .8f);
-                    GUI.DrawTexture(new Rect(1, 1, 22, 22), ArrowMask());
-                    GUI.color = Ink(Shade.Squad, new Color(.57f, .99f, .88f));
-                    GUI.DrawTexture(new Rect(3, 3, 18, 18), ArrowMask());
+                    BattleUI.color = new Color(0, 0, 0, .8f);
+                    BattleUI.DrawTexture(new Rect(1, 1, 22, 22), ArrowMask());
+                    BattleUI.color = Ink(Shade.Squad, new Color(.57f, .99f, .88f));
+                    BattleUI.DrawTexture(new Rect(3, 3, 18, 18), ArrowMask());
                 }
                 finally
                 {
-                    GUI.matrix = saved;
+                    BattleUI.matrix = saved;
                 }
             }
             else
-                Box(center.x - 2, center.y - 2, 4, 4, Tint(Shade.Squad, 0x91f5d5));
-            Box(x + 30, join, 66, 18, 0x071217, .74f);
-            Readout(
+            {
+                DrawRectangle(center.x - 2, center.y - 2, 4, 4, Tint(Shade.Squad, 0x91f5d5));
+            }
+            DrawRectangle(x + 30, join, 66, 18, 0x071217, .74f);
+            DrawReadout(
                 x + 31,
                 join - 1,
                 64,
@@ -889,7 +1039,9 @@ static partial class Hud
             for (int i = 0; i < 12; i++)
             {
                 if ((f.status & (1 << i)) == 0)
+                {
                     continue;
+                }
                 if (shown >= 2)
                 {
                     extra++;
@@ -901,38 +1053,38 @@ static partial class Hud
                     : i < 9 ? 0xffc660
                     : i == 11 ? 0xa2dfff
                     : 0x88fbd1;
-                Box(sx, join, 60, 18, 0x071217, .8f);
+                DrawRectangle(sx, join, 60, 18, 0x071217, .8f);
                 bool sign = i <= 1 || i == 3 || i >= 9;
                 if (i <= 1 || i >= 9)
                 {
-                    GUI.color = new Color(
+                    BattleUI.color = new Color(
                         (color >> 16) / 255f,
                         (color >> 8 & 255) / 255f,
                         (color & 255) / 255f
                     );
-                    GUI.DrawTexture(new Rect(sx + 2, join + 3, 12, 12), Icon(i <= 1 ? 2 : 0));
+                    BattleUI.DrawTexture(new Rect(sx + 2, join + 3, 12, 12), Icon(i <= 1 ? 2 : 0));
                 }
                 else if (i == 3)
                 {
-                    var prior = GUI.matrix;
+                    var prior = BattleUI.matrix;
                     try
                     {
-                        GUI.matrix =
+                        BattleUI.matrix =
                             prior
                             * Matrix4x4.TRS(
                                 new Vector3(sx + 8, join + 9, 0),
                                 Quaternion.Euler(0, 0, -40),
                                 Vector3.one
                             );
-                        Box(-2, -6, 3, 5, color);
-                        Box(0, 0, 3, 6, color);
+                        DrawRectangle(-2, -6, 3, 5, color);
+                        DrawRectangle(0, 0, 3, 6, color);
                     }
                     finally
                     {
-                        GUI.matrix = prior;
+                        BattleUI.matrix = prior;
                     }
                 }
-                Readout(
+                DrawReadout(
                     sx + (sign ? 14 : 1),
                     join - 1,
                     sign ? 45 : 58,
@@ -945,20 +1097,26 @@ static partial class Hud
                 );
             }
             if (extra > 0)
-                Readout(x + 224, join - 1, 24, "+" + extra, 11);
+            {
+                DrawReadout(x + 224, join - 1, 24, "+" + extra, 11);
+            }
         }
-        GUI.color = Color.white;
+        BattleUI.color = Color.white;
     }
 
-    static void UpdateFriends()
+    static void UpdateSquadRoster()
     {
         bool poll = now >= nextExitCheck;
         if (poll)
+        {
             nextExitCheck = now + .5f;
+        }
         var extracted = cachedExits ?? (poll ? Extracted() : null);
         bool anyPresent = false;
-        foreach (var f in friends)
-            f.present = false;
+        foreach (var teammate in friends)
+        {
+            teammate.present = false;
+        }
         if (
             Plugin.team.Value
             || Plugin.compass.Value && Plugin.markers.Value
@@ -979,27 +1137,37 @@ static partial class Hud
                     || !HudRules.Squad(group, p.GroupId, false, false)
                     || p.HealthController?.IsAlive != true
                 )
+                {
                     continue;
+                }
                 Friend f = null;
                 foreach (var cached in friends)
+                {
                     if (cached.actor == p)
                     {
                         f = cached;
                         break;
                     }
+                }
                 if (f == null)
                 {
                     int? net = NetId(p);
                     if (net is int known && extracted?.Contains(known) == true)
+                    {
                         continue;
+                    }
                     f = new Friend { actor = p, net = net };
                     friends.Add(f);
                 }
                 if (f.exitAt >= 0)
+                {
                     continue;
+                }
                 f.missingAt = -1;
                 if (f.present)
+                {
                     continue;
+                }
                 f.present = true;
             }
         }
@@ -1007,7 +1175,9 @@ static partial class Hud
         {
             var f = friends[i];
             if (f.net == null && f.actor && networkId != null)
+            {
                 f.net = NetId(f.actor);
+            }
             if (
                 f.exitAt < 0
                 && (poll || !f.present)
@@ -1021,7 +1191,9 @@ static partial class Hud
             if (f.exitAt >= 0)
             {
                 if (now - f.exitAt >= 2.07f)
+                {
                     friends.RemoveAt(i);
+                }
                 continue;
             }
             if (f.present)
@@ -1030,32 +1202,46 @@ static partial class Hud
                 continue;
             }
             if (f.missingAt < 0)
+            {
                 f.missingAt = now;
+            }
             if (now - f.missingAt < .45f && f.net != null)
+            {
                 continue;
+            }
             NoteLoss(f);
             friends.RemoveAt(i);
         }
         if (Plugin.team.Value || Plugin.compass.Value && Plugin.markers.Value)
-            foreach (var f in friends)
+        {
+            foreach (var teammate in friends)
             {
-                if (!f.present)
+                if (!teammate.present)
+                {
                     continue;
-                if (f.slot == 0)
+                }
+                if (teammate.slot == 0)
                 {
                     int slot = 1;
                     while (friends.Exists(other => other.slot == slot))
+                    {
                         slot++;
-                    if (f.slot != slot || f.number.content == null)
-                        f.number.Update(slot.ToString("00"));
-                    f.slot = slot;
+                    }
+                    if (teammate.slot != slot || teammate.number.content == null)
+                    {
+                        teammate.number.Update(slot.ToString("00"));
+                    }
+                    teammate.slot = slot;
                 }
             }
+        }
         liveMates = anyPresent;
         if (!Plugin.outlines.Value || !anyPresent)
         {
             if (outlineCallback != null || commands != null)
+            {
                 FreeOutline();
+            }
         }
         else if (now >= retryOutline && outlineCallback == null)
         {
@@ -1075,22 +1261,28 @@ static partial class Hud
             + (shadow ? 1 : 0)
             + (hollow ? 20 : 0);
         if (pinMasks[slot])
+        {
             return pinMasks[slot];
+        }
         const int n = 144,
             height = 48;
         var pixels = new Color[n * height];
         for (int y = 0; y < height; y++)
-        for (int x = 0; x < n; x++)
         {
-            float d = HudRules.PinDistance((x + .5f) / 3 - 24, (y + .5f) / 3 - 8, count, side);
-            if (hollow && Math.Abs(x + .5f - 72) < 18)
-                d = Math.Abs(d + .7f) - .7f;
-            pixels[y * n + x] = new Color(
-                1,
-                1,
-                1,
-                Mathf.Clamp01(.5f + ((shadow ? .85f : 0) - d) * 2)
-            );
+            for (int x = 0; x < n; x++)
+            {
+                float d = HudRules.PinDistance((x + .5f) / 3 - 24, (y + .5f) / 3 - 8, count, side);
+                if (hollow && Math.Abs(x + .5f - 72) < 18)
+                {
+                    d = Math.Abs(d + .7f) - .7f;
+                }
+                pixels[y * n + x] = new Color(
+                    1,
+                    1,
+                    1,
+                    Mathf.Clamp01(.5f + ((shadow ? .85f : 0) - d) * 2)
+                );
+            }
         }
         var mask = new Texture2D(n, height, TextureFormat.RGBA32, true)
         {
@@ -1113,17 +1305,17 @@ static partial class Hud
     )
     {
         var rect = new Rect(x - 24, y - 8, 48, 16);
-        var prior = GUI.color;
-        GUI.color = new Color(.02f, .06f, .08f, .78f * opacity);
-        GUI.DrawTexture(rect, PinMask(count, side, true, hollow));
-        GUI.color = new Color(
+        var prior = BattleUI.color;
+        BattleUI.color = new Color(.02f, .06f, .08f, .78f * opacity);
+        BattleUI.DrawTexture(rect, PinMask(count, side, true, hollow));
+        BattleUI.color = new Color(
             (tint >> 16) / 255f,
             (tint >> 8 & 255) / 255f,
             (tint & 255) / 255f,
             opacity
         );
-        GUI.DrawTexture(rect, PinMask(count, side, false, hollow));
-        GUI.color = prior;
+        BattleUI.DrawTexture(rect, PinMask(count, side, false, hollow));
+        BattleUI.color = prior;
     }
 
     static Vector3 SampleDirection(int row, float yaw)
@@ -1145,20 +1337,38 @@ static partial class Hud
             );
     }
 
-    static void Pins(float cx, float h, bool demo = false)
+    static void DrawSquadPins(float cx, float h, bool demo = false)
     {
         pinPositions.Clear();
+        float leftEdge = 0,
+            rightEdge = 0;
         int sampleRow = 0;
         foreach (var f in demo ? demoFriends : friends)
         {
             var p = f.actor;
             if (!demo && (!p || !f.present))
+            {
                 continue;
+            }
             var d = demo ? SampleDirection(sampleRow++, bearing) : f.Relative();
             if (d.sqrMagnitude < .01f)
+            {
                 continue;
+            }
             float delta = HudRules.Offset(bearing, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg);
             float x = Mathf.Clamp(delta, -60, 60) * 4.5f;
+            if (delta <= -60)
+            {
+                leftEdge = Math.Max(leftEdge, HudRules.SideFade(delta));
+            }
+            if (delta >= 60)
+            {
+                rightEdge = Math.Max(rightEdge, HudRules.SideFade(delta));
+            }
+            if (Math.Abs(delta) >= 180)
+            {
+                continue;
+            }
             HudRules.AddPin(
                 pinPositions,
                 x,
@@ -1173,26 +1383,45 @@ static partial class Hud
         int tint = Tint(Shade.Pin, 0x78ffe4);
         foreach (var pin in pinPositions)
         {
-            float alpha = demo ? 1 : .48f + .52f * opened;
+            float alpha = 1f;
             if (pin.alert == 1)
+            {
                 alpha = .78f + .22f * Mathf.Sin(now * 15);
+            }
             if (pin.alert >= 2)
+            {
                 alpha = 1;
+            }
+            float edgeOpacity =
+                pin.x <= -270 ? leftEdge
+                : pin.x >= 270 ? rightEdge
+                : 1;
+            alpha *=
+                edgeOpacity
+                * (Plugin.softEdges.Value ? .55f + .45f * HudRules.CompassEdge(pin.x) : 1f);
+            float pinY = CompassY(
+                Plugin.compassDesign.Value switch
+                {
+                    1 => Math.Abs(pin.x) < 48 ? h - 29 : h - 71 + HudRules.DialBend(pin.x),
+                    3 => Math.Abs(pin.x) < 48 ? h - 26 : h - 65,
+                    _ => h - 68,
+                }
+            );
             if (pin.alert == 3)
             {
                 float q = now * 1.7f % 1;
-                var saved = GUI.color;
-                GUI.color = new Color(1, .34f, .26f, 1 - q);
+                var saved = BattleUI.color;
+                BattleUI.color = new Color(1, .34f, .26f, (1 - q) * edgeOpacity);
                 var size = 15 + q * 21;
-                GUI.DrawTexture(
-                    new Rect(cx + pin.x - size / 2, CompassY(h - 68) - size / 2, size, size),
+                BattleUI.DrawTexture(
+                    new Rect(cx + pin.x - size / 2, pinY - size / 2, size, size),
                     PulseRing()
                 );
-                GUI.color = saved;
+                BattleUI.color = saved;
             }
             DrawPin(
                 cx + pin.x,
-                CompassY(h - 68),
+                pinY,
                 pin.count,
                 pin.alert >= 2 ? 0xff6254
                     : pin.alert == 1 ? 0xffbc55
@@ -1204,90 +1433,167 @@ static partial class Hud
         }
     }
 
-    static bool projectionLogged;
+    static float sprintVisibility = 1;
+    static float lastSprintTime = -1;
 
-    static void Aim(Camera cam, float w, float h, ref Vector2 anchor)
+    static Vector2 reticlePosition;
+    static IntPtr reticleController,
+        reticleShotController;
+    static float reticleShotAt = -1,
+        lastProjectionAt = -1;
+    static float projectionWidth,
+        projectionHeight;
+
+    static Vector2 FollowMuzzle(
+        IntPtr controller,
+        Vector2 target,
+        float time,
+        float width,
+        float height
+    )
+    {
+        float elapsed = time - lastProjectionAt;
+        bool continuous =
+            controller == reticleController
+            && controller == reticleShotController
+            && projectionWidth == width
+            && projectionHeight == height;
+        if (!continuous)
+        {
+            reticlePosition = target;
+        }
+        else
+        {
+            float weight = HudRules.ReticleFollowWeight(time - reticleShotAt, elapsed);
+            reticlePosition += (target - reticlePosition) * weight;
+        }
+        reticleController = controller;
+        projectionWidth = width;
+        projectionHeight = height;
+        lastProjectionAt = time;
+        return reticlePosition;
+    }
+
+    static void ResetReticleState()
+    {
+        sprintVisibility = 1;
+        lastSprintTime = -1;
+        reticleShotAt = lastProjectionAt = -1;
+        reticleController = reticleShotController = IntPtr.Zero;
+        aimWarning = false;
+    }
+
+    // Read the live muzzle only during Repaint. The player camera can still move
+    // after LateUpdate, particularly while the weapon is recoiling.
+    static void DrawMuzzleReticle(Camera camera, float width, float height, ref Vector2 anchor)
     {
         try
         {
-            var fc = me.HandsController?.TryCast<Player.FirearmController>();
-            if (fc == null || fc.IsAiming || fc.IsInLauncherMode())
+            var firearm = me.HandsController?.TryCast<Player.FirearmController>();
+            if (firearm == null)
+            {
+                reticleController = IntPtr.Zero;
                 return;
-            // Track the rendered barrel even during recoil, never the previous projectile.
-            var port = fc.CurrentFireport;
-            if (port == null)
+            }
+
+            float currentTime = Time.unscaledTime;
+            float elapsed = lastSprintTime < 0 ? 0 : currentTime - lastSprintTime;
+            lastSprintTime = currentTime;
+            sprintVisibility = HudRules.SprintVisibility(
+                sprintVisibility,
+                me.MovementContext?.IsSprintEnabled == true,
+                elapsed
+            );
+            if (firearm.IsAiming || firearm.IsInLauncherMode() || sprintVisibility <= 0)
+            {
+                reticleController = IntPtr.Zero;
                 return;
-            var origin = port.position;
-            var dir = fc.WeaponDirection.normalized;
-            var axis = -port.up.normalized;
-            if (Vector3.Dot(axis, dir) > .95f)
-                dir = axis;
-            if (dir.sqrMagnitude < .9f || Vector3.Dot(dir, cam.transform.forward) <= 0)
+            }
+
+            var muzzle = firearm.CurrentFireport;
+            if (muzzle == null)
+            {
+                reticleController = IntPtr.Zero;
                 return;
-            var point = origin + dir * 500;
+            }
+
+            var origin = muzzle.position;
+            var direction = firearm.WeaponDirection.normalized;
+
             if (
-                Physics.Raycast(
-                    origin,
-                    dir,
-                    out RaycastHit hit,
-                    500,
-                    EFTHardSettings.Instance.GunshotMask.value,
-                    QueryTriggerInteraction.Ignore
+                !(
+                    direction.sqrMagnitude > .9f
+                    && Vector3.Dot(direction, camera.transform.forward) > 0
                 )
             )
-                point = hit.point;
-            // Project straight into full-screen HUD coordinates, independent of internal render size.
-            var clip =
-                cam.projectionMatrix
-                * (cam.worldToCameraMatrix * new Vector4(point.x, point.y, point.z, 1));
-            if (!HudRules.Project(clip.x, clip.y, clip.w, w, h, out float x, out float y))
+            {
+                reticleController = IntPtr.Zero;
                 return;
-            anchor = new Vector2(x, y);
+            }
+
+            // This read-only query estimates parallax using the scenery. It never
+            // follows a projectile, tracks an actor or changes the firearm's shot.
+            const float maximumDistance = 500f;
+            bool obstructed = Physics.Raycast(
+                origin,
+                direction,
+                out RaycastHit obstruction,
+                maximumDistance,
+                LayersMaskController.HighPolyWithTerrainMask.value,
+                QueryTriggerInteraction.Ignore
+            );
+            var aimPoint = obstructed ? obstruction.point : origin + direction * maximumDistance;
+
+            // Camera.rect can be smaller than the display when rendering at reduced
+            // resolution. Normalized viewport coordinates already account for this.
+            var viewport = camera.WorldToViewportPoint(aimPoint);
+            if (
+                !HudRules.ProjectReticle(
+                    viewport.x,
+                    viewport.y,
+                    viewport.z,
+                    width,
+                    height,
+                    out float x,
+                    out float y
+                )
+            )
+            {
+                reticleController = IntPtr.Zero;
+                return;
+            }
+
+            anchor = FollowMuzzle(firearm.Pointer, new Vector2(x, y), currentTime, width, height);
             float opacity =
                 Plugin.hits.Value && Plugin.clearSight.Value && Plugin.dimReticle.Value
                     ? HudRules.AimOpacity(
-                        Time.unscaledTime - pulseAt,
+                        currentTime - pulseAt,
                         pulseKind,
                         Plugin.hitX.Value,
                         Plugin.hitY.Value
                     )
                     : 1;
+            var layoutOffset = placed[9].center - new Vector2(width / 2, height / 2);
             DrawReticleAt(
-                anchor + placed[9].center - new Vector2(w / 2, h / 2),
+                anchor + layoutOffset,
                 placed[9].width / 42,
-                opacity
+                opacity * sprintVisibility * sprintVisibility * (3 - 2 * sprintVisibility)
             );
-            if (!projectionLogged)
-            {
-                projectionLogged = true;
-                Debug.Log(
-                    "[Resonance HUD] view "
-                        + cam.name
-                        + " rect="
-                        + cam.rect
-                        + " screen="
-                        + Screen.width
-                        + "x"
-                        + Screen.height
-                        + " muzzle="
-                        + x / w
-                        + ","
-                        + y / h
-                );
-            }
         }
-        catch (Exception e)
+        catch (Exception exception)
         {
             if (!aimWarning)
-                Debug.LogWarning("[Resonance HUD] muzzle " + e);
+            {
+                Debug.LogWarning("[Resonance HUD] muzzle " + exception);
+            }
             aimWarning = true;
         }
     }
 
-    internal static void ReticleAt(float x, float y, Reticle style, float opacity = 1)
+    internal static void DrawReticleShape(float x, float y, Reticle style, float opacity = 1)
     {
         void Box(float bx, float by, float w, float h, int c, float a = 1) =>
-            Hud.Box(bx, by, w, h, c, a * opacity);
+            Hud.DrawRectangle(bx, by, w, h, c, a * opacity);
         if (style == Reticle.Original || style == Reticle.Black)
         {
             for (int j = -3; j <= 3; j++)
@@ -1306,7 +1612,9 @@ static partial class Hud
                 );
             }
             if (style == Reticle.Original)
+            {
                 Box(x - 1.5f, y - 1.5f, 3, 3, Tint(Shade.Aim, 0xfaffed));
+            }
             return;
         }
         if (style == Reticle.Cross || style == Reticle.Open)
@@ -1376,9 +1684,13 @@ static partial class Hud
             silhouette = null;
         }
         if (border)
+        {
             Object.Destroy(border);
+        }
         if (cutout)
+        {
             Object.Destroy(cutout);
+        }
         border = cutout = null;
         outlinedFrame = -1;
     }
@@ -1410,8 +1722,10 @@ static partial class Hud
                 || cam != View()
                 || Plugin.mode.Value == HudMode.Vanilla
             )
+            {
                 return;
-            if (TeamAds())
+            }
+            if (IsAimingDownSights())
             {
                 outlinedFrame = -1;
                 return;
@@ -1433,39 +1747,49 @@ static partial class Hud
                     height
                 )
             )
+            {
                 return;
+            }
             if (silhouette && (silhouette.width != width || silhouette.height != height))
+            {
                 ReleaseMask();
+            }
             var viewport = cam.rect;
             if (viewport.width <= 0 || viewport.height <= 0)
+            {
                 return;
+            }
             outlinedFrame = -1;
             {
                 visibleParts.Clear();
                 bool refreshed = false;
-                foreach (var f in friends)
+                foreach (var teammate in friends)
                 {
-                    var p = f.actor;
+                    var p = teammate.actor;
                     if (
-                        !f.present
+                        !teammate.present
                         || !p
-                        || f.Far()
+                        || teammate.Far()
                         || !IsMate(p)
                         || !p.gameObject.activeInHierarchy
                     )
+                    {
                         continue;
+                    }
                     var pos = cam.WorldToViewportPoint(p.Position + Vector3.up);
                     if (pos.z <= 0 || pos.x < -.3f || pos.x > 1.3f || pos.y < -.5f || pos.y > 1.5f)
+                    {
                         continue;
-                    if (!refreshed && now >= f.refresh)
+                    }
+                    if (!refreshed && now >= teammate.refresh)
                     {
                         refreshed = true;
-                        f.refresh = now + 2;
-                        f.RefreshParts();
+                        teammate.refresh = now + 2;
+                        teammate.RefreshParts();
                     }
-                    f.selected.Clear();
+                    teammate.selected.Clear();
                     candidates.Clear();
-                    foreach (var part in f.parts)
+                    foreach (var part in teammate.parts)
                     {
                         var mesh = part.mesh;
                         if (
@@ -1475,35 +1799,53 @@ static partial class Hud
                             || mesh.forceRenderingOff
                             || mesh.shadowCastingMode == ShadowCastingMode.ShadowsOnly
                         )
+                        {
                             continue;
+                        }
                         int priority = HudRules.SkinPriority(part.lod, mesh.isVisible);
-                        if (!f.selected.TryGetValue(part.group, out int prior) || priority < prior)
-                            f.selected[part.group] = priority;
+                        if (
+                            !teammate.selected.TryGetValue(part.group, out int prior)
+                            || priority < prior
+                        )
+                        {
+                            teammate.selected[part.group] = priority;
+                        }
                         candidates.Add((mesh, part.group, priority));
                     }
                     foreach (var part in candidates)
                     {
-                        if (f.selected[part.group] != part.priority)
+                        if (teammate.selected[part.group] != part.priority)
+                        {
                             continue;
+                        }
                         var shared = part.mesh.sharedMesh;
                         if (shared)
+                        {
                             visibleParts.Add((part.mesh, shared.subMeshCount));
+                        }
                     }
                 }
                 if (visibleParts.Count == 0)
+                {
                     return;
+                }
                 if (!silhouette)
                 {
                     var shader = Shader.Find("Hidden/Internal-Colored");
                     if (!shader || !shader.isSupported)
+                    {
                         throw new InvalidOperationException("outline shader unavailable");
+                    }
                     border = MaskMaterial(shader, Color.white);
                     cutout = MaskMaterial(shader, Color.clear);
                     commands = new CommandBuffer();
                     silhouette = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB32);
+                    silhouette.wrapMode = TextureWrapMode.Clamp;
                     silhouette.filterMode = FilterMode.Point;
                     if (!silhouette.Create())
+                    {
                         throw new InvalidOperationException("outline texture unavailable");
+                    }
                 }
                 commands.Clear();
                 commands.SetRenderTarget(new RenderTargetIdentifier(silhouette));
@@ -1529,10 +1871,26 @@ static partial class Hud
                         ) / height;
                     commands.SetViewProjectionMatrices(view, shift * proj);
                     foreach (var part in visibleParts)
+                    {
                         for (int sub = 0; sub < part.subs; sub++)
+                        {
                             commands.DrawRenderer(part.mesh, pass == 4 ? cutout : border, sub, 0);
+                        }
+                    }
                 }
-                Graphics.ExecuteCommandBuffer(commands);
+                commands.SetViewProjectionMatrices(view, proj);
+                var priorTarget = RenderTexture.active;
+                try
+                {
+                    Graphics.ExecuteCommandBuffer(commands);
+                }
+                finally
+                {
+                    if (RenderTexture.active != priorTarget)
+                    {
+                        RenderTexture.active = priorTarget;
+                    }
+                }
                 var r = HudRules.Output(
                     viewport.x,
                     viewport.y,
@@ -1555,7 +1913,7 @@ static partial class Hud
         }
     }
 
-    static bool TeamAds() => me.ProceduralWeaponAnimation?.IsAiming == true;
+    static bool IsAimingDownSights() => me.ProceduralWeaponAnimation?.IsAiming == true;
 
     static bool badgeWarning;
     static Texture2D badgeMask;
@@ -1563,12 +1921,20 @@ static partial class Hud
     static Texture2D BadgeMask()
     {
         if (badgeMask)
+        {
             return badgeMask;
+        }
         var pixels = new Color[64 * 32];
         for (int y = 0; y < 32; y++)
-        for (int x = 0; x < 64; x++)
-            if (Math.Abs(x - 31.5f) <= y + .5f)
-                pixels[y * 64 + x] = Color.white;
+        {
+            for (int x = 0; x < 64; x++)
+            {
+                if (Math.Abs(x - 31.5f) <= y + .5f)
+                {
+                    pixels[y * 64 + x] = Color.white;
+                }
+            }
+        }
         badgeMask = new Texture2D(64, 32, TextureFormat.RGBA32, true)
         {
             wrapMode = TextureWrapMode.Clamp,
@@ -1581,7 +1947,7 @@ static partial class Hud
 
     static void TeamBadges(Camera cam, bool ads)
     {
-        var saved = GUI.color;
+        var saved = BattleUI.color;
         try
         {
             float width = Screen.width / Scale,
@@ -1595,18 +1961,23 @@ static partial class Hud
             {
                 var manager = EFT.CameraControl.CameraManager.Instance?.OpticCameraManager;
                 if (manager == null)
+                {
                     return;
+                }
                 optic = manager.Camera;
                 var lens = manager.CurrentOpticSight?.LensRenderer;
                 if (!optic || !lens || !lens.gameObject.activeInHierarchy)
+                {
                     return;
-                // Estimate the projected lens radius from its three local half axes.
+                } // Estimate the projected lens radius from its three local half axes.
                 var bounds = lens.localBounds;
                 var tr = lens.transform;
                 Vector3 center = tr.TransformPoint(bounds.center);
                 var v = cam.WorldToViewportPoint(center);
                 if (v.z <= 0)
+                {
                     return;
+                }
                 cx = v.x * width;
                 cy = (1 - v.y) * height;
                 var ext = bounds.extents;
@@ -1618,30 +1989,54 @@ static partial class Hud
                         : Vector3.forward * ext.z;
                     var end = cam.WorldToViewportPoint(tr.TransformPoint(bounds.center + axis));
                     if (end.z <= 0)
+                    {
                         return;
+                    }
                     var dx = (end.x - v.x) * width;
                     var dy = (end.y - v.y) * height;
                     r = Math.Max(r, Mathf.Sqrt(dx * dx + dy * dy));
                 }
                 if (!(r > 18 && r < height * .8f))
+                {
                     return;
+                }
             }
             var tint = Ink(Shade.Outline, new Color(.35f, 1, .86f, .94f));
-            foreach (var f in friends)
+            foreach (var teammate in friends)
             {
-                var p = f.actor;
+                var p = teammate.actor;
                 if (
-                    !f.present
+                    !teammate.present
                     || !p
-                    || (!ads && !f.Far())
+                    || (!ads && !teammate.Far())
                     || !p.gameObject.activeInHierarchy
                     || p.HealthController?.IsAlive != true
                 )
+                {
                     continue;
+                }
                 var head = p.PlayerBones?.Head;
                 if (head == null)
+                {
                     continue;
-                var pos = head.position + Vector3.up * .19f;
+                }
+                var pos = head.position;
+                if (ads)
+                {
+                    // Smooth the animation offset only. Root motion and camera rotation stay live.
+                    var root = p.Position;
+                    var offset = pos - root;
+                    int frame = Time.frameCount;
+                    float blend = HudRules.BadgeBlend(
+                        (offset - teammate.headOffset).sqrMagnitude,
+                        Time.unscaledDeltaTime,
+                        teammate.badgeFrame == frame - 1
+                    );
+                    teammate.headOffset = Vector3.Lerp(teammate.headOffset, offset, blend);
+                    teammate.badgeFrame = frame;
+                    pos = root + teammate.headOffset;
+                }
+                pos += Vector3.up * .19f;
                 var point = (optic ? optic : cam).WorldToViewportPoint(pos);
                 if (
                     !HudRules.BadgePoint(
@@ -1657,43 +2052,64 @@ static partial class Hud
                         out var y
                     )
                 )
+                {
                     continue;
-                GUI.color = new Color(.01f, .04f, .06f, .9f);
+                }
+                BattleUI.color = new Color(.01f, .04f, .06f, .9f);
                 var mask = BadgeMask();
-                GUI.DrawTexture(new Rect(x - 8, y - 9, 16, 9), mask);
-                GUI.color = tint;
-                GUI.DrawTexture(new Rect(x - 5, y - 8, 10, 6), mask);
+                BattleUI.DrawTexture(new Rect(x - 8, y - 9, 16, 9), mask);
+                BattleUI.color = tint;
+                BattleUI.DrawTexture(new Rect(x - 5, y - 8, 10, 6), mask);
             }
         }
         catch (Exception e)
         {
             if (!badgeWarning)
+            {
                 Debug.LogWarning("[Resonance HUD] ADS badge " + e.Message);
+            }
             badgeWarning = true;
         }
         finally
         {
-            GUI.color = saved;
+            BattleUI.color = saved;
         }
     }
 
-    static void Outline(Camera cam)
+    static void DrawSquadIndicators(Camera cam)
     {
         if (!liveMates || friends.Count == 0)
-            return;
-        if (TeamAds())
         {
-            TeamBadges(cam, true);
             return;
         }
-        foreach (var f in friends)
-            if (f.present && f.actor && f.Far())
+        if (IsAimingDownSights())
+        {
+            if (!BattleUI.Active)
+            {
+                TeamBadges(cam, true);
+            }
+            return;
+        }
+        foreach (var teammate in friends)
+        {
+            if (teammate.present && teammate.actor && teammate.Far())
             {
                 TeamBadges(cam, false);
                 break;
             }
+        }
+        if (!BattleUI.Active)
+        {
+            PaintCurrentOutline(cam);
+        }
+    }
+
+    // The current camera mask only exists after onPostRender. Never queue it on the earlier Canvas pass.
+    static void PaintCurrentOutline(Camera cam)
+    {
         if (
-            !silhouette
+            !cam
+            || !silhouette
             || !HudRules.FreshOutline(
                 outlinedFrame,
                 Time.frameCount,
@@ -1705,19 +2121,21 @@ static partial class Hud
                 Screen.height
             )
         )
+        {
             return;
-        var prior = GUI.matrix;
-        var color = GUI.color;
+        }
+        var prior = BattleUI.matrix;
+        var color = BattleUI.color;
         try
         {
-            GUI.color = Ink(Shade.Outline, new Color(.35f, 1, .86f, .84f));
-            GUI.matrix = Matrix4x4.identity;
-            GUI.DrawTextureWithTexCoords(outlineRect, silhouette, new Rect(0, 0, 1, 1));
+            BattleUI.color = Ink(Shade.Outline, new Color(.35f, 1, .86f, .84f));
+            BattleUI.matrix = Matrix4x4.identity;
+            BattleUI.DrawTextureWithTexCoords(outlineRect, silhouette, new Rect(0, 0, 1, 1));
         }
         finally
         {
-            GUI.matrix = prior;
-            GUI.color = color;
+            BattleUI.matrix = prior;
+            BattleUI.color = color;
         }
     }
 }
@@ -1731,10 +2149,27 @@ public static partial class HudRules
         {
             float opacity = Math.Clamp(1.545f - 1.9f * (x - left + .5f) / width, 0f, 1f);
             if (opacity >= 1)
+            {
                 continue;
+            }
             for (int i = 4 * x + 3; i < rgba.Length; i += 4 * stride)
+            {
                 rgba[i] = (byte)(rgba[i] * opacity + .5f);
+            }
         }
+    }
+
+    public static float SprintVisibility(float value, bool sprint, float dt) =>
+        Math.Clamp(value + Math.Max(0, dt) * (sprint ? -1f / .24f : 1f / .16f), 0, 1);
+
+    public static float BadgeBlend(float deltaSq, float dt, bool continuous)
+    {
+        if (!continuous || deltaSq > .09f)
+        {
+            return 1;
+        }
+        float rate = 8 + 42 * Math.Clamp((deltaSq - .0025f) / .02f, 0, 1);
+        return 1 - MathF.Exp(-rate * Math.Max(0, dt));
     }
 
     public static bool BadgePoint(
@@ -1753,13 +2188,17 @@ public static partial class HudRules
         x = u * w;
         y = (1 - v) * h;
         if (!(z > 0 && u >= 0 && u <= 1 && v >= 0 && v <= 1))
+        {
             return false;
+        }
         if (radius > 0)
         {
             float dx = (2 * u - 1) * radius,
                 dy = (1 - 2 * v) * radius;
             if (radius <= 12 || dx * dx + dy * dy > (radius - 12) * (radius - 12))
+            {
                 return false;
+            }
             x = cx + dx;
             y = cy + dy;
         }
@@ -1780,7 +2219,9 @@ public static partial class HudRules
             b = Math.Max(0, Math.Abs(u - v) * .707107f - 2.25f);
         float d = MathF.Sqrt(a * a + b * b) - 1.65f;
         if (side * x < 0)
+        {
             return d;
+        }
         for (int i = 0; i < count - 1; i++)
         {
             float dx = u - (11.6f + 5 * i);
@@ -1797,7 +2238,9 @@ public static partial class HudRules
     {
         int at = 0;
         while (at < pins.Count && pins[at].x < x)
+        {
             at++;
+        }
         pins.Insert(at, (x, 1, alert));
     }
 
@@ -1820,7 +2263,9 @@ public static partial class HudRules
                 }
             }
             if (best < 0)
+            {
                 return;
+            }
             var l = pins[best - 1];
             var r = pins[best];
             int n = l.count + r.count;
@@ -1842,12 +2287,29 @@ public static partial class HudRules
     public static float AlertBearing(float dx, float dz)
     {
         if (!float.IsFinite(dx) || !float.IsFinite(dz) || !(dx * dx + dz * dz > .0001f))
+        {
             return float.NaN;
+        }
         return Bearing((int)MathF.Round(MathF.Atan2(-dx, -dz) * 12 / MathF.PI) * 15);
     }
 
-    public static float CompassReach(float open, float distance) =>
-        Math.Clamp((96 + 204 * open - distance) / 32, 0, 1) * (.48f + .52f * open);
+    // Coordinates are in HUD units. A transparent border keeps mip filters away from the shape.
+    public static byte DialCoverage(int kind, float x, float y, float width, float height)
+    {
+        float d = kind switch
+        {
+            0 => Math.Abs(y - DialBend(x)) - .57f,
+            1 => Math.Max(-y, (Math.Abs(x) + y * .82f - 5.7f) * .774f),
+            2 => Math.Abs(y) - height * .5f,
+            _ => Math.Max(Math.Abs(x) - width * .5f, Math.Abs(y) - height * .5f),
+        };
+        return (byte)(255 * Math.Clamp(.5f - d / .65f, 0, 1) + .5f);
+    }
+
+    public static float DialBend(float dx) => dx * dx * (18f / 72900f);
+
+    public static float CompassEdge(float offset) =>
+        1f - .84f * EaseTurn((Math.Abs(offset) - 145f) / 125f);
 
     public static int FriendAlert(bool hurt, bool critical, bool firing) =>
         hurt ? 3
@@ -1858,10 +2320,6 @@ public static partial class HudRules
 
 static partial class Hud
 {
-    static float expandUntil,
-        opened,
-        lastTurnAt;
-    static int lastYaw = -1;
     static readonly (float until, float dir)[] incoming = new (float, float)[3];
     static readonly (float until, Vector3 pos)[] lost = new (float, Vector3)[4];
     static int incomingAt,
@@ -1876,28 +2334,33 @@ static partial class Hud
         nextExitCheck = 0;
         cachedExits = null;
         humanPlayers = null;
-        lastYaw = -1;
-        opened = expandUntil = lastTurnAt = 0;
+
         incomingAt = lostAt = 0;
     }
-
-    static void Wake(float t) => expandUntil = Math.Max(expandUntil, t + 1.8f);
 
     static void TrackEvent(Player p, bool fire)
     {
         if (!Plugin.compass.Value || !Plugin.markers.Value)
+        {
             return;
-        foreach (var f in friends)
-            if (f.present && f.actor == p)
+        }
+        foreach (var teammate in friends)
+        {
+            if (teammate.present && teammate.actor == p)
             {
                 float t = Time.unscaledTime;
                 if (fire)
-                    f.fireUntil = t + .8f;
+                {
+                    teammate.fireUntil = t + .8f;
+                }
                 else
-                    f.hurtUntil = t + 1;
-                Wake(t);
+                {
+                    teammate.hurtUntil = t + 1;
+                }
+
                 return;
             }
+        }
     }
 
     static void Incoming(Player p, DamageInfo info)
@@ -1910,7 +2373,9 @@ static partial class Hud
             || info.DamageType != EDamageType.Bullet
             || !(info.Damage > 0 || info.DidArmorDamage > 0)
         )
+        {
             return;
+        }
         if (p != me)
         {
             TrackEvent(p, false);
@@ -1919,13 +2384,18 @@ static partial class Hud
         var d = info.Direction;
         float angle = HudRules.AlertBearing(d.x, d.z);
         if (float.IsNaN(angle))
+        {
             return;
+        }
         float t = Time.unscaledTime;
         foreach (var a in incoming)
+        {
             if (a.until > t + 1.39f && a.dir == angle)
+            {
                 return;
+            }
+        }
         incoming[incomingAt++ % 3] = (t + 1.45f, angle);
-        Wake(t);
     }
 
     static void NoteLoss(Friend f)
@@ -1938,39 +2408,16 @@ static partial class Hud
                 || !f.actor
                 || f.actor.HealthController?.IsAlive != false
             )
+            {
                 return;
+            }
             var pos = f.actor.Position;
             lost[lostAt++ % 4] = (now + 1.6f, pos);
-            Wake(now);
         }
         catch (Exception e)
         {
             Plugin.Warn(e);
         }
-    }
-
-    static void OpenCompass(bool demo)
-    {
-        if (demo)
-            return;
-        float t = Time.unscaledTime;
-        if (lastYaw < 0 || t - lastTurnAt > .25f)
-        {
-            lastYaw = bearing;
-            lastTurnAt = t;
-        }
-        else if (t - lastTurnAt >= .07f)
-        {
-            if (Math.Abs(HudRules.Offset(lastYaw, bearing)) >= 3)
-                Wake(t);
-            lastYaw = bearing;
-            lastTurnAt = t;
-        }
-        opened = Mathf.MoveTowards(
-            opened,
-            t < expandUntil ? 1 : 0,
-            Time.unscaledDeltaTime * (t < expandUntil ? 4 : 1.5f)
-        );
     }
 
     static bool inverted;
@@ -1983,10 +2430,14 @@ static partial class Hud
         foreach (var a in incoming)
         {
             if (a.until <= t)
+            {
                 continue;
+            }
             float dir = HudRules.Offset(bearing, a.dir);
             if (HudRules.WarnDigit(dir, offset))
+            {
                 strength = Math.Max(strength, Mathf.SmoothStep(0, 1, (a.until - t) / .48f));
+            }
         }
         return strength;
     }
@@ -1994,12 +2445,15 @@ static partial class Hud
     static void DrawEvents(float cx, float h)
     {
         float t = Time.unscaledTime;
-        var prior = GUI.color;
+        var prior = BattleUI.color;
         if (Plugin.markers.Value)
+        {
             foreach (var entry in lost)
             {
                 if (entry.until <= t)
+                {
                     continue;
+                }
                 var dir = entry.pos - me.Position;
                 float x =
                     cx
@@ -2008,26 +2462,35 @@ static partial class Hud
                         -60,
                         60
                     ) * 4.5f;
-                var matrix = GUI.matrix;
+                var matrix = BattleUI.matrix;
                 try
                 {
-                    GUI.matrix =
+                    BattleUI.matrix =
                         matrix
                         * Matrix4x4.TRS(
-                            new Vector3(x, CompassY(h - 84), 0),
+                            new Vector3(
+                                x,
+                                CompassY(
+                                    (Plugin.compassDesign.Value is 1 or 3) && Math.Abs(x - cx) < 48
+                                        ? h - 11
+                                        : h - 84
+                                ),
+                                0
+                            ),
                             Quaternion.Euler(0, 0, 45),
                             Vector3.one
                         );
                     float opacity = Math.Min(1, (entry.until - t) * 2);
-                    Box(-6, -1, 12, 2, 0xb6c0c3, opacity);
-                    Box(-1, -6, 2, 12, 0xb6c0c3, opacity);
+                    DrawRectangle(-6, -1, 12, 2, 0xb6c0c3, opacity);
+                    DrawRectangle(-1, -6, 2, 12, 0xb6c0c3, opacity);
                 }
                 finally
                 {
-                    GUI.matrix = matrix;
+                    BattleUI.matrix = matrix;
                 }
             }
-        GUI.color = prior;
+        }
+        BattleUI.color = prior;
     }
 }
 
@@ -2045,13 +2508,17 @@ static partial class Hud
     static System.Collections.Generic.ICollection<int> Extracted()
     {
         if (cachedExits != null)
+        {
             return cachedExits;
+        }
         if (!checkedCoop)
         {
             checkedCoop = true;
             var handler = Type.GetType("Fika.Core.Main.Components.CoopHandler, Fika.Core", false);
             if (handler == null)
+            {
                 return null;
+            }
             findCoop = handler.GetMethod("TryGetCoopHandler");
             humans = handler.GetProperty("HumanPlayers");
             exits = handler.GetProperty("ExtractedPlayers");
@@ -2064,7 +2531,9 @@ static partial class Hud
                 );
         }
         if (findCoop == null || networkId == null || exits == null)
+        {
             return null;
+        }
         try
         {
             if (findCoop.Invoke(null, coopArgs) is true && coopArgs[0] != null)
@@ -2091,11 +2560,19 @@ static partial class Hud
         try
         {
             if (networkId?.DeclaringType?.IsInstanceOfType(p) == true)
+            {
                 return (int?)networkId.GetValue(p);
+            }
             if (humanPlayers != null)
+            {
                 for (int i = 0; i < humanPlayers.Count; i++)
+                {
                     if (humanPlayers[i] is Player q && q && q.Pointer == p.Pointer)
+                    {
                         return (int?)networkId.GetValue(q);
+                    }
+                }
+            }
             return null;
         }
         catch (Exception e)
@@ -2108,39 +2585,39 @@ static partial class Hud
 
     static void ExitCard(Friend f, float x, float y, float age)
     {
-        var old = GUI.matrix;
+        var old = BattleUI.matrix;
         try
         {
             float center = y + 26;
             float k = HudRules.ExitScale(age);
             if (k > .015f)
             {
-                GUI.matrix =
+                BattleUI.matrix =
                     old
                     * Matrix4x4.TRS(
                         new Vector3(0, center * (1 - k), 0),
                         Quaternion.identity,
                         new Vector3(1, k, 1)
                     );
-                Box(x + 25, y, 215, 29, 0x071013, .85f);
-                Box(x + 29, y + 29, 211, 5, 0x91f5d5);
-                GUI.color = new Color(.57f, 1, .84f);
-                GUI.DrawTexture(new Rect(x, y, 40, 34), SlantedTab());
+                DrawRectangle(x + 25, y, 215, 29, 0x071013, .85f);
+                DrawRectangle(x + 29, y + 29, 211, 5, 0x91f5d5);
+                BattleUI.color = new Color(.57f, 1, .84f);
+                BattleUI.DrawTexture(new Rect(x, y, 40, 34), SlantedTab());
                 BarLabel(x + 6, y + 17, 32, f.number, 18, new Color(.04f, .1f, .12f));
-                Readout(x + 45, y + 3, 118, f.nick ?? "—", 16);
-                Readout(
+                DrawReadout(x + 45, y + 3, 118, f.nick ?? "—", 16);
+                DrawReadout(
                     x + 164,
                     y + 4,
                     72,
-                    Plugin.L("EXFIL", "已撤离", "Вышел"),
+                    Plugin.Localize("EXFIL", "已撤离", "Вышел"),
                     13,
                     0x91f5d5,
                     1,
                     true,
                     TextAnchor.MiddleRight
                 );
-                Box(x + 30, y + 34, 66, 18, 0x071217, .74f);
-                Readout(
+                DrawRectangle(x + 30, y + 34, 66, 18, 0x071217, .74f);
+                DrawReadout(
                     x + 31,
                     y + 33,
                     64,
@@ -2152,23 +2629,25 @@ static partial class Hud
                     TextAnchor.MiddleCenter
                 );
                 if (age < .54f)
-                    Box(x + age * 440, y, 2, 34, White, .85f);
+                {
+                    DrawRectangle(x + age * 440, y, 2, 34, White, .85f);
+                }
             }
-            GUI.matrix = old;
+            BattleUI.matrix = old;
             if (age > 1.15f)
             {
                 float alpha =
                     Mathf.SmoothStep(0, 1, (age - 1.15f) / .19f)
                     * Mathf.SmoothStep(1, 0, (age - 1.69f) / .17f);
                 float w = Mathf.SmoothStep(240, 3, (age - 1.4f) / .28f);
-                Box(x + 120 - w / 2, center - 3, w, 6, 0x70ffe1, alpha * .28f);
-                Box(x + 120 - w / 2, center - 1, w, 2, 0xd5fff9, alpha);
-                Box(x + 118, center - 2, 4, 4, White, alpha);
+                DrawRectangle(x + 120 - w / 2, center - 3, w, 6, 0x70ffe1, alpha * .28f);
+                DrawRectangle(x + 120 - w / 2, center - 1, w, 2, 0xd5fff9, alpha);
+                DrawRectangle(x + 118, center - 2, 4, 4, White, alpha);
             }
         }
         finally
         {
-            GUI.matrix = old;
+            BattleUI.matrix = old;
         }
     }
 }
@@ -2189,19 +2668,23 @@ static partial class Hud
     static Texture2D PulseRing()
     {
         if (pulseCircle)
+        {
             return pulseCircle;
+        }
         var pixels = new Color[64 * 64];
         for (int x = 0; x < 64; x++)
-        for (int y = 0; y < 64; y++)
         {
-            float a = x - 31.5f,
-                b = y - 31.5f;
-            pixels[y * 64 + x] = new Color(
-                1,
-                1,
-                1,
-                Mathf.Clamp01(2 - Math.Abs(Mathf.Sqrt(a * a + b * b) - 29))
-            );
+            for (int y = 0; y < 64; y++)
+            {
+                float a = x - 31.5f,
+                    b = y - 31.5f;
+                pixels[y * 64 + x] = new Color(
+                    1,
+                    1,
+                    1,
+                    Mathf.Clamp01(2 - Math.Abs(Mathf.Sqrt(a * a + b * b) - 29))
+                );
+            }
         }
         pulseCircle = new Texture2D(64, 64, TextureFormat.RGBA32, true)
         {

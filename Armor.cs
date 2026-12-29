@@ -1,6 +1,4 @@
-// Resonance HUD | Copyright (c) 2026 Echo
-// SPDX-License-Identifier: MIT
-
+// Detect a break by comparing durability before and after the damage callback.
 using System;
 using EFT;
 using EFT.Ballistics;
@@ -47,7 +45,9 @@ static partial class Hud
     static void ArmorError(Exception e)
     {
         if (!armorWarning)
+        {
             Debug.LogWarning("[Resonance HUD] armor " + e.Message);
+        }
         armorWarning = true;
     }
 
@@ -61,13 +61,17 @@ static partial class Hud
                 || __0.DamageType != EDamageType.Bullet
                 || !(__instance.IsDestroyed || __instance.Repairable?.Durability <= 0)
             )
+            {
                 return;
+            }
             var target = __0.HittedBallisticCollider?.TryCast<BodyPartCollider>()?.Player;
             if (target == null)
+            {
                 return;
+            }
             if (target.ProfileId == local)
             {
-                Feedback.Queue(4);
+                Feedback.QueueSound(4);
                 selfTime = Time.unscaledTime;
                 return;
             }
@@ -85,7 +89,7 @@ static partial class Hud
             )
             {
                 MarkArmor(true);
-                Pulse(3);
+                TriggerHitFeedback(3);
             }
         }
         catch (Exception e)
@@ -98,7 +102,9 @@ static partial class Hud
     {
         float time = Time.unscaledTime;
         if (!destroyed && cracked && time - armorTime < .45f)
+        {
             return;
+        }
         cracked = destroyed;
         armorTime = time;
     }
@@ -107,38 +113,42 @@ static partial class Hud
     {
         int index = broken ? 1 : 0;
         if (shields[index])
+        {
             return shields[index];
+        }
         var tex = new Texture2D(96, 104, TextureFormat.RGBA32, false);
         for (int y = 0; y < 104; y++)
-        for (int x = 0; x < 96; x++)
         {
-            float u = (x - 47.5f) / 44f,
-                v = (103 - y - 4) / 95f;
-            float edge = Math.Abs(u);
-            float cut =
-                v < .34f ? .24f - 1.4f * v
-                : v < .46f ? -.236f + 3.5f * (v - .34f)
-                : .184f - .68f * (v - .46f);
-            bool gap = broken && Math.Abs(u - cut) < .105f;
-            float margin = Mathf.Min(
-                v - .125f * edge,
-                Mathf.Min((1 - edge) * .46f, 1 - v - .2f * edge - .38f * edge * edge * edge)
-            );
-            bool rim = margin < .086f || broken && Math.Abs(u - cut) < .17f;
-            tex.SetPixel(
-                x,
-                y,
-                margin < 0 || gap
-                    ? Color.clear
-                    : new Color(
-                        1,
-                        1,
-                        1,
-                        rim ? 1f
-                            : broken ? .72f
-                            : .35f
-                    )
-            );
+            for (int x = 0; x < 96; x++)
+            {
+                float u = (x - 47.5f) / 44f,
+                    v = (103 - y - 4) / 95f;
+                float edge = Math.Abs(u);
+                float cut =
+                    v < .34f ? .24f - 1.4f * v
+                    : v < .46f ? -.236f + 3.5f * (v - .34f)
+                    : .184f - .68f * (v - .46f);
+                bool gap = broken && Math.Abs(u - cut) < .105f;
+                float margin = Mathf.Min(
+                    v - .125f * edge,
+                    Mathf.Min((1 - edge) * .46f, 1 - v - .2f * edge - .38f * edge * edge * edge)
+                );
+                bool rim = margin < .086f || broken && Math.Abs(u - cut) < .17f;
+                tex.SetPixel(
+                    x,
+                    y,
+                    margin < 0 || gap
+                        ? Color.clear
+                        : new Color(
+                            1,
+                            1,
+                            1,
+                            rim ? 1f
+                                : broken ? .72f
+                                : .35f
+                        )
+                );
+            }
         }
         tex.Apply(false, true);
         return shields[index] = tex;
@@ -172,7 +182,9 @@ static partial class Hud
         void Show(float age, float life, bool split, bool own, int color)
         {
             if (age < 0 || age >= life)
+            {
                 return;
+            }
             float a = Mathf.Clamp01((life - age) / .2f);
             float size = (own ? 26 * ownScale : 20 * factor) * (1 + .18f * Mathf.Exp(-age * 14));
             float cx = own ? cxScreen : x + 40 * factor,
@@ -181,7 +193,9 @@ static partial class Hud
             {
                 float duration = split ? .48f : .24f;
                 if (age >= duration)
+                {
                     return;
+                }
                 a = Mathf.Clamp01((duration - age) / .14f) * (split ? .92f : .72f);
                 size = 16 * factor;
                 cx = x + Mathf.Max(34, 47 * factor);
@@ -201,20 +215,25 @@ static partial class Hud
                     ]
                     .Value * .01f;
             if (a <= 0)
+            {
                 return;
+            }
             var image = Shield(split);
-            GUI.color = new Color(0, 0, 0, .84f * a);
-            GUI.DrawTexture(
+            BattleUI.color = new Color(0, 0, 0, .84f * a);
+            BattleUI.DrawTexture(
                 new Rect(cx - size / 2 - 1, cy - size * .54f - 1, size + 2, size * 1.08f + 2),
                 image
             );
-            GUI.color = new Color(
+            BattleUI.color = new Color(
                 (color >> 16) / 255f,
                 (color >> 8 & 255) / 255f,
                 (color & 255) / 255f,
                 a
             );
-            GUI.DrawTexture(new Rect(cx - size / 2, cy - size * .54f, size, size * 1.08f), image);
+            BattleUI.DrawTexture(
+                new Rect(cx - size / 2, cy - size * .54f, size, size * 1.08f),
+                image
+            );
         }
         Show(
             enemyAge,

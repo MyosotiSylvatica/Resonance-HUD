@@ -1,3 +1,39 @@
+## 1.3.3 · HUD editor, combat feedback and reproducible builds
+Changes since the public 1.1.5 release. Intermediate test builds are grouped here.
+
+### Source review and verification
+- Split the HUD into named sections for player state, inventory, ammunition, compass, combat feedback and rendering. Separated settings pages and expanded abbreviated names and control flow for review.
+- Centralized 23 ModulePatch classes and kept optional Fika integration separate from solo play. Included readable C# sources, seven image resources, offline tests and build instructions.
+- Pinned compiler and SPT IL2CPP analyzer versions. The build checks tool hashes, fixes input order and records SHA-256 manifests for references, inputs and the DLL. Rebuilding from the source ZIP reproduced the packaged DLL exactly. This is a local verification result, not a Forge approval.
+
+### Layout and customization
+- Open F12 → Echo-ResonanceHUD → Open HUD settings. The redesigned editor supports a window preview and full-screen editing over the live game. Save layout presets, reset one element or the whole layout, and use guides, center snapping, group selection and fine adjustment.
+- Choose fonts per HUD section from installed fonts or local TTF/OTF files. Add custom OGG/WAV feedback sounds. Fonts, Sounds and Layouts are beside the plugin DLL. Back up those folders before replacing an installation.
+- The main HUD uses Overlay. Camera-dependent indicators are projected at repaint. The squad display uses overhead indicators while aiming.
+
+### Compass and combat
+- Choose segmented, curved, amber or minimal styles. The compass stays expanded with optional edge fading. Flip it for a top layout. Red heading numbers indicate incoming fire.
+- The hip-fire reticle follows the muzzle continuously, smooths recoil recovery and fades during sprint. It no longer switches to a different ray on each shot. Attached hit and armor markers follow the same anchor. No changes to ballistics or recoil.
+- Kill banners read the recorded victim side and game role translations. USEC and BEAR display as PMC. Special Scav roles retain game labels. Adjusted feedback audio fallback and clip recovery across raids.
+
+## 1.3.3 · 布局编辑、战斗反馈与源码规范化
+以下内容合并了公开版 1.1.5 以来的测试版改动。
+
+### 源码与构建验证
+- 按玩家状态、物品栏、弹药、罗盘、战斗反馈及渲染拆分代码。设置页按功能独立，展开缩写和紧凑的控制流程，方便逐项审阅。
+- 集中管理 23 个 ModulePatch 补丁，保留单人模式与可选 Fika 支持。提供可读的 C# 源码、7 份图像资源、离线测试和构建说明。
+- 固定编译器及 SPT IL2CPP 分析器版本，构建时核对工具哈希并固定输入顺序。分别记录引用、输入文件和 DLL 的 SHA-256。从源码包独立重建后，DLL 与安装包内文件一致。此项为本地验证，尚不代表 Forge 官方审核结果。
+
+### 编辑器与个性化
+- 按 F12 进入 Echo-ResonanceHUD 设置，可在窗口预览或当前游戏全屏画面中编辑。支持布局预设、重置所选、重置全部布局、参考线、中线吸附、多选和方向键微调。
+- 各区块可选系统字体或自定义 TTF、OTF 字体，反馈音效支持 OGG、WAV。Fonts、Sounds、Layouts 位于插件 DLL 同级目录，升级前建议备份。
+- 主体 HUD 使用 Overlay。依赖相机的指示器在重绘阶段投影，开镜时队友轮廓切换为头顶标记。
+
+### 罗盘与战斗
+- 罗盘提供分段、弧形、琥珀、极简四种样式，保持展开，可选两端渐隐、上下翻转。受击时对应航向数字变红。
+- 腰射准星持续跟随枪口，取消开火当帧切换射线，后坐期间平滑回落，奔跑时渐隐。命中与护甲提示同步跟随，不改变枪械后坐力和弹道。
+- 击杀横幅读取结算记录和游戏角色翻译。USEC、BEAR 统一显示 PMC，特殊 Scav 沿用游戏类别。调整跨局音效缓存恢复与异常音频回退。
+
 ## 1.1.5 · Spare magazine icon fix
 
 - Fixed dark vertical seams in the faded magazine next to the white +N count. The fourth magazine still fades out in place, now with a continuous gradient across its outline and fill.
@@ -302,3 +338,4 @@ Fika compatibility is unverified. Please share feedback and bug reports in the c
 Fika 联机兼容性待验证。欢迎在评论区提出建议或反馈问题。
 
 </details>
+

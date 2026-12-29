@@ -1,0 +1,579 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using BepInEx;
+using BepInEx.Configuration;
+using BepInEx.Unity.IL2CPP;
+using Comfort.Common;
+using EFT;
+using EFT.Ballistics;
+using EFT.Counters;
+using EFT.InventoryLogic;
+using EFT.UI;
+using HarmonyLib;
+using UnityEngine;
+
+namespace ResonanceHUD;
+
+using static ResonanceHUD.Plugin;
+
+// Clear raid-specific references on world changes. Release shared textures on shutdown.
+static partial class Hud
+{
+    static void ResetRaidState()
+    {
+        hitTiming.Flush("hit", true);
+        killTiming.Flush("kill", true);
+        if (local != null)
+        {
+            Feedback.RaidEnded();
+        }
+        BattleUI.ReleaseOverlay();
+        ClearEvents();
+        candidates.Clear();
+        visibleParts.Clear();
+        pinPositions.Clear();
+        quickIds.Clear();
+        inserted = null;
+        emptySince = -1;
+        nextInventory = 0;
+        zeroSight = IntPtr.Zero;
+        zoomLabel = priorZoom = "";
+        demoFriends.Clear();
+        Array.Clear(styles, 0, styles.Length);
+        headingStyle = caption = null;
+        faces.Clear();
+        Array.Clear(slots, 0, slots.Length);
+        slotIndex = 0;
+        mountedIndicator = default;
+        ResetWeaponAnimation();
+        carry = default;
+        currentGrenade = priorGrenade = null;
+        weightMax = 0;
+        weightPanel = null;
+        nativeUp = nativeDown = null;
+        nextPalette = 0;
+        Array.Clear(liveMotion, 0, liveMotion.Length);
+        zeroWeapon = IntPtr.Zero;
+        zeroMeters = zeroDir = 0;
+        Feedback.ClearPendingSounds();
+        ResetReticleState();
+        pulseAt = armorTime = selfTime = -10;
+        cracked = false;
+        ResetIcon();
+        friends.Clear();
+        FreeOutline();
+        retryOutline = 0;
+        killTime = -10;
+        chain = 0;
+        motionStart = -10;
+        previous.Clear();
+        reserves.Clear();
+        found.Clear();
+        lastWeapon = IntPtr.Zero;
+        stance = stanceHead = feetBar = handsBar = null;
+        world = null;
+        me = null;
+        local = null;
+        hitWarning = false;
+        scan = 0;
+        gun = "";
+    }
+
+    public static void ReleaseResources()
+    {
+        foreach (var tex in dialMasks)
+        {
+            if (tex)
+            {
+                UnityEngine.Object.Destroy(tex);
+            }
+        }
+        foreach (var cartridge in cartridges)
+        {
+            if (cartridge)
+            {
+                UnityEngine.Object.Destroy(cartridge);
+            }
+        }
+        foreach (var disc in discs)
+        {
+            if (disc)
+            {
+                UnityEngine.Object.Destroy(disc);
+            }
+        }
+        Uninstall();
+        ResetRaidState();
+        if (jamSolid)
+        {
+            UnityEngine.Object.Destroy(jamSolid);
+        }
+        if (jamEdge)
+        {
+            UnityEngine.Object.Destroy(jamEdge);
+        }
+        Feedback.ReleaseAudio();
+        Plugin.ClearFonts();
+        foreach (var tex in pinMasks)
+        {
+            if (tex)
+            {
+                UnityEngine.Object.Destroy(tex);
+            }
+        }
+        if (pulseCircle)
+        {
+            UnityEngine.Object.Destroy(pulseCircle);
+        }
+        if (badgeMask)
+        {
+            UnityEngine.Object.Destroy(badgeMask);
+        }
+        if (mateArrow)
+        {
+            UnityEngine.Object.Destroy(mateArrow);
+        }
+        foreach (var tex in satin)
+        {
+            if (tex)
+            {
+                UnityEngine.Object.Destroy(tex);
+            }
+        }
+        if (barAtlas)
+        {
+            UnityEngine.Object.Destroy(barAtlas);
+        }
+        if (kettlebell)
+        {
+            UnityEngine.Object.Destroy(kettlebell);
+        }
+        if (tabMask)
+        {
+            UnityEngine.Object.Destroy(tabMask);
+        }
+        if (shellMask)
+        {
+            UnityEngine.Object.Destroy(shellMask);
+        }
+        if (shellOutline)
+        {
+            UnityEngine.Object.Destroy(shellOutline);
+        }
+        if (zeroIcon)
+        {
+            UnityEngine.Object.Destroy(zeroIcon);
+        }
+        if (skull)
+        {
+            UnityEngine.Object.Destroy(skull);
+        }
+        if (killShade)
+        {
+            UnityEngine.Object.Destroy(killShade);
+        }
+        if (killFont)
+        {
+            UnityEngine.Object.Destroy(killFont);
+        }
+        caption = null;
+        foreach (var tex in shields)
+        {
+            if (tex)
+            {
+                UnityEngine.Object.Destroy(tex);
+            }
+        }
+        foreach (var tex in icons)
+        {
+            if (tex)
+            {
+                UnityEngine.Object.Destroy(tex);
+            }
+        }
+        foreach (var tex in strokes)
+        {
+            if (tex)
+            {
+                UnityEngine.Object.Destroy(tex);
+            }
+        }
+    }
+
+    static float Scale => Math.Min(Screen.width / 1440f, Screen.height / 810f);
+
+    static void ReadPlayerVitals(Player player)
+    {
+        var healthController = player.HealthController;
+        var bodyHealth = healthController.GetBodyPartHealth(EBodyPart.Common, false);
+        var energy = healthController.Energy;
+        var hydration = healthController.Hydration;
+        maxFood = Mathf.RoundToInt(energy.Maximum);
+        maxWater = Mathf.RoundToInt(hydration.Maximum);
+        hp = Mathf.CeilToInt(bodyHealth.Current);
+        max = Mathf.RoundToInt(bodyHealth.Maximum);
+        food = Mathf.CeilToInt(energy.Current);
+        water = Mathf.CeilToInt(hydration.Current);
+        BindNativePanels(player);
+        ReadWeight(player);
+        try
+        {
+            ReadGrenades(player);
+        }
+        catch (Exception ex)
+        {
+            currentGrenade = priorGrenade = null;
+            if (!grenadeWarning)
+            {
+                Debug.LogWarning("[Resonance HUD] grenade hands: " + ex.Message);
+            }
+            grenadeWarning = true;
+        }
+        hpRate = healthController.HealthRate;
+        foodRate = healthController.EnergyRate;
+        waterRate = healthController.HydrationRate;
+        bearing = (int)player.transform.eulerAngles.y;
+        if (Plugin.mode.Value != HudMode.Full)
+        {
+            stance = stanceHead = feetBar = handsBar = null;
+        }
+    }
+
+    static void ReadEquippedItem(Player player)
+    {
+        gun = "";
+        var mount =
+            Plugin.weapon.Value && player.MovementContext?.IsStationaryWeaponInHands == true
+                ? player.MovementContext.StationaryWeapon
+                : null;
+        var hands = player.HandsController;
+        var held = hands?.Item;
+        bool holdingGrenade =
+            hands?.TryCast<Player.BaseGrenadeHandsController>() != null
+            || held?.TryCast<ThrowWeap>() != null;
+        var heldWeapon = Plugin.weapon.Value && !holdingGrenade ? held?.TryCast<Weapon>() : null;
+        var stationary =
+            mount?.Item?.TryCast<Weapon>()
+            ?? (heldWeapon?.IsStationaryWeapon == true ? heldWeapon : null);
+        if (!mount && stationary == null)
+        {
+            mountedIndicator = default;
+        }
+        if (mount || stationary != null)
+        {
+            carry = default;
+            ResetWeaponAnimation();
+            ReadMountedWeapon(stationary, mount);
+        }
+        else if (heldWeapon is { } item)
+        {
+            carry = default;
+            var magazine = item.GetCurrentMagazine();
+            Feed mode = DetectFeed(item, magazine);
+            if (mode is Feed.Magazine or Feed.Hybrid)
+            {
+                RefreshReserveMagazines(player, item, magazine);
+            }
+            else if (lastWeapon != item.Pointer || mode != feed)
+            {
+                inserted = null;
+                reserves.Clear();
+                previous.Clear();
+                lastWeapon = IntPtr.Zero;
+                motionStart = -10;
+            }
+            RequestIcon(item);
+            bool detachable = item.GetMagazineSlot() != null;
+            int sampled = SampleGun(
+                player,
+                item,
+                magazine,
+                magazine?.Count ?? (detachable ? 0 : item.ChamberAmmoCount),
+                out bool sameMag,
+                out bool loading
+            );
+            if (mode != feed || feedMag != (magazine?.Pointer ?? IntPtr.Zero))
+            {
+                ForgetLauncher();
+            }
+            if (!sameMag || mode != feed || inGL || !hasChamber)
+            {
+                bonusDisplay = default;
+            }
+            classified = true;
+            feed = mode;
+            feedMag = magazine?.Pointer ?? IntPtr.Zero;
+            capacity = magazine?.MaxCount ?? (detachable ? 0 : (item.Chambers?.Length ?? 0));
+            gun = DisplayName(item, "—");
+            caliber = HudRules.Caliber(item.AmmoCaliber);
+            if (mode is Feed.Signal or Feed.Barrel or Feed.Cylinder or Feed.Disposable)
+            {
+                SampleAmmoCount(sampled, sameMag);
+            }
+            if (mode == Feed.Signal)
+            {
+                rounds = capacity = 0;
+                liveMagazine = null;
+                emptyAmmo = chamberBonus = false;
+                ammo = "—";
+            }
+            else if (mode is Feed.Barrel or Feed.Cylinder or Feed.Disposable)
+            {
+                chamberBonus = false;
+                emptyAmmo = rounds == 0;
+                ammo = "—";
+                try
+                {
+                    ReadLauncher(
+                        player,
+                        item,
+                        magazine,
+                        mode == Feed.Cylinder
+                            ? magazine.TryCast<CylinderMagazine>().Camoras.Length
+                            : item.Chambers.Length
+                    );
+                }
+                catch (Exception e)
+                {
+                    ForgetLauncher();
+                    WarnMotion(e);
+                }
+            }
+            else
+            {
+                if (
+                    (mode != Feed.Magazine || looseAction || HudRules.ShotShell(caliber))
+                    && now >= nextShells
+                )
+                {
+                    ScanShells(player, item);
+                }
+                var chambers = item.Chambers;
+                hasChamber = chambers?.Length == 1;
+                var chamber = (
+                    hasChamber ? chambers[0]
+                    : item.HasChambers ? item.FirstLoadedChamberSlot
+                    : null
+                )?.ContainedItem?.TryCast<Ammo>();
+                bool live = chamber != null && !chamber.IsUsed;
+                bool eligible = hasChamber && (detachable || magazine != null) && live;
+                chamberBonus = ConfirmChamber(
+                    eligible && !chamberBonus ? hands?.TryCast<Player.FirearmController>() : null,
+                    eligible ? chamber : null,
+                    item.BoltAction || CellRow
+                );
+                bonusDisplay.Sample(
+                    chamberBonus,
+                    hasChamber
+                        && magazine != null
+                        && !item.BoltAction
+                        && !CellRow
+                        && !loading
+                        && !magSwap
+                        && !looseAction
+                        && !jam.active
+                        && !inGL,
+                    sampled,
+                    now
+                );
+                if (sameMag && hasChamber && !magSwap && !inGL && (CellRow || item.BoltAction))
+                {
+                    sampled = cycle.VisibleCount(rounds, sampled, loading);
+                }
+                SampleAmmoCount(sampled, sameMag);
+                if (hasChamber)
+                {
+                    live = chamberBonus;
+                }
+                var nextRound = live ? chamber : magazine?.Cartridges?.Last;
+                emptyAmmo = HudRules.EmptyAmmo(
+                    rounds,
+                    live,
+                    magazine != null || !detachable && item.HasChambers
+                );
+                ammo = DisplayName(nextRound, "—");
+            }
+            fire = item.SelectedFireMode switch
+            {
+                Weapon.EFireMode.fullauto => "AUTO",
+                Weapon.EFireMode.single or Weapon.EFireMode.semiauto => "SEMI",
+                Weapon.EFireMode.burst => "BURST",
+                Weapon.EFireMode.doubleaction => "DA",
+                Weapon.EFireMode.doublet => "2×",
+                var other => other.ToString().ToUpperInvariant(),
+            };
+
+            carry.Remember(gun, now);
+        }
+        else
+        {
+            gunController = IntPtr.Zero;
+            jam = default;
+            gun = carry.WhileSwitching(holdingGrenade, held == null, now);
+            liveMagazine = null;
+            if (gun == "")
+            {
+                ResetWeaponAnimation();
+                zeroWeapon = IntPtr.Zero;
+                zeroMeters = zeroDir = 0;
+            }
+        }
+    }
+
+    public static void UpdateHudState()
+    {
+        hitTiming.Flush("hit");
+        killTiming.Flush("kill");
+        if (readingIcon)
+        {
+            FinishIcon();
+        }
+        now = Time.unscaledTime;
+        if (now < next)
+        {
+            RefreshWeaponState();
+            SampleNextTeammate();
+            return;
+        }
+        next = now + .1f;
+        try
+        {
+            if (!patched)
+            {
+                InstallHooks();
+            }
+            var activeWorld = Singleton<GameWorld>.Instance;
+            var player = activeWorld ? activeWorld.MainPlayer : null;
+            if (
+                !player
+                || activeWorld.TryCast<HideoutGameWorld>() != null
+                || Plugin.mode.Value == HudMode.Vanilla
+                || player.HealthController == null
+                || !player.HealthController.IsAlive
+            )
+            {
+                if (world || local != null)
+                {
+                    ResetRaidState();
+                }
+                return;
+            }
+            if (world != activeWorld || me != player)
+            {
+                ResetRaidState();
+                world = activeWorld;
+            }
+            me = player;
+            local = player.ProfileId;
+            ReadPlayerVitals(player);
+            ReadEquippedItem(player);
+            UpdateSquadRoster();
+            SampleNextTeammate();
+        }
+        catch (Exception e)
+        {
+            friends.Clear();
+            FreeOutline();
+            if (!broken)
+            {
+                Debug.LogWarning("[Resonance HUD] " + e);
+            }
+            broken = true;
+            next = now + 1;
+        }
+    }
+
+    static HudRules.MountedIndicator mountedIndicator;
+    static bool mountWarning;
+
+    static void ReadMountedWeapon(Weapon item, EFT.Interactive.StationaryWeapon mount)
+    {
+        // Count only the mounted belt and its own chamber.
+        lastWeapon = IntPtr.Zero;
+        inserted = null;
+        motionStart = -10;
+        previous.Clear();
+        reserves.Clear();
+        zeroWeapon = IntPtr.Zero;
+        zeroMeters = zeroDir = 0;
+        bonusDisplay = default;
+        chamberBonus = false;
+        fire = Plugin.Localize("MOUNTED", "固定武器", "СТАНКОВОЕ");
+        gun = DisplayName(item, fire);
+        ammo = "—";
+        caliber = "";
+        emptyAmmo = false;
+        if (item == null || iconWeapon != item.Pointer)
+        {
+            gunItem = null;
+            gunView = null;
+            iconWeapon = IntPtr.Zero;
+        }
+        rounds = -1;
+        capacity = 0;
+        void Warn(Exception e)
+        {
+            if (!mountWarning)
+            {
+                Debug.LogWarning("[Resonance HUD] mounted weapon " + e.Message);
+            }
+            mountWarning = true;
+        }
+        // ObserverMagazineAmmoCount is replicated spectator state, not the local belt.
+        if (mount)
+        {
+            try
+            {
+                rounds = mount.GetMagazineCount();
+            }
+            catch (Exception e)
+            {
+                Warn(e);
+            }
+        }
+        if (item == null)
+        {
+            mountedIndicator = default;
+            return;
+        }
+        try
+        {
+            var mag = item.GetCurrentMagazine();
+            int limit = mag?.MaxCount ?? 0;
+            int beltCount = mag?.Count ?? -1;
+            (rounds, capacity) = HudRules.MountedAmmo(rounds, beltCount, 0, limit);
+            if (rounds < 0)
+            {
+                rounds = item.GetCurrentMagazineCount();
+            }
+            if (capacity == 0)
+            {
+                capacity = HudRules.MountedAmmo(rounds, -1, item.GetMaxMagazineCount(), 0).capacity;
+            }
+            RequestIcon(item);
+            caliber = HudRules.Caliber(item.AmmoCaliber);
+            var chambers = item.Chambers;
+            int slots = chambers?.Length ?? 0;
+            var round = slots == 1 ? chambers[0]?.ContainedItem?.TryCast<Ammo>() : null;
+            bool live = round != null && !round.IsUsed && item.ChamberAmmoCount == 1;
+            emptyAmmo = HudRules.EmptyAmmo(rounds, live, capacity > 0);
+            ammo = DisplayName(live ? round : mag?.Cartridges?.Last, "—");
+            chamberBonus = mountedIndicator.Sample(
+                item.Pointer,
+                mag?.Pointer ?? IntPtr.Zero,
+                rounds,
+                beltCount,
+                slots,
+                live,
+                now
+            );
+        }
+        catch (Exception e)
+        {
+            mountedIndicator = default;
+            Warn(e);
+        }
+    }
+}

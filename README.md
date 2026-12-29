@@ -4,9 +4,9 @@
 
 ## Resonance HUD
 
-**1.1.5 source review** · [Build, test and verify](BUILD.md) · [MIT license](LICENSE)
+**1.3.3 source review** · [Build, test and verify](BUILD.md) · [MIT license](LICENSE)
 
-**1.1.5 源码整理** · [构建与验证](BUILD.md) · [MIT 许可证](LICENSE)
+**1.3.3 源码整理** · [构建与验证](BUILD.md) · [MIT 许可证](LICENSE)
 
 **SPT 5.0.x · Client only · English / 中文 / Русский**
 
@@ -21,11 +21,15 @@ Track your chamber, reload options and squad at a glance. Move the information y
 2. Open **F12 → Echo-ResonanceHUD → Open HUD settings**. Drag to move, scroll to resize, Shift-click to group and use arrow keys for fine adjustments.  
    打开 HUD 设置，进入布局编辑器。拖动定位、滚轮缩放、Shift 加单击多选、方向键微调。单人也能预览队友栏。
 
+![In-game layout editor · 游戏内布局编辑器](media/HUD-layout-133.png)
+
+Window preview with simulated squad data · 窗口预览使用模拟队友数据
+
 ### Compass and squad · 罗盘与小队
 
-**1.1.4** expands the compass when you turn or take fire. Red heading numbers indicate incoming bullet hits. Use Flip compass and Center snap in the layout editor. Chevrons count additional teammates on the same bearing. Check the squad panel for distance.
+The compass stays expanded with optional edge fading. Red numbers show incoming fire. Flip the compass and snap it to the center line in the editor.
 
-转向或受击时罗盘展开，红色航向数字提示子弹大致来向。布局编辑器可翻转罗盘、开关中线吸附。菱形旁每档箭头代表同方向多一名队友，具体距离看左上角。
+罗盘常驻展开，可开启两侧渐隐。红色航向数字提示受击方向，可在编辑器中翻转罗盘和吸附中线。
 
 ![Compass preview · 罗盘离线示意](media/HUD-111-tactical.gif)
 
@@ -66,14 +70,5 @@ The animations are offline previews. Live Fika extraction, scope alignment and p
 
 动图为离线示意。Fika 撤离、倍镜定位及性能仍需实测。欢迎附上版本、地图、主客机身份和复现步骤。
 
-[Full changelog · 完整更新记录](https://github.com/MyosotiSylvatica/Resonance-HUD/blob/main/CHANGELOG.md) · [All releases · 历史版本](https://github.com/MyosotiSylvatica/Resonance-HUD/releases)
+[Full changelog · 完整更新记录](CHANGELOG.md) · [All releases · 历史版本](https://github.com/MyosotiSylvatica/Resonance-HUD/releases)
 
-## Build / 构建
-
-Use PowerShell, the .NET SDK Roslyn compiler and a local SPT installation with generated BepInEx interop assemblies. Run from the repository folder. / 使用 PowerShell、.NET SDK 的 Roslyn 编译器和已生成 BepInEx 互操作程序集的本地 SPT 客户端，在仓库目录运行。
-
-Download SPTushonka.Analyzers.IL2CPP 1.3.5.1-48982.8 from the SPT NuGet feed and extract the package into ./analyzer/ before building. / 编译前将上述分析器包解压到 ./analyzer/。
-
-    ./build.ps1 -root 'D:\SPT' -compiler 'C:\path\to\Roslyn\bincore\csc.dll'
-
-MIT © 2026 Echo. No game assemblies or third-party sounds are bundled. / MIT 许可。未附带游戏程序集或第三方音效。

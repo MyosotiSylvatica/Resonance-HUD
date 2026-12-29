@@ -1,6 +1,4 @@
-// Resonance HUD | Copyright (c) 2026 Echo
-// SPDX-License-Identifier: MIT
-
+// Install optional Fika hooks only when its player type exists. Keep Unity access on the main thread.
 using System;
 using System.Reflection;
 using EFT;
@@ -35,6 +33,7 @@ static partial class Hud
     static void Uninstall()
     {
         foreach (var hook in activeHooks)
+        {
             try
             {
                 hook.Disable();
@@ -43,13 +42,36 @@ static partial class Hud
             {
                 Plugin.Warn(e);
             }
+        }
         activeHooks.Clear();
         patched = false;
     }
 
-    static void Patch()
+    static Type managerType;
+
+    sealed class ManagerDraw : ModulePatch
+    {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(managerType, "OnGUI", Type.EmptyTypes);
+
+        [PatchPrefix]
+        static bool Prefix() => !Plugin.LiveEditor;
+    }
+
+    static void InstallHooks()
     {
         patched = true;
+        foreach (var info in BepInEx.Unity.IL2CPP.IL2CPPChainloader.Instance.Plugins.Values)
+        {
+            var type = info.Instance?.GetType();
+            if (type?.FullName != "ConfigurationManager.ConfigurationManager")
+            {
+                continue;
+            }
+            managerType = type;
+            Install<ManagerDraw>();
+            break;
+        }
         Install<LooseStart>();
         Install<MagazineStart>();
         Install<QuickMagazineStart>();
@@ -81,7 +103,9 @@ static partial class Hud
     static void ReloadAction(Player.FirearmController fc, bool loose)
     {
         if (!Plugin.MainThread)
+        {
             return;
+        }
         try
         {
             if (
@@ -89,7 +113,9 @@ static partial class Hud
                 || inGL
                 || feed is not (Feed.Hybrid or Feed.Fixed or Feed.Magazine)
             )
+            {
                 return;
+            }
             bonusDisplay = default;
             cycle.BeginReload();
             looseAction = loose;
@@ -160,11 +186,15 @@ static partial class Hud
         static void Postfix(Player.FirearmController __instance)
         {
             if (!Plugin.MainThread)
+            {
                 return;
+            }
             try
             {
                 if (__instance.Pointer != gunController || inGL)
+                {
                     return;
+                }
                 if (
                     !magSwap
                     && (feed == Feed.Fixed || looseAction)
@@ -175,7 +205,9 @@ static partial class Hud
                     next = 0;
                 }
                 if (feed != Feed.Magazine)
+                {
                     next = 0;
+                }
             }
             catch (Exception e)
             {
@@ -193,9 +225,16 @@ static partial class Hud
         static void Prefix(Player.FirearmController __instance, Ammo __1)
         {
             if (!Plugin.MainThread)
+            {
                 return;
+            }
             try
             {
+                if (__instance.Pointer == gunController && !inGL && Plugin.aim.Value)
+                {
+                    reticleShotAt = Time.unscaledTime;
+                    reticleShotController = __instance.Pointer;
+                }
                 if (
                     __instance.Pointer != gunController
                     || inGL
@@ -203,7 +242,9 @@ static partial class Hud
                     || __1 == null
                     || feed is not (Feed.Fixed or Feed.Magazine or Feed.Hybrid)
                 )
+                {
                     return;
+                }
                 bonusDisplay.Shot(chamberBonus, Time.unscaledTime);
                 cycle.Fire(__1.Pointer);
                 chamberBonus = false;
@@ -233,11 +274,15 @@ static partial class Hud
         static void Postfix(Player.FirearmController __instance)
         {
             if (!Plugin.MainThread)
+            {
                 return;
+            }
             try
             {
                 if (__instance.Pointer == gunController && !inGL)
+                {
                     cycle.Eject();
+                }
             }
             catch (Exception e)
             {
@@ -259,15 +304,21 @@ static partial class Hud
         static void Postfix(Player.FirearmController __instance)
         {
             if (!Plugin.MainThread)
+            {
                 return;
+            }
             try
             {
                 if (__instance.Pointer != gunController || inGL)
+                {
                     return;
+                }
                 cycle.FeedRound();
                 inserts = default;
                 if (feed != Feed.Magazine)
+                {
                     next = 0;
+                }
             }
             catch (Exception e)
             {
@@ -289,7 +340,9 @@ static partial class Hud
         static void Prefix(Player.FirearmController __instance, bool __0)
         {
             if (!Plugin.MainThread)
+            {
                 return;
+            }
             try
             {
                 TriggerEdge(__instance, __0);
@@ -315,7 +368,9 @@ static partial class Hud
         static bool Prefix(GamePlayerOwner __instance, string __0)
         {
             if (!Plugin.MainThread)
+            {
                 return true;
+            }
             try
             {
                 return AllowZeroMessage(__instance, __0);
@@ -342,7 +397,9 @@ static partial class Hud
         static bool Prefix()
         {
             if (!Plugin.MainThread)
+            {
                 return true;
+            }
             try
             {
                 return AllowAmmoPanel();
@@ -369,7 +426,9 @@ static partial class Hud
         static bool Prefix(string __0)
         {
             if (!Plugin.MainThread)
+            {
                 return true;
+            }
             try
             {
                 return AllowAmmoMessage(__0);
@@ -392,7 +451,9 @@ static partial class Hud
         static bool Prefix(AnimatedTextPanel __instance, string __0)
         {
             if (!Plugin.MainThread)
+            {
                 return true;
+            }
             try
             {
                 return AllowOpticNumber(__instance, __0);
@@ -415,7 +476,9 @@ static partial class Hud
         {
             __state = default;
             if (!Plugin.MainThread)
+            {
                 return;
+            }
             try
             {
                 ArmorBefore(__instance, out __state);
@@ -430,7 +493,9 @@ static partial class Hud
         static void Postfix(ArmorComponent __instance, ref DamageInfo __0, bool __state)
         {
             if (!Plugin.MainThread)
+            {
                 return;
+            }
             try
             {
                 ArmorAfter(__instance, ref __0, __state);
@@ -452,7 +517,9 @@ static partial class Hud
         {
             __state = default;
             if (!Plugin.MainThread)
+            {
                 return;
+            }
             try
             {
                 BeforeKill(__instance, __0, out __state);
@@ -467,7 +534,9 @@ static partial class Hud
         static void Postfix(BaseStatisticsManager __instance, KillSample __state)
         {
             if (!Plugin.MainThread)
+            {
                 return;
+            }
             try
             {
                 AfterKill(__instance, __state);
@@ -494,21 +563,27 @@ static partial class Hud
         static void Postfix(Player.FirearmController __instance)
         {
             if (!Plugin.MainThread || friends.Count == 0)
+            {
                 return;
+            }
             try
             {
                 if (!Plugin.compass.Value || !Plugin.markers.Value)
+                {
                     return;
-                foreach (var f in friends)
+                }
+                foreach (var teammate in friends)
+                {
                     if (
-                        f.present
-                        && f.actor
-                        && f.actor.HandsController?.Pointer == __instance.Pointer
+                        teammate.present
+                        && teammate.actor
+                        && teammate.actor.HandsController?.Pointer == __instance.Pointer
                     )
                     {
-                        TrackEvent(f.actor, true);
+                        TrackEvent(teammate.actor, true);
                         break;
                     }
+                }
             }
             catch (Exception e)
             {
@@ -526,7 +601,9 @@ static partial class Hud
         static void Postfix(Player __instance)
         {
             if (!Plugin.MainThread || friends.Count == 0)
+            {
                 return;
+            }
             try
             {
                 TrackEvent(__instance, true);
@@ -563,10 +640,12 @@ static partial class Hud
         )
         {
             if (!Plugin.MainThread)
+            {
                 return;
+            }
             try
             {
-                Shot(__instance, __0, __1, __result);
+                RecordShot(__instance, __0, __1, __result);
             }
             catch (Exception e)
             {
@@ -594,10 +673,12 @@ static partial class Hud
         static void Postfix(Player __instance, DamageInfo __0, EBodyPart __1)
         {
             if (!Plugin.MainThread)
+            {
                 return;
+            }
             try
             {
-                Damage(__instance, __0, __1);
+                RecordDamage(__instance, __0, __1);
             }
             catch (Exception e)
             {
@@ -631,10 +712,12 @@ static partial class Hud
         )
         {
             if (!Plugin.MainThread)
+            {
                 return;
+            }
             try
             {
-                Shot(__instance, __0, __1, __result);
+                RecordShot(__instance, __0, __1, __result);
             }
             catch (Exception e)
             {
@@ -662,10 +745,12 @@ static partial class Hud
         static void Postfix(Player __instance, DamageInfo __0, EBodyPart __1)
         {
             if (!Plugin.MainThread)
+            {
                 return;
+            }
             try
             {
-                Damage(__instance, __0, __1);
+                RecordDamage(__instance, __0, __1);
             }
             catch (Exception e)
             {
@@ -699,10 +784,12 @@ static partial class Hud
         )
         {
             if (!Plugin.MainThread)
+            {
                 return;
+            }
             try
             {
-                Shot(__instance, __0, __1, __result);
+                RecordShot(__instance, __0, __1, __result);
             }
             catch (Exception e)
             {
@@ -730,10 +817,12 @@ static partial class Hud
         static void Postfix(Player __instance, DamageInfo __0, EBodyPart __1)
         {
             if (!Plugin.MainThread)
+            {
                 return;
+            }
             try
             {
-                Damage(__instance, __0, __1);
+                RecordDamage(__instance, __0, __1);
             }
             catch (Exception e)
             {

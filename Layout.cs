@@ -1,6 +1,4 @@
-// Resonance HUD | Copyright (c) 2026 Echo
-// SPDX-License-Identifier: MIT
-
+// Map saved normalized positions into the current viewport and preserve the center offsets for feedback.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -46,7 +44,7 @@ static partial class Hud
     {
         float cx = W / 2,
             cy = H / 2;
-        var sq = HudRules.SquadLayout(Plugin.left.Value, H);
+        var sq = HudRules.SquadLayout(demo ? Plugin.marginLeft : Plugin.left.Value, H);
         void Place(int i, float x, float y, float width, float height, bool centered = true)
         {
             var cfg = places[i];
@@ -92,10 +90,10 @@ static partial class Hud
 
     static void DrawReticleAt(Vector2 point, float scale, float opacity)
     {
-        var old = GUI.matrix;
+        var old = BattleUI.matrix;
         try
         {
-            GUI.matrix =
+            BattleUI.matrix =
                 old
                 * Matrix4x4.TRS(
                     new Vector3(point.x, point.y, 0),
@@ -103,15 +101,15 @@ static partial class Hud
                     new Vector3(scale, scale, 1)
                 )
                 * Matrix4x4.Translate(new Vector3(-32, -32, 0));
-            ReticleAt(32, 32, reticle.Value, opacity);
+            DrawReticleShape(32, 32, reticle.Value, opacity);
         }
         finally
         {
-            GUI.matrix = old;
+            BattleUI.matrix = old;
         }
     }
 
-    internal static void ExtraWidgets(float W, float H, bool demo, Vector2 anchor)
+    internal static void DrawTacticalPanels(float W, float H, bool demo, Vector2 anchor)
     {
         var b = defaults[8];
         float scale = (demo ? draftSize[8] : places[8].Size.Value) * .01f;
@@ -121,15 +119,18 @@ static partial class Hud
             b.width * scale,
             b.height * scale
         );
-        if (Event.current.type != EventType.Repaint)
+        if (!BattleUI.Active && Event.current.type != EventType.Repaint)
+        {
             return;
-        var old = GUI.matrix;
-        var color = GUI.color;
+        }
+        var old = BattleUI.matrix;
+        var color = BattleUI.color;
         void Transform(int i)
         {
+            textGroup = i;
             var r = placed[i];
             float k = r.width / defaults[i].width;
-            GUI.matrix =
+            BattleUI.matrix =
                 old
                 * Matrix4x4.TRS(
                     new Vector3(r.x, r.y, 0),
@@ -139,12 +140,17 @@ static partial class Hud
         }
         try
         {
-            if (demo || weapon.Value && gun != "" && zoom10 > 0 && !inGL)
+            if (
+                demo
+                    ? Plugin.AllInPreview || weapon.Value
+                    : weapon.Value && gun != "" && zoom10 > 0 && !inGL
+            )
             {
+                textGroup = 8;
                 slotIndex = 64;
-                OpticRow(z.x, z.center.y, scale, opticDivider, demo);
+                DrawMagnification(z.x, z.center.y, scale, opticDivider, demo);
             }
-            if (demo || team.Value && friends.Count > 0)
+            if (demo ? Plugin.AllInPreview || team.Value : team.Value && friends.Count > 0)
             {
                 if (demo && demoFriends.Count == 0)
                 {
@@ -167,46 +173,32 @@ static partial class Hud
                 }
                 Transform(7);
                 slotIndex = 80;
-                SquadList(0, bearing, Plugin.alpha.Value * .01f, demo);
+                DrawSquadList(0, bearing, Plugin.alpha.Value * .01f, demo);
             }
-            if (demo || compass.Value)
+            if (demo && Plugin.AllInPreview || compass.Value)
             {
                 Transform(6);
                 inverted = demo ? draftFlip : flipCompass.Value;
-                OpenCompass(demo);
-                Compass(300, 110, demo);
+
+                DrawCompass(300, 110, demo);
                 if (!demo)
-                    DrawEvents(300, 110);
-                if (demo || markers.Value)
-                    Pins(300, 110, demo);
-            }
-            GUI.matrix = old;
-            if (demo)
-                DrawReticleAt(placed[9].center, placed[9].width / 42, 1);
-            if (demo || hits.Value)
-            {
-                var offset = anchor - new Vector2(W / 2, H / 2);
-                var at = placed[10].center + offset;
-                var kill = placed[11].center;
-                float hs = placed[10].width / 90,
-                    ks = placed[11].width / 280;
-                if (demo || armor.Value)
                 {
-                    var target = placed[13].center + offset;
-                    var own = placed[12].center;
-                    PaintShields(
-                        target.x,
-                        target.y,
-                        own.x,
-                        own.y,
-                        demo ? .08f : Time.unscaledTime - armorTime,
-                        demo || cracked,
-                        demo ? .1f : Time.unscaledTime - selfTime,
-                        placed[13].width / 30,
-                        true,
-                        placed[12].width / 34
-                    );
+                    DrawEvents(300, 110);
                 }
+                if (demo && Plugin.AllInPreview || markers.Value)
+                {
+                    DrawSquadPins(300, 110, demo);
+                }
+            }
+            BattleUI.matrix = old;
+            if (demo && (Plugin.AllInPreview || aim.Value))
+            {
+                DrawReticleAt(placed[9].center, placed[9].width / 42, 1);
+            }
+            if (demo && Plugin.AllInPreview || hits.Value)
+            {
+                var kill = placed[11].center;
+                float ks = placed[11].width / 280;
                 DrawKill(
                     kill.x,
                     kill.y,
@@ -217,19 +209,63 @@ static partial class Hud
                     ks,
                     demo
                 );
-                Marker(
-                    at,
-                    demo ? 0 : pulseKind,
-                    demo ? .05f : Time.unscaledTime - pulseAt,
-                    hs,
-                    demo
-                );
+                if (!demo)
+                {
+                    killTiming.Draw(Time.unscaledTime - killTime, HudRules.KillLife);
+                }
+                // With Overlay enabled, only the muzzle-dependent elements wait for the camera.
+                if (demo || !BattleUI.Active || !aim.Value)
+                {
+                    DrawAnchoredFeedback(W, H, demo, anchor);
+                }
             }
         }
         finally
         {
-            GUI.matrix = old;
-            GUI.color = color;
+            BattleUI.matrix = old;
+            BattleUI.color = color;
+        }
+    }
+
+    static void DrawAnchoredFeedback(float W, float H, bool demo, Vector2 anchor)
+    {
+        var offset = anchor - new Vector2(W / 2, H / 2);
+        var at = placed[10].center + offset;
+        float hitScale = placed[10].width / 90;
+        if (demo && Plugin.AllInPreview || armor.Value)
+        {
+            var target = placed[13].center + offset;
+            var own = placed[12].center;
+            PaintShields(
+                target.x,
+                target.y,
+                own.x,
+                own.y,
+                demo ? .08f : Time.unscaledTime - armorTime,
+                demo || cracked,
+                demo ? .1f : Time.unscaledTime - selfTime,
+                placed[13].width / 30,
+                true,
+                placed[12].width / 34
+            );
+        }
+        float age = demo ? .05f : Time.unscaledTime - pulseAt;
+        DrawHitMarker(at, demo ? 0 : pulseKind, age, hitScale, demo);
+        if (!demo)
+        {
+            if (hitTiming.Pending)
+            {
+                hitTiming.Draw(
+                    age,
+                    HudRules.StrokeLife(
+                        pulseKind,
+                        hitStyle.Value == HitStyle.Alternative,
+                        clearSight.Value && pulseKind < 6,
+                        burstHit,
+                        Plugin.stroke.duration.Value
+                    )
+                );
+            }
         }
     }
 }

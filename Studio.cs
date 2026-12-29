@@ -1,0 +1,1508 @@
+// The window and fullscreen editor share a draft. Only Save applies the edited positions.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using BepInEx.Configuration;
+using UnityEngine;
+
+namespace ResonanceHUD;
+
+public sealed partial class Plugin
+{
+    static Color C(int rgb, float a = 1) =>
+        new Color((rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f, a);
+
+    static readonly Color Ice = C(0x93d8fa),
+        Paper = C(0xedf2f2),
+        Muted = C(0xa8b9c0),
+        Gold = C(0xf2cb83),
+        Line = C(0x324044),
+        Back = C(0x10171b),
+        Pane = C(0x192226);
+    static readonly Dictionary<string, Texture2D> assets = new();
+    static readonly Dictionary<(int, TextAnchor, bool, bool), GUIStyle> fontsUi = new();
+    static readonly string[] art = { "tab0", "tab1", "tab2", "tab3", "tab4" };
+    static int sectionTab;
+    static bool fullscreen,
+        toolsRight,
+        folded,
+        modal;
+    static Vector2 pointer;
+    internal static bool LiveEditor => expanded && fullscreen;
+    internal static bool AllInPreview => sectionTab == 1;
+
+    static void OpenStudio()
+    {
+        sliding = false;
+        LoadLayoutDraft();
+        ReloadLayouts();
+        sectionTab = 1;
+        SelectElement(6, false);
+        fullscreen = false;
+        hintEnd = 0;
+        sample = -1;
+        expanded = true;
+    }
+
+    static Texture2D GetStudioTexture(string key)
+    {
+        if (assets.TryGetValue(key, out var prior) && prior)
+        {
+            return prior;
+        }
+        if (assets.ContainsKey(key) && ReferenceEquals(prior, null))
+        {
+            return null;
+        }
+        try
+        {
+            using var source = typeof(Plugin).Assembly.GetManifestResourceStream(key + ".gz");
+            using var gz = new GZipStream(source, CompressionMode.Decompress);
+            using var input = new BinaryReader(gz);
+            int w = input.ReadInt32(),
+                h = input.ReadInt32();
+            var data = input.ReadBytes(checked(w * h * 4));
+            if (data.Length != w * h * 4)
+            {
+                throw new InvalidDataException();
+            }
+            var t = new Texture2D(w, h, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+            };
+            try
+            {
+                t.LoadRawTextureData(data);
+            }
+            catch
+            {
+                t.SetPixels32(
+                    System
+                        .Runtime.InteropServices.MemoryMarshal.Cast<byte, Color32>(data.AsSpan())
+                        .ToArray()
+                );
+            }
+            t.Apply(false, true);
+            assets[key] = t;
+            return t;
+        }
+        catch (Exception ex)
+        {
+            assets[key] = null;
+            Warn(ex);
+            return null;
+        }
+    }
+
+    static bool Painting => Event.current.type == EventType.Repaint;
+
+    static void PaintUi(Rect r, Color ink, Texture t = null)
+    {
+        if (!Painting)
+        {
+            return;
+        }
+        var c = GUI.color;
+        GUI.color = ink;
+        GUI.DrawTexture(r, t ? t : Texture2D.whiteTexture);
+        GUI.color = c;
+    }
+
+    static void FillUi(float x, float y, float w, float h, Color c) =>
+        PaintUi(new Rect(x, y, w, h), c);
+
+    static void Edge(Rect r, Color c, float w = 1)
+    {
+        FillUi(r.x, r.y, r.width, w, c);
+        FillUi(r.x, r.yMax - w, r.width, w, c);
+        FillUi(r.x, r.y, w, r.height, c);
+        FillUi(r.xMax - w, r.y, w, r.height, c);
+    }
+
+    const TextAnchor Mid = TextAnchor.MiddleCenter,
+        Right = TextAnchor.MiddleRight,
+        Left = TextAnchor.MiddleLeft;
+
+    static GUIStyle Face(int size, TextAnchor align, bool bold, bool wrap = false)
+    {
+        var key = (size, align, bold, wrap);
+        if (fontsUi.TryGetValue(key, out var style))
+        {
+            return style;
+        }
+        style = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = size,
+            fontStyle = bold ? FontStyle.Bold : FontStyle.Normal,
+            alignment = align,
+            wordWrap = wrap,
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(0, 0, 0, 0),
+        };
+        style.normal.textColor = Color.white;
+        fontsUi.Add(key, style);
+        return style;
+    }
+
+    static void TextUi(
+        Rect r,
+        string value,
+        int size,
+        Color ink,
+        TextAnchor align = Left,
+        bool bold = false,
+        bool wrap = false
+    )
+    {
+        if (!Painting || string.IsNullOrEmpty(value))
+        {
+            return;
+        }
+        var c = GUI.color;
+        GUI.color = ink;
+        GUI.Label(r, value, Face(size, align, bold, wrap));
+        GUI.color = c;
+    }
+
+    static void DrawText(
+        float x,
+        float y,
+        float w,
+        float h,
+        string s,
+        int size,
+        Color ink,
+        TextAnchor align = Left,
+        bool bold = false
+    ) => TextUi(new Rect(x, y, w, h), s, size, ink, align, bold);
+
+    static bool ButtonPressed(Rect r) => GUI.Button(r, "", GUIStyle.none);
+
+    static bool DrawButton(
+        Rect r,
+        string value,
+        bool active = false,
+        int size = 18,
+        bool primary = false
+    )
+    {
+        bool over = (modal || dropdown == 0) && r.Contains(Event.current.mousePosition);
+        PaintUi(
+            r,
+            primary ? Gold
+                : over ? C(0x344a55)
+                : active ? C(0x203b49)
+                : C(0x253034)
+        );
+        Edge(
+            r,
+            over ? Ice
+                : primary ? Gold
+                : active ? C(0x4e829c)
+                : C(0x435156)
+        );
+        TextUi(
+            r,
+            value,
+            size,
+            primary ? Back
+                : active || over ? Ice
+                : Paper,
+            Mid,
+            primary
+        );
+        return ButtonPressed(r);
+    }
+
+    static bool DetailButton(Rect r, string s) =>
+        DrawButton(
+            r,
+            s,
+            s.StartsWith("✓")
+                || s.Contains("[ ON ]")
+                || s.Contains("[ 开 ]")
+                || s.Contains("[ Вкл ]"),
+            13
+        );
+
+    static void DetailLabel(Rect r, string s) =>
+        TextUi(r, s, 13, Paper, Left, false, r.height > 35);
+
+    static string Section(int i) =>
+        i switch
+        {
+            0 => Localize("Panels", "显示面板", "Панели"),
+            1 => Localize("Layout", "布局编辑", "Раскладка"),
+            2 => Localize("Feedback", "命中反馈", "Попадания"),
+            3 => Localize("Audio", "音效", "Звук"),
+            _ => Localize("Style", "外观", "Стиль"),
+        };
+
+    static void IconUi(int i, float x, float y, Color c)
+    {
+        if (Painting && GetStudioTexture(art[i]) is Texture2D tex)
+        {
+            PaintUi(new Rect(x, y, 25, 26), c, tex);
+        }
+    }
+
+    static void NavigateToSection(int i)
+    {
+        if (sectionTab == 1 && i != 1 && !CaptureLayoutDraft().SequenceEqual(savedLayout))
+        {
+            pendingTab = i;
+            dropdown = 5;
+            return;
+        }
+        SwitchSection(i);
+    }
+
+    static int pendingTab;
+
+    static void SwitchSection(int i)
+    {
+        dropdown = 0;
+        drag = -1;
+        sliding = false;
+        fullscreen = false;
+        sample = -1;
+        CommitTint();
+        GUI.FocusControl("");
+        if (i < 0)
+        {
+            expanded = false;
+            return;
+        }
+        sectionTab = i;
+        if (i == 1 || i == 0)
+        {
+            LoadLayoutDraft();
+        }
+        page = i switch
+        {
+            2 => 1,
+            3 => 8,
+            4 => 9,
+            _ => 7,
+        };
+        soundMode = i == 3;
+        if (page == 8)
+        {
+            filter = "";
+            FilterMediaList();
+        }
+    }
+
+    static void Studio(int id)
+    {
+        var old = GUI.matrix;
+        var color = GUI.color;
+        bool enabled = GUI.enabled;
+        try
+        {
+            float z = Math.Min(Screen.width / 1920f, Screen.height / 1080f);
+            float dx = (Screen.width - 1920 * z) / 2,
+                dy = (Screen.height - 1080 * z) / 2;
+            var e = Event.current;
+            pointer = (e.mousePosition - new Vector2(dx, dy)) / z;
+            GUI.color = Color.white;
+            if (!fullscreen)
+            {
+                FillUi(0, 0, Screen.width, Screen.height, Back);
+            }
+            GUI.matrix = Matrix4x4.TRS(
+                new Vector3(dx, dy, 0),
+                Quaternion.identity,
+                new Vector3(z, z, 1)
+            );
+            if (e.type == EventType.KeyDown)
+            {
+                if (e.keyCode == KeyCode.Escape)
+                {
+                    if (dropdown != 0)
+                    {
+                        dropdown = 0;
+                    }
+                    else if (fullscreen)
+                    {
+                        fullscreen = false;
+                        drag = -1;
+                        sliding = false;
+                    }
+                    else
+                    {
+                        NavigateToSection(-1);
+                    }
+                    e.Use();
+                    return;
+                }
+                if (dropdown == 0 && sectionTab == 1 && e.control && e.keyCode == KeyCode.S)
+                {
+                    SaveDraft();
+                    e.Use();
+                    return;
+                }
+            }
+            bool blocked = dropdown != 0;
+            if (blocked)
+            {
+                GUI.enabled = false;
+            }
+            if (fullscreen)
+            {
+                DrawLayoutPreview();
+            }
+            else
+            {
+                FillUi(0, 0, 1920, 106, C(0x18262b));
+                FillUi(40, 105, 1840, 1, Line);
+                if (Painting)
+                {
+                    var brand = GetStudioTexture("brand");
+                    if (brand)
+                    {
+                        PaintUi(new Rect(40, 24, 345, 58), Color.white, brand);
+                    }
+                    else
+                    {
+                        DrawText(40, 20, 365, 66, "RESONANCE HUD", 32, Ice, Left, true);
+                    }
+                }
+                for (int i = 0; i < 5; i++)
+                {
+                    var r = new Rect(410 + 192 * i, 0, 188, 105);
+                    bool on = i == sectionTab;
+                    if (on || r.Contains(pointer))
+                    {
+                        PaintUi(r, on ? C(0x223d50) : C(0x24333a));
+                    }
+                    if (on)
+                    {
+                        FillUi(r.x, 101, r.width, 4, Ice);
+                    }
+                    IconUi(i, r.x + 20, 40, on ? Ice : Muted);
+                    DrawText(
+                        r.x + 49,
+                        0,
+                        129,
+                        105,
+                        Section(i),
+                        language.Value == 1 ? 22 : 19,
+                        on ? Ice : Paper,
+                        Mid,
+                        true
+                    );
+                    if (ButtonPressed(r) && i != sectionTab)
+                    {
+                        NavigateToSection(i);
+                    }
+                }
+                if (sectionTab == 1)
+                {
+                    if (
+                        DrawButton(
+                            new Rect(1408, 27, 140, 52),
+                            Localize("Reset layout", "重置全部布局", "Сбросить всё"),
+                            true,
+                            17
+                        )
+                    )
+                    {
+                        ApplyLayoutPreset(0);
+                        fullscreen = false;
+                    }
+                    if (DrawButton(new Rect(1556, 27, 90, 52), Localize("Undo", "撤销", "Назад")))
+                    {
+                        Undo();
+                    }
+                    if (
+                        DrawButton(
+                            new Rect(1654, 27, 160, 52),
+                            Localize("✓  Save", "✓  保存布局", "✓ Сохранить"),
+                            false,
+                            19,
+                            true
+                        )
+                    )
+                    {
+                        SaveDraft();
+                    }
+                }
+                else
+                {
+                    DrawText(
+                        1440,
+                        25,
+                        360,
+                        54,
+                        Localize("Changes saved automatically", "设置自动保存", "Автосохранение"),
+                        18,
+                        Muted,
+                        Right
+                    );
+                }
+                if (DrawButton(new Rect(1828, 27, 52, 52), "×", false, 28))
+                {
+                    NavigateToSection(-1);
+                }
+                foreach (var x in new[] { 40, 534 })
+                {
+                    var r = new Rect(x, 132, x == 40 ? 470 : 1346, 832);
+                    PaintUi(r, Pane);
+                    Edge(r, Line);
+                    FillUi(x, 206, r.width, 1, Line);
+                }
+                IconUi(sectionTab, 65, 156, Ice);
+                DrawText(104, 132, 255, 74, Section(sectionTab), 25, Paper, Left, true);
+                if (sectionTab <= 1)
+                {
+                    DrawLayoutPreview();
+                }
+                else
+                {
+                    DetailScreen();
+                }
+                GUI.color = Color.white;
+                DrawShortcutBar();
+            }
+            GUI.enabled = enabled;
+            if (blocked && dropdown != 0)
+            {
+                modal = true;
+                DrawSettingsDialog();
+                modal = false;
+            }
+            if (hintEnd > Time.realtimeSinceStartup)
+            {
+                FillUi(570, 117, 780, 59, C(0x183d4c));
+                DrawText(580, 117, 760, 59, hint, 19, Ice, Mid, true);
+            }
+        }
+        catch (Exception ex)
+        {
+            Warn(ex);
+            drag = -1;
+            dropdown = 0;
+            expanded = false;
+        }
+        finally
+        {
+            GUI.enabled = enabled;
+            GUI.matrix = old;
+            GUI.color = color;
+            modal = false;
+        }
+    }
+
+    static void DrawShortcutBar()
+    {
+        FillUi(40, 989, 1840, 1, Line);
+        float x = 40;
+        void Key(string key, string label, int w, int span)
+        {
+            FillUi(x, 1013, w, 39, C(0x27363c));
+            Edge(new Rect(x, 1013, w, 39), C(0x53636a));
+            DrawText(x, 1013, w, 39, key, 16, Paper, Mid, true);
+            DrawText(x + w + 10, 1010, span, 45, label, 17, Muted);
+            x += w + span + 24;
+        }
+        if (sectionTab == 1)
+        {
+            Key(Localize("Drag", "左键拖动", "ЛКМ"), Localize("Move", "移动", "Двигать"), 96, 90);
+            Key(Localize("Wheel", "滚轮", "Колесо"), Localize("Scale", "缩放", "Размер"), 90, 86);
+            Key("Shift", Localize("Group", "多选", "Группа"), 72, 86);
+            Key("Alt", Localize("Disable snap", "暂时取消吸附", "Без привязки"), 60, 156);
+            Key("← ↑ ↓ →", Localize("Nudge", "微调", "Сдвиг"), 100, 88);
+            Key("Ctrl + S", Localize("Save", "保存", "Сохранить"), 96, 112);
+        }
+        else
+        {
+            Key("Esc", Localize("Close settings", "关闭设置", "Закрыть"), 68, 240);
+        }
+        for (int i = 0; i < 3; i++)
+        {
+            if (
+                DrawButton(
+                    new Rect(1615 + i * 90, 1012, 83, 42),
+                    i == 0 ? "EN"
+                        : i == 1 ? "中文"
+                        : "RU",
+                    language.Value == i,
+                    17
+                )
+            )
+            {
+                language.Value = i;
+            }
+        }
+    }
+
+    static void DrawLayoutPreview()
+    {
+        bool edit = sectionTab == 1;
+        bool full = fullscreen;
+        if (!full)
+        {
+            int count = 0;
+            for (int i = 0; i < 14; i++)
+            {
+                if (IsSelected(i))
+                {
+                    count++;
+                }
+            }
+            if (edit)
+            {
+                DrawText(
+                    313,
+                    132,
+                    170,
+                    74,
+                    Localize("Selected ", "已选 ", "Выбрано ") + count,
+                    18,
+                    Muted,
+                    Right
+                );
+            }
+            DrawText(
+                562,
+                132,
+                200,
+                74,
+                Localize("Preview", "效果预览", "Просмотр"),
+                25,
+                Paper,
+                Left,
+                true
+            );
+            DrawText(
+                767,
+                132,
+                530,
+                74,
+                Localize("Shooting range · Sample values", "藏身处 · 模拟布局", "Тир · Пример"),
+                18,
+                Muted
+            );
+            DrawButton(
+                new Rect(1438, 149, 146, 40),
+                Localize("Window", "窗口布局", "В окне"),
+                true,
+                17
+            );
+            if (
+                DrawButton(
+                    new Rect(1594, 149, 154, 40),
+                    Localize("Live fullscreen", "游戏内全屏布局", "На весь экран"),
+                    false,
+                    17
+                )
+            )
+            {
+                if (!edit)
+                {
+                    SwitchSection(1);
+                }
+                fullscreen = true;
+                folded = false;
+                drag = -1;
+                sliding = false;
+                GUI.FocusControl("");
+                return;
+            }
+            DrawText(1753, 150, 119, 40, Screen.width + " × " + Screen.height, 16, Muted, Mid);
+        }
+        float actual = Math.Min(Screen.width / 1440f, Screen.height / 810f),
+            W = Screen.width / actual,
+            H = Screen.height / actual;
+        float k = full ? 4f / 3 : Math.Min(1344 / W, 756 / H);
+        var stage = full
+            ? new Rect(960 - W * k / 2, 540 - H * k / 2, W * k, H * k)
+            : new Rect(1207 - W * k / 2, 585 - H * k / 2, W * k, H * k);
+        if (!full)
+        {
+            FillUi(535, 207, 1344, 756, C(0x091014));
+        }
+        if (!full && Painting)
+        {
+            var tex = GetStudioTexture("range");
+            if (tex)
+            {
+                float ratio = stage.width / stage.height / (16f / 9);
+                float u = Math.Min(1, ratio),
+                    v = Math.Min(1, 1 / ratio);
+                GUI.DrawTextureWithTexCoords(stage, tex, new Rect((1 - u) / 2, (1 - v) / 2, u, v));
+            }
+        }
+        var saved = GUI.matrix;
+        var c = GUI.color;
+        {
+            if (edit && guide)
+            {
+                var line = C(0x93d8fa, .39f);
+                for (float x = stage.x; x < stage.xMax - 7; x += 14)
+                {
+                    FillUi(x, stage.center.y, 7, 1, lockY && drag >= 0 ? Ice : line);
+                }
+                for (float y = stage.y; y < stage.yMax - 7; y += 14)
+                {
+                    FillUi(stage.center.x, y, 1, 7, lockX && drag >= 0 ? Ice : line);
+                }
+            }
+            try
+            {
+                GUI.matrix =
+                    saved
+                    * Matrix4x4.TRS(
+                        new Vector3(stage.x, stage.y, 0),
+                        Quaternion.identity,
+                        new Vector3(k, k, 1)
+                    );
+                Hud.DrawStatusAndWeaponPanels(W, H, true);
+                Hud.DrawTacticalPanels(W, H, true, new Vector2(W / 2, H / 2));
+            }
+            finally
+            {
+                GUI.matrix = saved;
+                GUI.color = c;
+            }
+            if (edit && Painting)
+            {
+                for (int i = 0; i < 14; i++)
+                {
+                    var b = Hud.placed[i];
+                    var r = new Rect(
+                        stage.x + b.x * k,
+                        stage.y + b.y * k,
+                        b.width * k,
+                        b.height * k
+                    );
+                    var color = IsSelected(i) ? Ice : C(0xbacfdb, .45f);
+                    Edge(r, color, IsSelected(i) ? 2 : 1);
+                    FillUi(r.xMax - 9, r.yMax - 9, 9, 9, color);
+                    if (i == selected)
+                    {
+                        float y = r.y - stage.y > 30 ? r.y - 29 : r.yMax + 1;
+                        float x = Math.Min(r.x, stage.xMax - 190);
+                        FillUi(x, y, 190, 29, Ice);
+                        DrawText(
+                            x + 6,
+                            y,
+                            178,
+                            29,
+                            PartName(i) + "   " + draftSize[i] + "%",
+                            16,
+                            Back,
+                            Mid,
+                            true
+                        );
+                    }
+                }
+            }
+        }
+        if (edit)
+        {
+            if (GUI.enabled)
+            {
+                EditorInput(stage, pointer, W, H, k, actual);
+            }
+            else if (full)
+            {
+                FullTools(W, H, _ => { }, (i, x, y, s) => { });
+            }
+            else
+            {
+                LayoutTools(W, H, _ => { }, (i, x, y, s) => { });
+            }
+        }
+        else
+        {
+            PanelTools();
+        }
+    }
+
+    static bool UiSwitch(float y, string name, bool on)
+    {
+        DrawText(65, y, 307, 47, name, 18, Paper);
+        var r = new Rect(384, y + 5, 99, 36);
+        PaintUi(r, on ? C(0x203b49) : C(0x263136));
+        Edge(r, on ? C(0x497a90) : Line);
+        DrawText(
+            386,
+            y + 5,
+            67,
+            36,
+            on ? Localize("On", "开启", "Вкл") : Localize("Off", "关闭", "Выкл"),
+            16,
+            on ? Ice : Muted,
+            Mid
+        );
+        FillUi(459, y + 17, 12, 12, on ? Ice : Muted);
+        FillUi(65, y + 47, 418, 1, Line);
+        return ButtonPressed(r);
+    }
+
+    static bool FullTools(float W, float H, Action<int> zoom, Action<int, float, float, int> move)
+    {
+        var matrix = GUI.matrix;
+        var original = pointer;
+        float dx = toolsRight ? 1370 : 0;
+        pointer.x -= dx;
+        try
+        {
+            GUI.matrix =
+                matrix * Matrix4x4.TRS(new Vector3(dx, 0, 0), Quaternion.identity, Vector3.one);
+            var panel = new Rect(40, 63, 470, folded ? 72 : 906);
+            PaintUi(panel, Pane);
+            Edge(panel, Line);
+            if (
+                DrawButton(
+                    new Rect(55, 77, 135, 45),
+                    Localize("Window", "窗口布局", "В окно"),
+                    false,
+                    16
+                )
+            )
+            {
+                fullscreen = false;
+                sliding = false;
+                drag = -1;
+                return true;
+            }
+            if (DrawButton(new Rect(198, 77, 94, 45), Localize("Swap", "换边", "Край"), false, 16))
+            {
+                toolsRight = !toolsRight;
+                return true;
+            }
+            if (DrawButton(new Rect(300, 77, 62, 45), folded ? "+" : "−", true, 21))
+            {
+                folded = !folded;
+                return true;
+            }
+            if (
+                DrawButton(
+                    new Rect(370, 77, 125, 45),
+                    Localize("Save", "保存布局", "Сохранить"),
+                    false,
+                    17,
+                    true
+                )
+            )
+            {
+                SaveDraft();
+            }
+            if (!folded)
+            {
+                if (
+                    DrawButton(
+                        new Rect(65, 147, 203, 46),
+                        Localize("Reset layout", "重置全部布局", "Сбросить всё"),
+                        true,
+                        17
+                    )
+                )
+                {
+                    ApplyLayoutPreset(0);
+                }
+                if (
+                    DrawButton(
+                        new Rect(279, 147, 204, 46),
+                        Localize("Undo", "撤销", "Отменить"),
+                        false,
+                        17
+                    )
+                )
+                {
+                    Undo();
+                }
+                LayoutTools(W, H, zoom, move);
+            }
+            return drag < 0 && panel.Contains(pointer) && Event.current.type != EventType.KeyDown;
+        }
+        finally
+        {
+            GUI.matrix = matrix;
+            pointer = original;
+        }
+    }
+
+    static void LayoutTools(float W, float H, Action<int> zoom, Action<int, float, float, int> move)
+    {
+        int i = selected;
+        DrawText(
+            65,
+            216,
+            187,
+            42,
+            Localize("Layout presets", "布局预设", "Профили"),
+            19,
+            Ice,
+            Left,
+            true
+        );
+
+        if (DrawButton(new Rect(65, 265, 226, 45), PresetName(presetIndex) + "    ▾", false, 17))
+        {
+            firstRow = 0;
+            dropdown = 1;
+        }
+        if (
+            DrawButton(
+                new Rect(300, 265, 100, 45),
+                Localize("Save as", "另存为", "Создать"),
+                false,
+                17
+            )
+        )
+        {
+            newName = "";
+            dropdown = 3;
+            GUI.FocusControl("");
+        }
+        bool old = GUI.enabled;
+        GUI.enabled = old && presetIndex >= 3;
+        if (DrawButton(new Rect(409, 265, 75, 45), Localize("Delete", "删除", "Убрать"), false, 16))
+        {
+            dropdown = 4;
+        }
+        GUI.enabled = old;
+        FillUi(65, 327, 418, 1, Line);
+        DrawText(
+            65,
+            336,
+            420,
+            40,
+            Localize("Selected element", "当前元素", "Элемент"),
+            18,
+            Ice,
+            Left,
+            true
+        );
+        if (DrawButton(new Rect(65, 380, 418, 48), PartName(i) + "     ▾", true, 19))
+        {
+            dropdown = 2;
+            firstRow = 0;
+        }
+        DrawText(65, 436, 155, 44, Localize("Center", "中心坐标", "Центр"), 18, Paper);
+        var center = Hud.placed[i].center;
+        DrawText(
+            213,
+            436,
+            270,
+            44,
+            "X "
+                + Mathf.RoundToInt(center.x * Screen.width / W)
+                + "     Y "
+                + Mathf.RoundToInt(center.y * Screen.height / H),
+            19,
+            Ice,
+            Right
+        );
+        FillUi(65, 480, 418, 1, Line);
+        DrawText(65, 482, 235, 45, Localize("Scale", "缩放", "Размер"), 18, Paper);
+        DrawText(330, 482, 153, 45, draftSize[i] + "%", 20, Ice, Right);
+
+        if (DrawButton(new Rect(65, 534, 54, 43), "−", false, 24))
+        {
+            CaptureUndoState();
+            zoom(-5);
+        }
+        if (DrawButton(new Rect(429, 534, 54, 43), "+", false, 24))
+        {
+            CaptureUndoState();
+            zoom(5);
+        }
+        float slider = 137 + (draftSize[i] - 50) * 274f / 150;
+        FillUi(137, 553, 274, 6, Line);
+        FillUi(137, 553, slider - 137, 6, Ice);
+        FillUi(slider - 7, 548, 14, 16, Ice);
+        var e = Event.current;
+        if (
+            GUI.enabled
+            && drag < 0
+            && e.type == EventType.MouseDown
+            && new Rect(127, 531, 294, 49).Contains(pointer)
+        )
+        {
+            sliding = true;
+            CaptureUndoState();
+        }
+        if (
+            sliding
+            && GUI.enabled
+            && (
+                e.type == EventType.MouseDrag
+                || e.type == EventType.MouseDown
+                || e.type == EventType.MouseUp
+            )
+        )
+        {
+            int next = Math.Clamp(50 + Mathf.RoundToInt((pointer.x - 137) / 274 * 30) * 5, 50, 200);
+            if (next != draftSize[i])
+            {
+                zoom(next - draftSize[i]);
+            }
+            if (e.type == EventType.MouseUp)
+            {
+                sliding = false;
+            }
+            e.Use();
+        }
+        DrawText(
+            65,
+            586,
+            418,
+            43,
+            Localize("Alignment and guides", "对齐与辅助", "Выравнивание"),
+            18,
+            Ice,
+            Left,
+            true
+        );
+        if (UiSwitch(632, Localize("Center snap", "中线吸附", "Привязка к центру"), draftSnap))
+        {
+            CaptureUndoState();
+            draftSnap = !draftSnap;
+        }
+        if (UiSwitch(680, Localize("Show guides", "显示参考线", "Направляющие"), guide))
+        {
+            CaptureUndoState();
+            guide = !guide;
+        }
+        if (
+            UiSwitch(728, Localize("Flip compass", "罗盘上下翻转", "Перевернуть компас"), draftFlip)
+        )
+        {
+            CaptureUndoState();
+            draftFlip = !draftFlip;
+        }
+        if (
+            DrawButton(
+                new Rect(65, 791, 204, 48),
+                Localize("Center horizontally", "水平居中", "По центру"),
+                false,
+                17
+            )
+        )
+        {
+            CaptureUndoState();
+            float lo = W,
+                hi = 0;
+            for (int j = 0; j < 14; j++)
+            {
+                if (IsSelected(j))
+                {
+                    lo = Math.Min(lo, Hud.placed[j].x);
+                    hi = Math.Max(hi, Hud.placed[j].xMax);
+                }
+            }
+            for (int j = 0; j < 14; j++)
+            {
+                if (IsSelected(j))
+                {
+                    move(j, Hud.placed[j].x + (W - hi - lo) / 2, Hud.placed[j].y, draftSize[j]);
+                }
+            }
+        }
+        if (
+            DrawButton(
+                new Rect(279, 791, 204, 48),
+                Localize("Reset selected", "复位所选", "Сброс выбранного"),
+                false,
+                17
+            )
+        )
+        {
+            CaptureUndoState();
+            for (int j = 0; j < 14; j++)
+            {
+                if (IsSelected(j))
+                {
+                    ResetPlace(j);
+                }
+            }
+        }
+
+        FillUi(65, 855, 418, 91, C(0x121b1e));
+        FillUi(65, 855, 3, 91, Gold);
+        if (i == 6)
+        {
+            DrawText(
+                80,
+                857,
+                395,
+                31,
+                Localize(
+                    "Compass style · auto-save",
+                    "罗盘样式 · 自动保存",
+                    "Стиль компаса · автосохранение"
+                ),
+                17,
+                Gold,
+                Left,
+                true
+            );
+            for (int n = 0; n < 4; n++)
+            {
+                var name = n switch
+                {
+                    0 => Localize("A  Scale", "A 分段", "A Шкала"),
+                    1 => Localize("B  Arc", "B 弧形", "B Дуга"),
+                    2 => Localize("C  Amber", "C 琥珀", "C Янтарь"),
+                    _ => Localize("D  Thin", "D 极简", "D Мини"),
+                };
+                if (
+                    DrawButton(
+                        new Rect(78 + n * 100, 894, 95, 41),
+                        name,
+                        compassDesign.Value == n,
+                        16
+                    )
+                )
+                {
+                    compassDesign.Value = n;
+                }
+            }
+            return;
+        }
+        DrawText(
+            80,
+            859,
+            395,
+            29,
+            Localize("Adjust ", "如何调整", "Настройка · ") + PartName(i),
+            17,
+            Gold,
+            Left,
+            true
+        );
+        TextUi(
+            new Rect(80, 889, 392, 52),
+            Localize(
+                "Drag to move, scroll to resize. Shift-click to group.",
+                "拖动选框，滚轮缩放。按住 Shift 点击其他元素可一起移动。",
+                "Колесо меняет размер. Shift выделяет группу."
+            ),
+            16,
+            Muted,
+            Left,
+            false,
+            true
+        );
+    }
+
+    static bool sliding;
+    static GUIStyle nameStyle;
+
+    static void PanelTools()
+    {
+        int row = 0;
+        void Switch(string label, ConfigEntry<bool> entry)
+        {
+            if (UiSwitch(212 + row++ * 48, label, entry.Value))
+            {
+                entry.Value = !entry.Value;
+                fullscreen = false;
+            }
+        }
+        Switch(PartName(0), showHealth);
+        Switch(PartName(1), showEnergy);
+        Switch(PartName(2), showWater);
+        Switch(PartName(4), showWeight);
+        Switch(Localize("Weapon and optics", "武器与倍率", "Оружие и оптика"), weapon);
+        Switch(PartName(5), grenades);
+        Switch(PartName(6), compass);
+        Switch(Localize("Compass teammates", "罗盘队友", "Отряд на компасе"), markers);
+        Switch(PartName(7), team);
+
+        Switch(Localize("Team outlines / ADS", "队友轮廓与开镜角标", "Контуры и метки"), outlines);
+        Switch(PartName(9), aim);
+        Switch(Localize("Hit and kill", "命中与击杀", "Попадания и убийства"), hits);
+        Switch(Localize("Overlay rendering", "Overlay 渲染", "Рендеринг Overlay"), overlayTest);
+        void All(bool visible)
+        {
+            foreach (
+                var cfg in new[]
+                {
+                    showHealth,
+                    showEnergy,
+                    showWater,
+                    showWeight,
+                    grenades,
+                    compass,
+                    team,
+                    aim,
+                    hits,
+                    outlines,
+                    markers,
+                }
+            )
+            {
+                cfg.Value = visible;
+            }
+            weapon.Value = true;
+            fullscreen = false;
+        }
+        if (
+            DrawButton(
+                new Rect(65, 857, 202, 46),
+                Localize("Weapon only", "仅显示武器", "Только оружие")
+            )
+        )
+        {
+            All(false);
+        }
+        if (
+            DrawButton(
+                new Rect(279, 857, 204, 46),
+                Localize("Show all", "显示全部", "Показать всё")
+            )
+        )
+        {
+            All(true);
+        }
+        DrawText(
+            65,
+            912,
+            420,
+            37,
+            Localize(
+                "Layout editor shows hidden elements.",
+                "编辑布局时仍会显示隐藏元素。",
+                "Редактор показывает скрытые элементы."
+            ),
+            16,
+            Muted
+        );
+    }
+
+    static void DetailScreen()
+    {
+        int row = 0;
+        string heading = Section(sectionTab);
+        void Page(int n, string title)
+        {
+            if (page == n)
+            {
+                heading = title;
+            }
+            if (DrawButton(new Rect(65, 232 + row++ * 66, 420, 54), title, page == n, 20))
+            {
+                CommitTint();
+                heading = title;
+                page = n;
+                sample = -1;
+                soundMode = sectionTab == 3;
+                if (n == 8)
+                {
+                    filter = "";
+                    FilterMediaList();
+                }
+            }
+        }
+        if (sectionTab == 2)
+        {
+            Page(1, Localize("Hit and kill feedback", "命中与击杀反馈", "Попадания и убийства"));
+            Page(4, Localize("Reticle", "准星样式", "Прицел"));
+        }
+        if (sectionTab == 3)
+        {
+            Page(8, Localize("Sound library", "音效库", "Звуки"));
+            if (UiSwitch(318, Localize("Hit sounds", "命中音效", "Звук попадания"), hitAudio.Value))
+            {
+                hitAudio.Value = !hitAudio.Value;
+            }
+            if (
+                UiSwitch(
+                    500,
+                    Localize("Game UI audio", "游戏界面音频通道", "Звук интерфейса"),
+                    gameAudio.Value
+                )
+            )
+            {
+                gameAudio.Value = !gameAudio.Value;
+            }
+            TextUi(
+                new Rect(65, 558, 418, 90),
+                Localize(
+                    "Off uses a separate HUD source. Use Play to compare.",
+                    "关闭后使用 HUD 独立音源。选择音效并点击试听，可对比两个通道。",
+                    "Выкл. — отдельный источник HUD. Сравните при прослушивании."
+                ),
+                17,
+                Muted,
+                Left,
+                false,
+                true
+            );
+            DrawText(
+                65,
+                384,
+                408,
+                40,
+                Localize("Volume", "音量", "Громкость") + "    " + volume.Value + "%",
+                19,
+                Paper
+            );
+            int v = Mathf.RoundToInt(
+                GUI.HorizontalSlider(new Rect(65, 440, 410, 34), volume.Value, 0, 100)
+            );
+            if (v != volume.Value)
+            {
+                volume.Value = v;
+            }
+        }
+        if (sectionTab == 4)
+        {
+            Page(
+                9,
+                Localize("Compass styles · A – D", "罗盘样式 · A – D", "Стиль компаса · A – D")
+            );
+            Page(10, Localize("Squad markers", "队友标记", "Метки отряда"));
+            Page(0, Localize("Vitals", "状态栏样式", "Состояние"));
+            Page(2, Localize("Weapon and magazines", "武器与弹匣", "Оружие и магазины"));
+            Page(5, Localize("Grenades and zoom", "手雷与倍率", "Гранаты и кратность"));
+            Page(4, Localize("Reticle", "准星样式", "Прицел"));
+            Page(6, Localize("Colors", "界面配色", "Цвета"));
+            Page(8, Localize("Fonts", "区块字体", "Шрифты"));
+            Page(3, Localize("Mode and margins", "模式与边距", "Режим и отступы"));
+        }
+        if (DrawButton(new Rect(65, 880, 418, 54), Section(1) + "  ›", true))
+        {
+            NavigateToSection(1);
+        }
+        DrawText(568, 132, 800, 74, heading, 25, Paper, Left, true);
+        var matrix = GUI.matrix;
+        try
+        {
+            GUI.matrix =
+                matrix
+                * Matrix4x4.TRS(
+                    new Vector3(558, 104, 0),
+                    Quaternion.identity,
+                    new Vector3(1.65f, 1.65f, 1)
+                );
+            DrawSettingsPage();
+        }
+        finally
+        {
+            GUI.matrix = matrix;
+        }
+    }
+
+    static void DrawSettingsDialog()
+    {
+        FillUi(0, 0, 1920, 1080, C(0x010709, .73f));
+        bool menu = dropdown <= 2;
+        bool names = dropdown == 1;
+        float y = menu ? 162 : 390;
+        var rect = new Rect(645, y, 630, menu ? 756 : 300);
+        PaintUi(rect, Pane);
+        Edge(rect, Line);
+        FillUi(645, y, 630, 3, Ice);
+        string caption = dropdown switch
+        {
+            1 => Localize("Layout presets", "布局预设", "Профили"),
+            2 => Localize("Select element", "选择元素", "Элемент"),
+            3 => Localize("Save preset as", "另存为布局预设", "Имя профиля"),
+            4 => Localize("Remove preset?", "确认移除预设？", "Убрать профиль?"),
+            _ => Localize("Save layout changes?", "保存布局更改？", "Сохранить изменения?"),
+        };
+        DrawText(678, y + 15, 512, 60, caption, 24, Ice, Left, true);
+        if (DrawButton(new Rect(1206, y + 23, 43, 42), "×", false, 24))
+        {
+            dropdown = 0;
+            return;
+        }
+        if (menu)
+        {
+            int total = names ? layouts.Count + 4 : 14;
+            firstRow = Math.Clamp(firstRow, 0, Math.Max(0, total - 10));
+            for (int j = 0; j < 10 && j + firstRow < total; j++)
+            {
+                int n = firstRow + j - (names ? 1 : 0);
+                if (
+                    DrawButton(
+                        new Rect(678, y + 86 + j * 52, 563, 46),
+                        names ? PresetName(n) : PartName(n),
+                        names ? presetIndex == n : IsSelected(n),
+                        19
+                    )
+                )
+                {
+                    if (names)
+                    {
+                        ApplyLayoutPreset(n);
+                    }
+                    else
+                    {
+                        SelectElement(n, false);
+                    }
+                    dropdown = 0;
+                    return;
+                }
+            }
+            var e = Event.current;
+            if (e.type == EventType.ScrollWheel)
+            {
+                firstRow += e.delta.y > 0 ? 1 : -1;
+                e.Use();
+            }
+            if (DrawButton(new Rect(678, y + 612, 70, 44), "‹"))
+            {
+                firstRow -= 10;
+            }
+            if (DrawButton(new Rect(1170, y + 612, 70, 44), "›"))
+            {
+                firstRow += 10;
+            }
+            DrawText(
+                760,
+                y + 612,
+                398,
+                44,
+                (firstRow + 1) + " – " + Math.Min(firstRow + 10, total) + "   /   " + total,
+                17,
+                Muted,
+                Mid
+            );
+            if (names)
+            {
+                if (
+                    DrawButton(
+                        new Rect(678, y + 682, 150, 46),
+                        Localize("Refresh", "刷新预设", "Обновить")
+                    )
+                )
+                {
+                    ReloadLayouts();
+                    firstRow = 0;
+                }
+                TextUi(
+                    new Rect(846, y + 673, 395, 69),
+                    Localize(
+                        "Share .rhud files in ResonanceHUD/Layouts/",
+                        "共享预设文件夹  ResonanceHUD/Layouts/",
+                        "Файлы .rhud в ResonanceHUD/Layouts/"
+                    ),
+                    16,
+                    Muted,
+                    Left,
+                    false,
+                    true
+                );
+            }
+        }
+        else if (dropdown == 3)
+        {
+            var style = nameStyle ??= new GUIStyle(GUI.skin.textField)
+            {
+                fontSize = 21,
+                alignment = Left,
+            };
+            newName = GUI.TextField(new Rect(681, y + 94, 558, 57), newName, 28, style);
+            DrawText(
+                681,
+                y + 157,
+                554,
+                38,
+                Localize("Enter a new name", "输入预设名称，最多 28 个字符", "Введите имя профиля"),
+                17,
+                Muted
+            );
+            if (
+                DrawButton(
+                    new Rect(1010, y + 212, 226, 54),
+                    Localize("Save preset", "保存预设", "Сохранить"),
+                    false,
+                    19,
+                    true
+                )
+            )
+            {
+                SaveNamed();
+            }
+        }
+        else if (dropdown == 4)
+        {
+            DrawText(681, y + 81, 554, 50, PresetName(presetIndex), 22, Paper);
+            DrawText(
+                681,
+                y + 138,
+                554,
+                46,
+                Localize(
+                    "The current layout is kept.",
+                    "保留当前布局，原文件将移为备份。",
+                    "Текущая раскладка сохранится."
+                ),
+                17,
+                Muted
+            );
+            if (DrawButton(new Rect(681, y + 212, 200, 54), Localize("Cancel", "取消", "Отмена")))
+            {
+                dropdown = 0;
+            }
+            if (
+                DrawButton(
+                    new Rect(1000, y + 212, 236, 54),
+                    Localize("Remove", "确认移除", "Убрать")
+                )
+            )
+            {
+                RemoveNamed();
+            }
+        }
+        else
+        {
+            DrawText(
+                681,
+                y + 95,
+                562,
+                62,
+                Localize(
+                    "This layout has unsaved changes.",
+                    "当前布局还有尚未保存的更改。",
+                    "Есть несохранённые изменения."
+                ),
+                20,
+                Paper
+            );
+            if (
+                DrawButton(
+                    new Rect(681, y + 212, 176, 54),
+                    Localize("Cancel", "继续编辑", "Отмена")
+                )
+            )
+            {
+                dropdown = 0;
+            }
+            if (
+                DrawButton(
+                    new Rect(870, y + 212, 172, 54),
+                    Localize("Discard", "放弃更改", "Отменить")
+                )
+            )
+            {
+                LoadLayoutDraft();
+                SwitchSection(pendingTab);
+            }
+            if (
+                DrawButton(
+                    new Rect(1056, y + 212, 177, 54),
+                    Localize("Save", "保存布局", "Сохранить"),
+                    false,
+                    19,
+                    true
+                )
+            )
+            {
+                SaveDraft();
+                SwitchSection(pendingTab);
+            }
+        }
+    }
+}

@@ -1,6 +1,4 @@
-// Resonance HUD | Copyright (c) 2026 Echo
-// SPDX-License-Identifier: MIT
-
+// Track occupied chambers and spare rounds independently, including partially loaded cylinders.
 using System;
 using System.Collections.Generic;
 using EFT;
@@ -16,15 +14,23 @@ public static partial class HudRules
     public static float Profile(int y, bool rifle)
     {
         if (y < 2 || y > 109)
+        {
             return 0;
+        }
         if (y < 9)
+        {
             return 23;
+        }
         if (y < 14)
+        {
             return 0;
+        }
         if (!rifle)
+        {
             return y < 29 ? 20
                 : y < 36 ? 0
                 : 20;
+        }
         return y < 64 ? 17
             : y < 75 ? 17 - (y - 64) * .8f
             : y < 90 ? 8
@@ -51,7 +57,9 @@ public static partial class HudRules
         public void Begin(int count)
         {
             if (Active)
+            {
                 return;
+            }
             Active = true;
             baseCount = count;
             events = 0;
@@ -80,7 +88,9 @@ public static partial class HudRules
             // A single observed slot change can precede its animation callback.
             // Do not reveal a batch reservation before the individual insert events.
             if (actual > previous + 1 && actual > confirmed)
+            {
                 return Math.Max(previous, confirmed);
+            }
             return Math.Max(actual, confirmed);
         }
     }
@@ -130,7 +140,9 @@ public static partial class HudRules
     {
         int n = 0;
         for (int i = 0; i < 6; i++)
+        {
             n += (mask >> i) & 1;
+        }
         return n;
     }
 
@@ -172,8 +184,12 @@ static partial class Hud
     static void MarkFill(int added)
     {
         for (int j = 0; added != 0 && j < 20; j++, added >>= 1)
+        {
             if ((added & 1) != 0)
+            {
                 fillStarted[j] = Time.unscaledTime;
+            }
+        }
     }
 
     static float Lift(int i) =>
@@ -189,7 +205,9 @@ static partial class Hud
     static void Flash(int bits)
     {
         if (bits == 0)
+        {
             return;
+        }
         flashed = bits;
         flashAt = now;
         pressedAt = -10;
@@ -210,27 +228,39 @@ static partial class Hud
     static Feed DetectFeed(Weapon w, Magazine m)
     {
         if (activeGun == w.Pointer && feedMag == (m?.Pointer ?? IntPtr.Zero) && classified)
+        {
             return feed;
+        }
         try
         {
             if (m?.TryCast<CylinderMagazine>() != null)
+            {
                 return Feed.Cylinder;
+            }
             if (w.Template.ReloadMode == Weapon.EReloadMode.OnlyBarrel)
             {
                 if (w.TryCast<RocketLauncher>() != null)
+                {
                     return Feed.Disposable;
+                }
                 return w.Chambers?.Length > 0 ? Feed.Barrel : Feed.Signal;
             }
             if (m == null)
+            {
                 return Feed.Magazine;
+            }
             if (m.ReloadMagType == Weapon.EReloadMode.InternalMagazine)
+            {
                 return Feed.Fixed;
+            }
             if (
                 w.Template.ReloadMode == Weapon.EReloadMode.InternalMagazine
                 || w.SupportsInternalReload
                 || w.ReloadMode == Weapon.EReloadMode.ExternalMagazineWithInternalReloadSupport
             )
+            {
                 return Feed.Hybrid;
+            }
         }
         catch (Exception e)
         {
@@ -262,7 +292,9 @@ static partial class Hud
         public void Set(Ammo a)
         {
             if (source?.Pointer == a?.Pointer)
+            {
                 return;
+            }
             source = a;
             picture = a == null ? null : new NativePicture();
         }
@@ -286,7 +318,9 @@ static partial class Hud
         Array.Fill(fillStarted, -10f);
         loadedPicture.Set(null);
         foreach (var pic in loosePictures)
+        {
             pic.Set(null);
+        }
         classified = false;
         feed = Feed.Magazine;
         feedMag = IntPtr.Zero;
@@ -320,21 +354,29 @@ static partial class Hud
             void Include(Ammo a)
             {
                 if (a == null || !shellIds.Remove(a.Id.ToString(), out a))
+                {
                     return;
+                }
                 string key = a.StringTemplateId;
                 int i = 0;
                 while (i < shells.Count && shells[i].key != key)
+                {
                     i++;
+                }
                 int n = a.StackObjectsCount;
                 if (n <= 0)
+                {
                     return;
+                }
                 if (i == shells.Count)
                 {
                     samples.Add(a);
                     shells.Add((key, i < 2 ? DisplayName(a, "—") : "", n));
                 }
                 else
+                {
                     shells[i] = (key, shells[i].label, shells[i].n + n);
+                }
             }
             if (p.Inventory?.Equipment is { } gear)
             {
@@ -345,38 +387,52 @@ static partial class Hud
                 foreach (var root in gear.Slots)
                 {
                     if (!HudRules.ScanPocket(root.ID))
+                    {
                         continue;
+                    }
                     var grids = root.ContainedItem?.TryCast<CompoundItem>()?.Grids;
                     if (grids == null)
-                        continue;
-                    foreach (var grid in grids)
-                    foreach (var obj in grid.Items)
                     {
-                        var a = obj?.TryCast<Ammo>();
-                        if (
-                            a != null
-                            && !a.IsUsed
-                            && a.StackObjectsCount > 0
-                            && (
-                                (
-                                    drumCells?.Length > 0
-                                        ? drumCells[0].CheckCompatibility(a)
-                                        : box?.CheckCompatibility(a) == true
-                                ) || (chambers?.Length > 0 && chambers[0].CheckCompatibility(a))
+                        continue;
+                    }
+                    foreach (var grid in grids)
+                    {
+                        foreach (var obj in grid.Items)
+                        {
+                            var a = obj?.TryCast<Ammo>();
+                            if (
+                                a != null
+                                && !a.IsUsed
+                                && a.StackObjectsCount > 0
+                                && (
+                                    (
+                                        drumCells?.Length > 0
+                                            ? drumCells[0].CheckCompatibility(a)
+                                            : box?.CheckCompatibility(a) == true
+                                    ) || (chambers?.Length > 0 && chambers[0].CheckCompatibility(a))
+                                )
                             )
-                        )
-                            shellIds.TryAdd(a.Id.ToString(), a);
+                            {
+                                shellIds.TryAdd(a.Id.ToString(), a);
+                            }
+                        }
                     }
                 }
             }
             // Honor reload priority only for stacks directly accessible in the rig or pockets.
             if (choices != null)
+            {
                 foreach (var option in choices)
+                {
                     Include(option?.TryCast<Ammo>());
+                }
+            }
             bool fallback = shells.Count == 0;
             // Dictionary.Remove is supported during enumeration on .NET 6+.
             foreach (var a in shellIds.Values)
+            {
                 Include(a);
+            }
             if (OneStock && shells.Count > 0)
             {
                 int best = 0,
@@ -385,19 +441,27 @@ static partial class Hud
                 {
                     total += shells[j].n;
                     if (fallback && shells[j].n > shells[best].n)
+                    {
                         best = j;
+                    }
                 }
                 var b = shells[best];
                 if (best != 0)
+                {
                     shells[0] = (b.key, DisplayName(samples[best], "—"), b.n);
+                }
                 loosePictures[0].Set(samples[best]);
                 stockTotal = "+" + HudRules.CountText(total);
                 return;
             }
             for (int j = 0; j < 2; j++)
+            {
                 loosePictures[j].Set(j < samples.Count ? samples[j] : null);
+            }
             if (shells.Count > 2)
+            {
                 moreShells = "+" + HudRules.CountText(shells.Count - 2);
+            }
         }
         catch (Exception e)
         {
@@ -438,27 +502,39 @@ static partial class Hud
         {
             var shell = slots[i]?.ContainedItem?.TryCast<Ammo>();
             if (shell == null && cylinder != null)
+            {
                 shell = cylinder.GetAmmoByCamoraIndex(i);
+            }
             bool used = shell?.IsUsed ?? (cases != null && i < cases.Length && cases[i] != null);
             if (used)
+            {
                 spent |= 1 << i;
+            }
             else if (shell != null)
             {
                 live |= 1 << i;
                 if (i == index)
+                {
                     current = shell;
+                }
             }
             if (count == 2 && cylinder == null)
             {
                 var label = used ? "SPENT" : DisplayName(shell, "EMPTY");
                 if (i == 0)
+                {
                     leftBarrel = "L   " + label;
+                }
                 else
+                {
                     rightBarrel = "R   " + label;
+                }
             }
         }
         if (count == 1 && feed == Feed.Barrel)
+        {
             loadedPicture.Set(current);
+        }
         if (drum == ptr && camora >= 0)
         {
             MarkFill(live & ~liveBits);
@@ -466,7 +542,9 @@ static partial class Hud
             Flash(HudRules.FiredCells(liveBits, live, spent, now - pressedAt < .5f));
         }
         if (liveBits != live)
+        {
             nextShells = 0;
+        }
         if (drum != ptr || camora < 0)
         {
             startTurn = targetTurn = index;
@@ -490,26 +568,32 @@ static partial class Hud
         emptyAmmo = rounds == 0 || GrenadeStock && current == null;
         ammo = DisplayName(current, emptyAmmo ? "EMPTY" : "—");
         if (feed != Feed.Disposable && now >= nextShells)
+        {
             ScanShells(p, item);
+        }
     }
 
     static Texture2D Disc(int state)
     {
         if (discs[state])
+        {
             return discs[state];
+        }
         const int size = 64;
         var data = new Color32[size * size];
         for (int y = 0; y < size; y++)
-        for (int x = 0; x < size; x++)
         {
-            float u = x - 31.5f,
-                v = y - 31.5f,
-                d = Mathf.Sqrt(u * u + v * v);
-            bool ink =
-                state == 3 ? d > 26 && d < 30
-                : state == 1 ? d < 30 && (d > 11 || d < 5)
-                : d < 30 && (d > 24 || state == 2 && Math.Abs(u - v) < 3 && d < 19);
-            data[y * size + x] = new Color32(255, 255, 255, ink ? (byte)255 : (byte)0);
+            for (int x = 0; x < size; x++)
+            {
+                float u = x - 31.5f,
+                    v = y - 31.5f,
+                    d = Mathf.Sqrt(u * u + v * v);
+                bool ink =
+                    state == 3 ? d > 26 && d < 30
+                    : state == 1 ? d < 30 && (d > 11 || d < 5)
+                    : d < 30 && (d > 24 || state == 2 && Math.Abs(u - v) < 3 && d < 19);
+                data[y * size + x] = new Color32(255, 255, 255, ink ? (byte)255 : (byte)0);
+            }
         }
         return discs[state] = UploadIcon(size, size, data);
     }
@@ -527,22 +611,29 @@ static partial class Hud
     {
         int k = (rifle ? 2 : 0) + (hollow ? 1 : 0);
         if (cartridges[k])
+        {
             return cartridges[k];
+        }
         const int w = 48,
             h = 112;
         var data = new Color32[w * h];
         static float Radius(int y, bool pointed) => HudRules.Profile(y, pointed);
         for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++)
         {
-            float d = Math.Abs(x - 23.5f),
-                r = Radius(y, rifle);
-            bool solid =
-                d < r
-                && (
-                    !hollow || d + 4 >= r || d >= Radius(y - 4, rifle) || d >= Radius(y + 4, rifle)
-                );
-            data[y * w + x] = new Color32(255, 255, 255, solid ? (byte)255 : (byte)0);
+            for (int x = 0; x < w; x++)
+            {
+                float d = Math.Abs(x - 23.5f),
+                    r = Radius(y, rifle);
+                bool solid =
+                    d < r
+                    && (
+                        !hollow
+                        || d + 4 >= r
+                        || d >= Radius(y - 4, rifle)
+                        || d >= Radius(y + 4, rifle)
+                    );
+                data[y * w + x] = new Color32(255, 255, 255, solid ? (byte)255 : (byte)0);
+            }
         }
         return cartridges[k] = UploadIcon(w, h, data);
     }
@@ -574,7 +665,7 @@ static partial class Hud
 
     static void DrawLauncher()
     {
-        var saved = GUI.color;
+        var saved = BattleUI.color;
         try
         {
             bool grenade = caliber.StartsWith("40", StringComparison.Ordinal);
@@ -582,7 +673,9 @@ static partial class Hud
             Texture2D Shape(bool hollow)
             {
                 if (!grenade)
+                {
                     return Cartridge(pointed, hollow);
+                }
                 ShellMask();
                 return hollow ? shellOutline : shellMask;
             }
@@ -595,19 +688,21 @@ static partial class Hud
                         h = w * 112f / 48f;
                     slot = new Rect(slot.center.x - w * .5f, slot.center.y - h * .5f, w, h);
                 }
-                GUI.DrawTexture(slot, Shape(hollow));
+                BattleUI.DrawTexture(slot, Shape(hollow));
             }
             if (feed == Feed.Disposable)
+            {
                 return;
+            }
             void Rising(Rect slot, bool hollow, int i)
             {
                 float f = hollow ? 1 : Lift(i);
                 if (f < 1)
                 {
                     slot.y += (slot.height < 20 ? 2 : 5) * (1 - f);
-                    var c = GUI.color;
+                    var c = BattleUI.color;
                     c.a *= .35f + .65f * f;
-                    GUI.color = c;
+                    BattleUI.color = c;
                 }
                 DrawRound(slot, hollow);
             }
@@ -616,19 +711,21 @@ static partial class Hud
             var hot = Ink(Shade.Empty, new Color(1, .33f, .26f));
             void Pulse(Rect slot)
             {
-                GUI.color = new Color(
+                BattleUI.color = new Color(
                     hot.r,
                     hot.g,
                     hot.b,
                     fade * (.81f + .19f * Mathf.Cos(12 * wave))
                 );
                 if (!CellRow || !chamberBonus)
+                {
                     DrawRound(slot, false);
+                }
                 float x = slot.center.x,
                     y = slot.center.y;
                 if (grenade)
                 {
-                    GUI.color = new Color(1, 1, 1, fade);
+                    BattleUI.color = new Color(1, 1, 1, fade);
                     float k = 1 + .68f * wave;
                     DrawRound(
                         new Rect(
@@ -643,8 +740,8 @@ static partial class Hud
                 else
                 {
                     float dx = slot.width * .55f + 10 * wave;
-                    Box(x - dx, y - 6, 1, 12, 0xff6252, fade);
-                    Box(x + dx, y - 6, 1, 12, 0xff6252, fade);
+                    DrawRectangle(x - dx, y - 6, 1, 12, 0xff6252, fade);
+                    DrawRectangle(x + dx, y - 6, 1, 12, 0xff6252, fade);
                 }
             }
             bool line = CellRow;
@@ -653,8 +750,8 @@ static partial class Hud
                 int n = HudRules.VisibleCells(capacity);
                 if (n == 0 && capacity > 0)
                 {
-                    Box(164, 94, 180, 6, White, .22f);
-                    Box(
+                    DrawRectangle(164, 94, 180, 6, White, .22f);
+                    DrawRectangle(
                         164,
                         94,
                         180 * HudRules.Ratio(rounds, capacity),
@@ -666,18 +763,27 @@ static partial class Hud
                 var grid = new HudRules.AmmoGrid(n);
                 if (SeparateChamber)
                 {
-                    Box(grid.divider - .5f, grid.Two ? 81 : 85, 1, grid.Two ? 35 : 23, White, .5f);
-                    GUI.color = chamberBonus
+                    DrawRectangle(
+                        grid.divider - .5f,
+                        grid.Two ? 81 : 85,
+                        1,
+                        grid.Two ? 35 : 23,
+                        White,
+                        .5f
+                    );
+                    BattleUI.color = chamberBonus
                         ? Ink(Shade.Fire, new Color(.55f, 1, .92f))
                         : new Color(.58f, .64f, .69f);
                     var slot = new Rect(grid.chamber - 5.5f, grid.Two ? 85.9f : 84, 11, 25);
                     DrawRound(slot, !chamberBonus);
                     if (flashed != 0 && wave < 1)
+                    {
                         Pulse(slot);
+                    }
                 }
                 for (int i = 0; i < n; i++)
                 {
-                    GUI.color =
+                    BattleUI.color =
                         i < rounds
                             ? Ink(Shade.Mag, Color.white)
                             : new Color(.58f, .64f, .69f, .86f);
@@ -690,14 +796,14 @@ static partial class Hud
             }
             else if (feed == Feed.Hybrid || feed == Feed.Magazine && reserves.Count > 0)
             {
-                ReserveStrip(OneStock && shells.Count > 0);
+                DrawReservePanel(OneStock && shells.Count > 0);
             }
             else if (feed == Feed.Barrel)
             {
                 for (int i = 0; i < tubes; i++)
                 {
                     int state = HudRules.TubeState(liveBits, usedBits, i);
-                    GUI.color =
+                    BattleUI.color =
                         state == 1 ? Ink(Shade.Rounds, Color.white)
                         : state == 2 ? Ink(Shade.Empty, new Color(1, .38f, .32f))
                         : new Color(.57f, .64f, .68f);
@@ -707,7 +813,9 @@ static partial class Hud
                         && state == 1
                         && loadedPicture.Paint(new Rect(190, 23, 35, 41), Shade.Rounds)
                     )
+                    {
                         continue;
+                    }
                     var cell = new Rect(
                         tubes == 1 ? 197 : 190 + i * 18,
                         26,
@@ -716,24 +824,34 @@ static partial class Hud
                     );
                     bool fired = (flashed & (1 << i)) != 0;
                     if (grenade && state != 1)
-                        GUI.color = new Color(.6f, .68f, .72f);
+                    {
+                        BattleUI.color = new Color(.6f, .68f, .72f);
+                    }
                     Rising(cell, state != 1, i);
                     if (fired && wave < 1)
+                    {
                         Pulse(cell);
+                    }
                     if (grenade && state != 1 && (fired || state == 2))
                     {
                         float f = fired ? Mathf.Clamp01((wave - .44f) * 2) : 1;
                         if (f > 0)
                         {
-                            var old = GUI.matrix;
+                            var old = BattleUI.matrix;
                             try
                             {
-                                GUIUtility.RotateAroundPivot(-49, cell.center);
-                                Box(cell.center.x - 15, cell.center.y - 1, 30 * f, 2, 0xff6050);
+                                BattleUI.RotateAroundPivot(-49, cell.center);
+                                DrawRectangle(
+                                    cell.center.x - 15,
+                                    cell.center.y - 1,
+                                    30 * f,
+                                    2,
+                                    0xff6050
+                                );
                             }
                             finally
                             {
-                                GUI.matrix = old;
+                                BattleUI.matrix = old;
                             }
                         }
                     }
@@ -753,7 +871,7 @@ static partial class Hud
                 {
                     float half = Mathf.PI / tubes;
                     float chord = 2 * radius * Mathf.Sin(half);
-                    var matrix = GUI.matrix;
+                    var matrix = BattleUI.matrix;
                     try
                     {
                         for (int j = 0; j < tubes; j++)
@@ -764,25 +882,34 @@ static partial class Hud
                             float from = (j == camora ? ring : size) * .46f,
                                 to = ((j + 1) % tubes == camora ? ring : size) * .46f;
                             if (chord <= from + to)
+                            {
                                 continue;
-                            GUI.matrix = matrix;
-                            GUIUtility.RotateAroundPivot(
+                            }
+                            BattleUI.matrix = matrix;
+                            BattleUI.RotateAroundPivot(
                                 (angle + half) * Mathf.Rad2Deg,
                                 new Vector2(x, y)
                             );
-                            Box(x + from, y - .55f, chord - from - to, 1.1f, 0xc2d4d9, .72f);
+                            DrawRectangle(
+                                x + from,
+                                y - .55f,
+                                chord - from - to,
+                                1.1f,
+                                0xc2d4d9,
+                                .72f
+                            );
                         }
                     }
                     finally
                     {
-                        GUI.matrix = matrix;
+                        BattleUI.matrix = matrix;
                     }
                 }
                 for (int i = 0; i < tubes; i++)
                 {
                     int state = HudRules.TubeState(liveBits, usedBits, i);
                     float a = (i - turn) * 2 * Mathf.PI / tubes;
-                    GUI.color =
+                    BattleUI.color =
                         state == 1 ? Ink(Shade.Rounds, Color.white)
                         : state == 2 ? Ink(Shade.Empty, new Color(1, .38f, .32f))
                         : new Color(.57f, .64f, .68f);
@@ -791,18 +918,18 @@ static partial class Hud
                     if (wave < 1 && (flashed & (1 << i)) != 0)
                     {
                         float r = size / 2 + 1 + (lower ? 11 : 9) * wave;
-                        GUI.color = new Color(hot.r, hot.g, hot.b, fade);
-                        GUI.DrawTexture(new Rect(px - r, py - r, 2 * r, 2 * r), Disc(0));
-                        GUI.color = hot;
+                        BattleUI.color = new Color(hot.r, hot.g, hot.b, fade);
+                        BattleUI.DrawTexture(new Rect(px - r, py - r, 2 * r, 2 * r), Disc(0));
+                        BattleUI.color = hot;
                     }
-                    GUI.DrawTexture(
+                    BattleUI.DrawTexture(
                         new Rect(px - size / 2, py - size / 2, size, size),
                         Disc(state)
                     );
                     if (i == camora)
                     {
-                        GUI.color = Ink(Shade.Rail, new Color(.45f, 1, .89f));
-                        GUI.DrawTexture(
+                        BattleUI.color = Ink(Shade.Rail, new Color(.45f, 1, .89f));
+                        BattleUI.DrawTexture(
                             new Rect(px - ring / 2, py - ring / 2, ring, ring),
                             Disc(3)
                         );
@@ -813,17 +940,27 @@ static partial class Hud
                 {
                     if (shells.Count == 0)
                     {
-                        Readout(234, 100, 110, "+0", 16, 0xff6552, 1, true, TextAnchor.MiddleRight);
+                        DrawReadout(
+                            234,
+                            100,
+                            110,
+                            "+0",
+                            16,
+                            0xff6552,
+                            1,
+                            true,
+                            TextAnchor.MiddleRight
+                        );
                         return;
                     }
                     var b = shells[0];
-                    GUI.color = Ink(Shade.Mag, Color.white);
+                    BattleUI.color = Ink(Shade.Mag, Color.white);
                     // While the native sprite is loading, keep the label instead of guessing a projectile shape.
                     loosePictures[0].Paint(new Rect(232, 93, 32, 34), Shade.Mag);
-                    Readout(268, 87, 76, b.label, 15, Tint(Shade.Mag, White));
-                    Readout(268, 109, 35, ShellCount(b.n), 14, Tint(Shade.Mag, White));
-                    Box(305, 112, 1, 15, White, .52f);
-                    Readout(
+                    DrawReadout(268, 87, 76, b.label, 15, Tint(Shade.Mag, White));
+                    DrawReadout(268, 109, 35, ShellCount(b.n), 14, Tint(Shade.Mag, White));
+                    DrawRectangle(305, 112, 1, 15, White, .52f);
+                    DrawReadout(
                         309,
                         108,
                         35,
@@ -842,7 +979,19 @@ static partial class Hud
                 if (shells.Count == 0)
                 {
                     if (GrenadeStock)
-                        Readout(166, 100, 178, "+0", 16, 0xff6552, 1, true, TextAnchor.MiddleRight);
+                    {
+                        DrawReadout(
+                            166,
+                            100,
+                            178,
+                            "+0",
+                            16,
+                            0xff6552,
+                            1,
+                            true,
+                            TextAnchor.MiddleRight
+                        );
+                    }
                     return;
                 }
                 var choice = shells[0];
@@ -872,14 +1021,16 @@ static partial class Hud
                     qty = split - 5 - reserveCountWidth;
                 float name = qty - 5 - reserveNameWidth,
                     x = name - 23;
+                BattleUI.color = Ink(Shade.Mag, Color.white);
                 if (GrenadeStock)
-                    Readout(x, 80, 344 - x, Plugin.L("RELOAD", "换弹", "ЗАРЯДКА"), 11, 0xc4d1d3);
-                GUI.color = Ink(Shade.Mag, Color.white);
-                if (GrenadeStock)
+                {
                     DrawRound(new Rect(x + 3, y - 1, 14, 21), false);
+                }
                 else
+                {
                     loosePictures[0].Paint(new Rect(x, y - 1, 20, 20), Shade.Mag);
-                Readout(
+                }
+                DrawReadout(
                     name,
                     y,
                     reserveNameWidth,
@@ -890,7 +1041,7 @@ static partial class Hud
                     true,
                     TextAnchor.MiddleRight
                 );
-                Readout(
+                DrawReadout(
                     qty,
                     y,
                     reserveCountWidth,
@@ -901,8 +1052,8 @@ static partial class Hud
                     true,
                     TextAnchor.MiddleRight
                 );
-                Box(split, y + 2, 1, 15, White, .52f);
-                Readout(
+                DrawRectangle(split, y + 2, 1, 15, White, .52f);
+                DrawReadout(
                     split + 6,
                     y - 2,
                     reserveTotalWidth,
@@ -919,12 +1070,16 @@ static partial class Hud
             {
                 var b = shells[i];
                 float x = 164 + i * 74;
-                GUI.color = Ink(Shade.Mag, Color.white);
+                BattleUI.color = Ink(Shade.Mag, Color.white);
                 if (nativeRound)
+                {
                     loosePictures[i].Paint(new Rect(x, 95, 22, 29), Shade.Mag);
+                }
                 else
+                {
                     DrawRound(new Rect(x, 97, 15, 24), false);
-                Readout(
+                }
+                DrawReadout(
                     x + (nativeRound ? 24 : 17),
                     85,
                     nativeRound ? 48 : 54,
@@ -932,7 +1087,7 @@ static partial class Hud
                     13,
                     Tint(Shade.Mag, White)
                 );
-                Readout(
+                DrawReadout(
                     x + (nativeRound ? 24 : 17),
                     107,
                     nativeRound ? 48 : 54,
@@ -942,11 +1097,13 @@ static partial class Hud
                 );
             }
             if (moreShells != null)
-                Readout(312, 95, 32, moreShells, 14, Tint(Shade.Mag, White));
+            {
+                DrawReadout(312, 95, 32, moreShells, 14, Tint(Shade.Mag, White));
+            }
         }
         finally
         {
-            GUI.color = saved;
+            BattleUI.color = saved;
         }
     }
 }
