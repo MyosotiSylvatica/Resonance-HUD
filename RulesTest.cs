@@ -1,6 +1,26 @@
 ﻿using static ResonanceHUD.HudRules;
 class Test {
  static void CheckMasks(){
+  foreach(int rpm in new[]{600,900,1200}){
+   var display=new BonusDisplay();
+   display.Sample(true,true,30,0);
+   float t=0;
+   for(int shot=0;shot<30;shot++){
+    t=shot*60f/rpm;
+    display.Shot(shot==0,t);
+    display.Sample(false,true,29-shot,t+.01f);
+    if(!display.Held(t+.049f))throw new System.Exception("burst flicker");
+   }
+   display.Shot(false,t+.05f);
+   if(display.Held(t+.051f))throw new System.Exception("last shot");
+   display.Sample(true,false,5,1);display.Shot(true,1);
+   if(display.Held(1))throw new System.Exception("manual");
+   display.Sample(true,true,5,2);display.Shot(true,2);
+   if(display.Held(2.23f))throw new System.Exception("timeout");
+   display.Sample(true,true,5,3);display.Shot(true,3);display.Sample(false,false,4,3.01f);
+   if(display.Held(3.02f))throw new System.Exception("cancel");
+  }
+  System.Console.WriteLine("Chamber display passed");
   for(int i=0;i<=60;i++){float r=Ratio(i,60);if(MagazineFill(r,true)!=r||MagazineFill(r,false)!=1)throw new System.Exception("mag fill");}
   System.Console.WriteLine("122 hollow/solid magazine cases passed");
   var jam=new JamAlert();

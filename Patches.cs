@@ -29,7 +29,7 @@ static partial class Hud {
   if(!Plugin.MainThread)return;
   try{
    if(fc.Pointer!=gunController||inGL||feed is not (Feed.Hybrid or Feed.Fixed or Feed.Magazine))return;
-   cycle.BeginReload();looseAction=loose;magSwap=!loose;actionGrace=Time.unscaledTime+.25f;
+   bonusDisplay=default;cycle.BeginReload();looseAction=loose;magSwap=!loose;actionGrace=Time.unscaledTime+.25f;
    inserts=default;
    if(loose){inserts.Begin(rounds);nextShells=0;}
   }catch(Exception e){Plugin.Warn(e);}
@@ -65,7 +65,7 @@ static partial class Hud {
    if(!Plugin.MainThread)return;
    try{
     if(__instance.Pointer!=gunController||inGL||!hasChamber||__1==null||feed is not (Feed.Fixed or Feed.Magazine or Feed.Hybrid))return;
-    cycle.Fire(__1.Pointer);chamberBonus=false;
+    bonusDisplay.Shot(chamberBonus,Time.unscaledTime);cycle.Fire(__1.Pointer);chamberBonus=false;
     if(CellRow){Flash(1);flashAt=Time.unscaledTime;}
    }catch(Exception e){Plugin.Warn(e);}
   }

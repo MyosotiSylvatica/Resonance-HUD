@@ -13,8 +13,8 @@ using EFT.Ballistics;
 using EFT.InventoryLogic;
 using HarmonyLib;
 using UnityEngine;
-[assembly: System.Reflection.AssemblyVersion("1.1.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.1.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.2.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.1.2.0")]
 namespace ResonanceHUD;
 using static ResonanceHUD.Plugin;
 public enum Reticle { Original, Black, Cross, Open, Ring, Cyan }
@@ -26,7 +26,7 @@ public sealed class ConfigurationManagerAttributes {
 }
 public enum HudMode { Full, Compact, Vanilla }
 [BepInDependency("com.sptushonka.core")]
-[BepInPlugin("resonance.standalone.hud","Echo-ResonanceHUD","1.1.1")]
+[BepInPlugin("resonance.standalone.hud","Echo-ResonanceHUD","1.1.2")]
 public sealed partial class Plugin:BasePlugin {
  internal static ConfigEntry<Reticle> reticle;
  internal static ConfigEntry<HitStyle> hitStyle;
@@ -83,7 +83,7 @@ public sealed partial class Plugin:BasePlugin {
  internal static ConfigEntry<int> grenadeSize;
  internal static ConfigEntry<int> volume,alpha,left,bottom,vitalX,vitalY;
  internal static ConfigEntry<VitalStyle> vitalStyle;
- internal static ConfigEntry<bool> fullVitals;
+ internal static ConfigEntry<bool> fullVitals,showHealth,showEnergy,showWater,showWeight;
  static bool expanded;
  static int mainId,warnings;
  internal static bool MainThread=>Environment.CurrentManagedThreadId==mainId;
@@ -143,6 +143,8 @@ public sealed partial class Plugin:BasePlugin {
   team=Config.Bind("02 Modules","Squad list",true,new ConfigDescription("Top-left squad list / 左上角队友列表 / Список отряда",null,new ConfigurationManagerAttributes{Browsable=false}));
   hideNativeAmmo=Config.Bind("02 Modules","Hide native ammo panel",true,new ConfigDescription("启用武器 HUD 时隐藏原版倍率、归零、射击模式和查弹提示 / Hide native zoom, zeroing, mode and ammo",null,new ConfigurationManagerAttributes{Browsable=false}));
   hollowMag=Config.Bind("02 Modules","Hollow magazines",true,new ConfigDescription("Hollow magazines",null,new ConfigurationManagerAttributes{Browsable=false}));
+  ConfigEntry<bool> Panel(string key)=>Config.Bind("02 Modules",key,true,new ConfigDescription(key,null,new ConfigurationManagerAttributes{Browsable=false}));
+  showHealth=Panel("Show health");showEnergy=Panel("Show energy");showWater=Panel("Show hydration");showWeight=Panel("Show weight");
   weapon=Config.Bind("02 Modules","Weapon",true,new ConfigDescription("武器 / Weapon",null,new ConfigurationManagerAttributes{Browsable=false}));
   compass=Config.Bind("02 Modules","Compass",true,new ConfigDescription("指南针 / Compass",null,new ConfigurationManagerAttributes{Browsable=false}));
   reticle=Config.Bind("03 Tactical","Reticle",Reticle.Original,new ConfigDescription("准星样式 / Reticle",null,new ConfigurationManagerAttributes{Browsable=false}));
@@ -263,6 +265,22 @@ public static partial class HudRules{
   x=Math.Max(0,x-1);y=Math.Max(0,y-1);
   width=Math.Min(w,maxX+2)-x;height=Math.Min(h,maxY+2)-y;
   return true;
+ }
+ // Visual continuity only. Never use this grace period to infer a loaded chamber.
+ public struct BonusDisplay {
+  float until;
+  int remaining;
+  public bool Held(float time)=>time<until;
+  public void Sample(bool live,bool automatic,int count,float time){
+   if(!automatic){this=default;return;}
+   if(live){until=0;remaining=count;}
+   else if(!Held(time))remaining=0;
+  }
+  public void Shot(bool live,float time){
+   if(remaining<=0||(!live&&!Held(time))){this=default;return;}
+   remaining--;
+   until=time+.22f;
+  }
  }
  public struct ChamberCycle {
   IntPtr spent;
@@ -656,6 +674,7 @@ static partial class Hud{
   return height-bar.TransformPoint(new Vector3(0,bar.rect.yMin,0)).y/k;
  }
  static bool chamberBonus;
+ static HudRules.BonusDisplay bonusDisplay;
  static HudRules.ChamberCycle cycle;
  static bool ConfirmChamber(Player.FirearmController fc,Ammo liveRound,bool manual){
   bool loading=false;
@@ -1522,7 +1541,7 @@ static partial class Hud{
 
  static void ResetMotion(){
 
-  reportedRange=0;cycle=default;chamberBonus=false;ForgetLauncher();jam=default;gunController=IntPtr.Zero;
+  reportedRange=0;cycle=default;bonusDisplay=default;chamberBonus=false;ForgetLauncher();jam=default;gunController=IntPtr.Zero;
   zoomSight=IntPtr.Zero;eventZoom=false;lastOpticValue=0;
   liveMagazine=null;activeGun=IntPtr.Zero;zoom10=zoomDirection=0;
   inGL=glLoaded=false;fromGL=0;roundAt=launcherAt=-10;
@@ -1554,7 +1573,7 @@ static partial class Hud{
   try{
    var fc=player.HandsController?.TryCast<Player.FirearmController>();
    var controller=fc?.Pointer??IntPtr.Zero;
-   if(controller!=gunController){cycle=default;chamberBonus=false;jam=default;gunController=controller;}
+   if(controller!=gunController){cycle=default;bonusDisplay=default;chamberBonus=false;jam=default;gunController=controller;}
    jam.Sample(item.MalfState is {} fault&&fault.State!=Weapon.EMalfunctionState.None,now);
    if(same&&mag!=null&&feedMag==mag.Pointer&&(feed==Feed.Fixed||looseAction||magSwap)&&fc!=null){
     loading=fc.IsInReloadOperation();
@@ -1666,7 +1685,7 @@ static partial class Hud{
   if(normal>0){
    float dx=18*mix;
    RoundDigits(right-dx,baseY-51,value,tint,normal,demo);
-   if(demo||chamberBonus)Readout(right-60+dx,baseY-54,30,"+1",15,Tint(Shade.Fire,0x90ffed),normal);
+   if(demo||chamberBonus||bonusDisplay.Held(Time.unscaledTime))Readout(right-60+dx,baseY-54,30,"+1",15,Tint(Shade.Fire,0x90ffed),normal);
    Readout(right-57+dx,baseY-34,12,"/",21,Tint(Shade.Rounds,White),normal,false);
    Readout(right-42+dx,baseY-35,44,cap>0?HudRules.CountText(cap):"—",22,Tint(Shade.Rounds,White),normal);
   }
@@ -1966,6 +1985,7 @@ static partial class Hud{
     bool detachable=item.GetMagazineSlot()!=null;
     int sampled=SampleGun(p,item,mag,mag?.Count??(detachable?0:item.ChamberAmmoCount),out bool sameMag,out bool loading);
     if(mode!=feed||feedMag!=(mag?.Pointer??IntPtr.Zero))ForgetLauncher();
+    if(!sameMag||mode!=feed||inGL||!hasChamber)bonusDisplay=default;
     classified=true;feed=mode;feedMag=mag?.Pointer??IntPtr.Zero;
     capacity=mag?.MaxCount??(detachable?0:(item.Chambers?.Length??0));
     gun=DisplayName(item,"—");
@@ -1984,6 +2004,7 @@ static partial class Hud{
     bool live=chamber!=null&&!chamber.IsUsed;
     bool eligible=hasChamber&&(detachable||mag!=null)&&live;
     chamberBonus=ConfirmChamber(eligible&&!chamberBonus?hands?.TryCast<Player.FirearmController>():null,eligible?chamber:null,item.BoltAction||CellRow);
+    bonusDisplay.Sample(chamberBonus,hasChamber&&mag!=null&&!item.BoltAction&&!CellRow&&!loading&&!magSwap&&!looseAction&&!jam.active&&!inGL,sampled,now);
     if(sameMag&&hasChamber&&!magSwap&&!inGL&&(CellRow||item.BoltAction))
      sampled=cycle.VisibleCount(rounds,sampled,loading);
     SampleCount(sampled,sameMag);
@@ -2008,7 +2029,7 @@ static partial class Hud{
  static void ReadMounted(Weapon item,EFT.Interactive.StationaryWeapon mount){
   // No backpack magazines, personal zeroing or chamber bonus on an emplacement.
   lastWeapon=IntPtr.Zero;inserted=null;motionStart=-10;previous.Clear();reserves.Clear();
-  zeroWeapon=IntPtr.Zero;zeroMeters=zeroDir=0;chamberBonus=false;
+  zeroWeapon=IntPtr.Zero;zeroMeters=zeroDir=0;bonusDisplay=default;chamberBonus=false;
   fire=Plugin.L("MOUNTED","固定武器","СТАНКОВОЕ");
   gun=DisplayName(item,fire);ammo="—";caliber="";emptyAmmo=false;
   if(item==null||iconWeapon!=item.Pointer){gunItem=null;gunView=null;iconWeapon=IntPtr.Zero;}
@@ -2179,6 +2200,8 @@ static partial class Hud{
     if(edge>0 && edge<W*.35f)l=Mathf.Max(l,edge+12);
    }
    float Factor(int i)=>(demo?Plugin.draftSize[i]:Plugin.places[i].Size.Value)*.01f;
+   bool Visible(int i)=>demo|| (i switch{0=>Plugin.showHealth.Value,1=>Plugin.showEnergy.Value,2=>Plugin.showWater.Value,4=>Plugin.showWeight.Value,_=>true});
+   float Space(int i,float h,float gap=0)=>Visible(i)?h*Factor(i)+gap:0;
    float baseline;
    if(style==VitalStyle.Standard){
     float top=0,bottom=0;
@@ -2191,22 +2214,22 @@ static partial class Hud{
     var layout=HudRules.VitalLayout(top,bottom,H,Plugin.bottom.Value,Plugin.vitalY.Value);
     l=Mathf.Clamp(l+Plugin.vitalX.Value,0,W-BarWidth);
     float row=layout.row/(HudRules.DefaultScale*.01f);
-    float cursor=layout.top,total=layout.gap*3+row*(Factor(0)+Factor(1)+Factor(2)+Factor(4));
+    float cursor=layout.top,total=Math.Max(0,Space(0,row,layout.gap)+Space(1,row,layout.gap)+Space(2,row,layout.gap)+Space(4,row,layout.gap)-layout.gap);
     cursor=Mathf.Clamp(cursor,0,Math.Max(0,H-total));
     for(int j=0;j<4;j++){
      int i=j==3?4:j;
      defaults[i]=new Rect(l,cursor,BarWidth,row);
-     cursor+=row*Factor(i)+layout.gap;
+     cursor+=Space(i,row,layout.gap);
     }
     var native=HudRules.VitalLayout(top,bottom,H,Plugin.bottom.Value,0);
     baseline=native.top+4*native.row+3*native.gap;
    }else{
     float width=style==VitalStyle.Icons?48:style==VitalStyle.Compact?186:224;
     l=Mathf.Clamp(l+Plugin.vitalX.Value,0,W-width);
-    float extent=step*(Factor(0)+Factor(1)+Factor(2))+42*Factor(4);
+    float extent=Space(0,step)+Space(1,step)+Space(2,step)+Space(4,42);
     baseline=y-12;
     t=Mathf.Clamp(baseline-extent+Plugin.vitalY.Value,4,H-extent);
-    for(int i=0;i<3;i++){defaults[i]=new Rect(l,t,width,step);t+=step*Factor(i);}
+    for(int i=0;i<3;i++){defaults[i]=new Rect(l,t,width,step);t+=Space(i,step);}
     defaults[4]=new Rect(Math.Min(W-BarWidth,l),t,BarWidth,42);
    }
    // The last visible magazine digits end at 140. Keep the extra editor padding below them.
@@ -2222,6 +2245,7 @@ static partial class Hud{
      opticDivider=row.divider;
      defaults[8]=new Rect(row.opticX,row.opticY-11*Factor(8),76,22);
     }
+    if(!Visible(i))continue;
     var basis=defaults[i];
     var cfg=Plugin.places[i];
     int size=demo?Plugin.draftSize[i]:cfg.Size.Value;
@@ -2321,5 +2345,6 @@ public static class LocalDigits {
   finally{if(dc!=IntPtr.Zero)DeleteDC(dc);if(bitmap!=IntPtr.Zero)DeleteObject(bitmap);}
  }
 }
+
 
 

@@ -1,3 +1,19 @@
+## 1.1.2 · Panel visibility and chamber indicator
+
+- Open **F12 → Echo-ResonanceHUD → Open HUD settings → Panels**. Toggle health, energy, hydration and weight separately. Weapon, grenade, compass, squad and combat display switches are together here too.
+- Hidden rows close up in the default layout. The editor still shows every panel and preserves custom positions and scale.
+- The +1 indicator stays steady through brief self-loading cycles. Manual actions still require a confirmed chambered round.
+
+Offline checks passed without Fika. In-game testing is welcome. We are still investigating some hit and kill sounds going silent after extraction.
+
+## 1.1.2 · 面板显隐与膛内弹提示
+
+- 在 **F12 → Echo-ResonanceHUD → 打开 HUD 设置 → 面板** 中独立开关生命、能量、水分和负重。武器、手雷、罗盘、队友和战斗提示也可在这里统一调整。
+- 隐藏状态条后默认布局自动收紧。编辑时仍显示所有面板，并保留自定义位置和缩放。
+- 减少自动供弹时 +1 随余弹数字闪烁的问题。手动拉栓仍需确认上膛后才显示。
+
+已通过无 Fika 离线检查，欢迎实机反馈。撤离后部分命中和击杀音效失效的问题仍在排查。
+
 # Resonance HUD · Changelog / 更新记录
 
 ## 1.1.1 · Tactical compass and squad feedback
@@ -247,4 +263,5 @@ Fika compatibility is unverified. Please share feedback and bug reports in the c
 Fika 联机兼容性待验证。欢迎在评论区提出建议或反馈问题。
 
 </details>
+
 

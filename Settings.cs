@@ -65,13 +65,13 @@ public sealed partial class Plugin {
    }
    if(GUI.Button(new Rect(634,13,130,34),L("Done","完成","Готово")))expanded=false;
    void Tab(int i,string title){
-    var r=new Rect(22+106*i,62,101,40);
+    var r=new Rect(22+93*i,62,89,40);
     if(GUI.Button(r,title)&&page!=i){sample=-1;page=i;}
     if(page==i)Fill(r.x,99,r.width,3,teal);
    }
    Tab(0,L("Vitals","状态","Состояние"));Tab(1,L("Hits","命中","Попадания"));Tab(2,L("Tactical","战术","Тактика"));Tab(3,L("Layout","布局","Интерфейс"));Tab(4,L("Reticle","准星","Прицел"));
    Tab(5,L("Grenades","手雷","Гранаты"));
-   Tab(6,L("Colors","配色","Цвета"));
+   Tab(6,L("Colors","配色","Цвета"));Tab(7,L("Panels","面板","Панели"));
    void Toggle(int row,ConfigEntry<bool> v,string title){
     var r=new Rect(24,126+row*(page==2?44:50),738,42);
     if(GUI.Button(r,title+(v.Value?L("   [ ON ]","   [ 开 ]","   [ Вкл ]"):L("   [ OFF ]","   [ 关 ]","   [ Выкл ]"))))v.Value=!v.Value;
@@ -241,6 +241,25 @@ public sealed partial class Plugin {
     Toggle(0,weapon,L("Weapon","武器","Оружие"));Toggle(2,hideNativeAmmo,L("Hide native zoom, zeroing, ammo and mode","隐藏原版倍率、归零、查弹和射击模式","Скрыть подсказки кратности, пристрелки, патронов и режима огня"));
     Toggle(3,aim,L("Muzzle reticle","枪口准星","Прицел по стволу"));Toggle(4,team,L("Top-left squad list","左上角队友列表","Список отряда слева вверху"));Toggle(5,compass,L("Compass","罗盘","Компас"));
     Toggle(6,markers,L("Compass teammates","罗盘队友","Отряд на компасе"));Toggle(7,outlines,L("Team outlines / ADS markers","队友轮廓 / 开镜角标","Контуры / метки в прицеле"));
+   }else if(page==7){
+    void SwitchPanel(int i,ConfigEntry<bool> setting,string label){
+     var r=new Rect(24+372*(i%2),122+46*(i/2),366,40);
+     if(GUI.Button(r,label+(setting.Value?L("  [ ON ]","  [ 开 ]","  [ Вкл ]"):L("  [ OFF ]","  [ 关 ]","  [ Выкл ]"))))setting.Value=!setting.Value;
+     if(setting.Value)Fill(r.x,r.y,4,r.height,teal);
+    }
+    SwitchPanel(0,showHealth,L("Health","生命","Здоровье"));
+    SwitchPanel(1,showEnergy,L("Energy","能量","Энергия"));
+    SwitchPanel(2,showWater,L("Hydration","水分","Вода"));
+    SwitchPanel(3,showWeight,L("Weight","负重","Вес"));
+    SwitchPanel(4,weapon,L("Weapon and optics","武器与倍率","Оружие и оптика"));
+    SwitchPanel(5,grenades,L("Grenades","手雷","Гранаты"));
+    SwitchPanel(6,team,L("Squad list","队友列表","Отряд"));
+    SwitchPanel(7,compass,L("Compass","罗盘","Компас"));
+    SwitchPanel(8,aim,L("Reticle","准星","Прицел"));
+    SwitchPanel(9,hits,L("Hit and kill feedback","命中与击杀反馈","Попадания и убийства"));
+    SwitchPanel(10,outlines,L("Team outlines / ADS markers","队友轮廓与开镜角标","Контуры и метки"));
+    SwitchPanel(11,markers,L("Compass teammates","罗盘队友","Отряд на компасе"));
+    GUI.Label(new Rect(24,404,738,44),L("Layout editing shows hidden panels. Custom positions are kept.","布局编辑时仍显示隐藏的面板，保留自定义位置与缩放。","Редактор показывает скрытые панели. Позиции сохраняются."));
    }else if(page==6){PalettePanel(Fill,teal);
    }else if(page==5){
     Toggle(0,grenades,L("Grenade silhouette and count","手雷剪影和数量","Силуэт и количество гранат"));
@@ -559,3 +578,4 @@ public sealed partial class Plugin {
    foreach(var entry in overrides)if(entry.Value>=0)entry.Value=-1;
  }
 }
+
