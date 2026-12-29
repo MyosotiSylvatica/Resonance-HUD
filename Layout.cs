@@ -1,10 +1,15 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using static ResonanceHUD.Plugin;
 namespace ResonanceHUD;
 
 public static partial class HudRules {
+ public static float SnapAxis(float delta,float start,float end,float limit,float scale,bool enabled,ref bool held){
+  float center=(limit-start-end)*.5f;
+  held=enabled&&Math.Abs(delta-center)*scale<=(held?18:10);
+  return held?center:delta;
+ }
  public static int LayoutScale(int i)=>i<6||i==7||i==8?85:100;
  public static float ShiftGroup(float delta,float start,float end,float limit)=>Math.Clamp(delta,Math.Min(0,-start),Math.Max(0,limit-end));
  public static float EaseTurn(float t){t=Math.Clamp(t,0,1);return t*t*(3-2*t);}
@@ -70,7 +75,7 @@ static partial class Hud {
     Transform(7);slotIndex=80;SquadList(0,bearing,Plugin.alpha.Value*.01f,demo);
    }
    if(demo||compass.Value){
-    Transform(6);OpenCompass(demo);Compass(300,110,demo);if(!demo)DrawEvents(300,110);if(demo||markers.Value)Pins(300,110,demo);
+    Transform(6);inverted=demo?draftFlip:flipCompass.Value;OpenCompass(demo);Compass(300,110,demo);if(!demo)DrawEvents(300,110);if(demo||markers.Value)Pins(300,110,demo);
    }
    GUI.matrix=old;
    if(demo)DrawReticleAt(placed[9].center,placed[9].width/42,1);

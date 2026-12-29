@@ -545,10 +545,10 @@ static partial class Hud {
     var saved=GUI.color;
     GUI.color=new Color(1,.34f,.26f,1-q);
     var size=15+q*21;
-    GUI.DrawTexture(new Rect(cx+pin.x-size/2,h-68-size/2,size,size),PulseRing());
+    GUI.DrawTexture(new Rect(cx+pin.x-size/2,CompassY(h-68)-size/2,size,size),PulseRing());
     GUI.color=saved;
    }
-   DrawPin(cx+pin.x,h-68,pin.count,pin.alert>=2?0xff6254:pin.alert==1?0xffbc55:tint,HudRules.PinSide(pin.x),alpha,pin.alert==2);
+   DrawPin(cx+pin.x,CompassY(h-68),pin.count,pin.alert>=2?0xff6254:pin.alert==1?0xffbc55:tint,HudRules.PinSide(pin.x),alpha,pin.alert==2);
   }
  }
  static bool projectionLogged;
@@ -836,6 +836,7 @@ public static partial class HudRules {
 }
 
 public static partial class HudRules {
+ public static bool WarnDigit(float dir,float offset)=>Math.Abs(Math.Clamp(dir,-60,60)-offset)<=15;
  public static float AlertBearing(float dx,float dz){
   if(!float.IsFinite(dx)||!float.IsFinite(dz)||!(dx*dx+dz*dz>.0001f))return float.NaN;
   return Bearing((int)MathF.Round(MathF.Atan2(-dx,-dz)*12/MathF.PI)*15);
@@ -849,7 +850,7 @@ static partial class Hud {
  static readonly (float until,float dir)[] incoming=new (float,float)[3];
  static readonly (float until,Vector3 pos)[] lost=new (float,Vector3)[4];
  static int incomingAt,lostAt;
- static Texture2D arcMask;
+
  static void ClearEvents(){
   Array.Clear(incoming,0,incoming.Length);Array.Clear(lost,0,lost.Length);
   liveMates=false;readCursor=0;nextExitCheck=0;cachedExits=null;humanPlayers=null;lastYaw=-1;opened=expandUntil=lastTurnAt=0;incomingAt=lostAt=0;
@@ -891,34 +892,27 @@ static partial class Hud {
   }
   opened=Mathf.MoveTowards(opened,t<expandUntil?1:0,Time.unscaledDeltaTime*(t<expandUntil?4:1.5f));
  }
- static Texture2D EventArc(){
-  if(arcMask)return arcMask;
-  const int w=192,h=48;
-  var pixels=new Color[w*h];
-  for(int i=0;i<w;i++)for(int j=0;j<h;j++){
-   float x=(i+.5f)/96-1,dist=Math.Abs(j-36+28*x*x);
-   pixels[j*w+i]=new Color(1,1,1,Mathf.Clamp01(4-dist)+.22f*Mathf.Clamp01(1-dist/12));
+ static bool inverted;
+ static float CompassY(float y,float height=0)=>inverted?110-y-height:y;
+ static float HitDigit(float offset,float t){
+  float strength=0;
+  foreach(var a in incoming){
+   if(a.until<=t)continue;
+   float dir=HudRules.Offset(bearing,a.dir);
+   if(HudRules.WarnDigit(dir,offset))strength=Math.Max(strength,Mathf.SmoothStep(0,1,(a.until-t)/.48f));
   }
-  arcMask=new Texture2D(w,h,TextureFormat.RGBA32,true){wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear};
-  arcMask.SetPixels(pixels);arcMask.Apply(true,true);return arcMask;
+  return strength;
  }
  static void DrawEvents(float cx,float h){
   float t=Time.unscaledTime;
   var prior=GUI.color;
-  foreach(var a in incoming){
-   if(a.until<=t)continue;
-   float age=1.45f-(a.until-t),radius=32+42*Mathf.SmoothStep(0,1,age/.65f);
-   float x=cx+Mathf.Clamp(HudRules.Offset(bearing,a.dir)*4.5f,-300+radius,300-radius);
-   GUI.color=new Color(1,.32f,.24f,Mathf.SmoothStep(0,1,(a.until-t)/1.45f));
-   GUI.DrawTexture(new Rect(x-radius,h-104-age*4,radius*2,21),EventArc());
-  }
   if(Plugin.markers.Value)foreach(var entry in lost){
    if(entry.until<=t)continue;
    var dir=entry.pos-me.Position;
    float x=cx+Mathf.Clamp(HudRules.Offset(bearing,Mathf.Atan2(dir.x,dir.z)*Mathf.Rad2Deg),-60,60)*4.5f;
    var matrix=GUI.matrix;
    try{
-    GUI.matrix=matrix*Matrix4x4.TRS(new Vector3(x,h-84,0),Quaternion.Euler(0,0,45),Vector3.one);
+    GUI.matrix=matrix*Matrix4x4.TRS(new Vector3(x,CompassY(h-84),0),Quaternion.Euler(0,0,45),Vector3.one);
     float opacity=Math.Min(1,(entry.until-t)*2);
     Box(-6,-1,12,2,0xb6c0c3,opacity);Box(-1,-6,2,12,0xb6c0c3,opacity);
    }finally{GUI.matrix=matrix;}
@@ -1016,4 +1010,5 @@ static partial class Hud {
 public static partial class HudRules {
  public static bool Distant(bool far,float squared)=>squared>(far?95*95:100*100);
 }
+
 

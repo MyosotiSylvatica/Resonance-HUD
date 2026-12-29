@@ -1,3 +1,14 @@
+## 1.1.4 · Compass and layout editor
+
+- Incoming bullet hits turn nearby heading numbers red for up to 1.45 seconds. Hits outside the visible range highlight the nearest edge. The damage arc is gone. Tick marks and squad indicators retain their normal colors.
+- Flip the compass vertically in the layout editor for a top-of-screen layout. Text stays upright. Position remains under your control.
+- Center snap works on both axes for individual elements and group bounds. Drag within 10 screen pixels to snap, then move beyond 18 to release. Hold Alt to bypass or use arrow keys to nudge. Save layout to retain both settings.
+
+## 1.1.4 · 罗盘与布局编辑
+
+- 子弹命中自身时，来弹方向附近的航向数字变红并淡出，最长持续 1.45 秒。超出可见范围时提示对应一侧的边缘。移除受击红弧，刻度和队友标记保持原色。
+- 新增罗盘上下翻转，适合将罗盘拖到屏幕上方。数字保持正向，翻转不会改变面板位置。
+- 全部可拖动元素支持水平和垂直中线吸附。多选时按整体外框居中，保留相对间距。默认开启，靠近 10 像素吸附，拖出 18 像素松开。按住 Alt 暂停吸附，方向键可微调。点击保存布局可保留两项设置。
 ## 1.1.3 · First-kill performance and mounted weapons
 
 - **First kill** — The HUD prepares the skull, banner background, font and common characters across several frames. With sound enabled, it also prepares the kill sound after checking for custom OGG files. Nothing is played or displayed during warm-up. Removed debug logging for the first four hit markers in each raid.
@@ -279,6 +290,7 @@ Fika compatibility is unverified. Please share feedback and bug reports in the c
 Fika 联机兼容性待验证。欢迎在评论区提出建议或反馈问题。
 
 </details>
+
 
 
 

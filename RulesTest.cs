@@ -1,4 +1,4 @@
-﻿using static ResonanceHUD.HudRules;
+using static ResonanceHUD.HudRules;
 class Test {
  static void CheckMasks(){
   for(int scale=50;scale<=200;scale++){
@@ -161,6 +161,14 @@ class Test {
   System.Console.WriteLine(cases+" drum combinations, 36 index transitions, "+totalMoves+" group moves passed");
  }
  static void Main(){
+  for(int head=0;head<360;head++)for(int source=0;source<360;source+=15){
+   float dir=Offset(head,source);bool visible=WarnDigit(dir,0);
+   for(int tick=head/5*5-60;tick<=head+60;tick+=5)if(tick%15==0&&System.Math.Abs(tick-head)*4.5f>=56&&System.Math.Abs(tick-head)<=60&&WarnDigit(dir,tick-head))visible=true;
+   if(!visible)throw new System.Exception("bearing gap");
+  }
+  System.Console.WriteLine("8640 heading and incoming pairs passed");
+  bool held=false;
+  if(SnapAxis(205,0,600,1000,2,true,ref held)!=200||SnapAxis(209,0,600,1000,2,true,ref held)!=200||SnapAxis(210,0,600,1000,2,true,ref held)!=210||SnapAxis(201,0,600,1000,2,false,ref held)!=201)throw new System.Exception("snap");
   CheckLauncherAndLayout();
   foreach(var (label,value) in new[]{("×1",1f),("2x",2f),("X 4.2",4.2f),("<b>6,5 Х</b>",6.5f),("× 12.0",12f)})
    if(!ZoomLabel(label,out var z)||z!=value)throw new System.Exception("zoom label "+label);
@@ -568,6 +576,7 @@ class Test {
  if(Squad(null,null,false,false)||Squad("","",false,false)||Squad(" "," ",false,false))throw new System.Exception("empty group");
  System.Console.WriteLine("Shot, group, ratio and 129960 heading pairs passed");
  }}
+
 
 
 

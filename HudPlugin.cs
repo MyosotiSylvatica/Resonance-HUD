@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Reflection;
@@ -13,8 +13,8 @@ using EFT.Ballistics;
 using EFT.InventoryLogic;
 using HarmonyLib;
 using UnityEngine;
-[assembly: System.Reflection.AssemblyVersion("1.1.3.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.1.3.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.4.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.1.4.0")]
 namespace ResonanceHUD;
 using static ResonanceHUD.Plugin;
 public enum Reticle { Original, Black, Cross, Open, Ring, Cyan }
@@ -26,7 +26,7 @@ public sealed class ConfigurationManagerAttributes {
 }
 public enum HudMode { Full, Compact, Vanilla }
 [BepInDependency("com.sptushonka.core")]
-[BepInPlugin("resonance.standalone.hud","Echo-ResonanceHUD","1.1.3")]
+[BepInPlugin("resonance.standalone.hud","Echo-ResonanceHUD","1.1.4")]
 public sealed partial class Plugin:BasePlugin {
  internal static ConfigEntry<Reticle> reticle;
  internal static ConfigEntry<HitStyle> hitStyle;
@@ -146,6 +146,8 @@ public sealed partial class Plugin:BasePlugin {
   ConfigEntry<bool> Panel(string key)=>Config.Bind("02 Modules",key,true,new ConfigDescription(key,null,new ConfigurationManagerAttributes{Browsable=false}));
   showHealth=Panel("Show health");showEnergy=Panel("Show energy");showWater=Panel("Show hydration");showWeight=Panel("Show weight");
   weapon=Config.Bind("02 Modules","Weapon",true,new ConfigDescription("武器 / Weapon",null,new ConfigurationManagerAttributes{Browsable=false}));
+  snapLayout=Config.Bind("02 Modules","Layout center snap",true,new ConfigDescription("Center snap",null,new ConfigurationManagerAttributes{Browsable=false}));
+  flipCompass=Config.Bind("02 Modules","Flip compass",false,new ConfigDescription("Flip compass",null,new ConfigurationManagerAttributes{Browsable=false}));
   compass=Config.Bind("02 Modules","Compass",true,new ConfigDescription("指南针 / Compass",null,new ConfigurationManagerAttributes{Browsable=false}));
   reticle=Config.Bind("03 Tactical","Reticle",Reticle.Original,new ConfigDescription("准星样式 / Reticle",null,new ConfigurationManagerAttributes{Browsable=false}));
   aim=Config.Bind("03 Tactical","Muzzle dot",true,new ConfigDescription("枪口指向准星，开镜隐藏 / Muzzle ray while hip firing",null,new ConfigurationManagerAttributes{Browsable=false}));
@@ -1300,18 +1302,24 @@ static partial class Hud{
  static readonly string[] directions={"N","NE","E","SE","S","SW","W","NW"};
  static readonly string[] scales=Enumerable.Range(0,24).Select(i=>i%3==0?directions[i/3]:(i*15).ToString()).ToArray();
  static GUIStyle headingStyle;
+ static readonly string[] degreeNames=Enumerable.Range(0,24).Select(i=>(i*15).ToString()).ToArray();
  static void Compass(float cx,float h,bool demo){
-  float baseline=h-48;
+  float baseline=h-48,t=Time.unscaledTime;
   for(int i=bearing/5*5-60;i<=bearing+60;i+=5){
    float dx=(i-bearing)*4.5f,dist=Math.Abs(dx);
    if(dist>270||dist<43)continue;
    float alpha=(1-dist/300)*HudRules.CompassReach(demo?1:opened,dist);if(alpha<=0)continue;
-   Box(cx+dx-1,baseline,1.5f,i%15==0?10:5,Tint(Shade.Scale,White),alpha);
+   Box(cx+dx-1,CompassY(baseline,i%15==0?10:5),1.5f,i%15==0?10:5,Tint(Shade.Scale,White),alpha);
    if(i%15!=0||dist<56)continue;
-   var name=scales[HudRules.Bearing(i)/15];
+   float hit=demo?0:HitDigit(i-bearing,t);
+   int index=HudRules.Bearing(i)/15;
+   var name=hit>0?degreeNames[index]:scales[index];
+   alpha=Math.Max(alpha,hit);
+   float y=CompassY(baseline+12,21);
    float x=cx+dx-4*name.Length-3;
-   Label(x+1,baseline+13,42,name,13,0x141618,alpha);
-   Label(x,baseline+12,42,name,13,Tint(Shade.Scale,White),alpha);
+   Label(x+1,y+1,42,name,13,0x141618,alpha);
+   Label(x,y,42,name,13,Tint(Shade.Scale,White),alpha);
+   if(hit>0)Label(x,y,42,name,13,0xff493f,hit);
   }
   if(headingStyle==null){
    headingStyle=new GUIStyle(GUI.skin.label){fontSize=28,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleCenter,padding=new RectOffset(0,0,0,0),wordWrap=false};
@@ -1319,10 +1327,10 @@ static partial class Hud{
   }
   string value=HudRules.Heading(bearing);
   GUI.color=new Color(.015f,.045f,.06f,.9f);
-  GUI.Label(new Rect(cx-49,baseline-2,100,39),value,headingStyle);
-  GUI.color=Ink(Shade.Compass,new Color(.57f,1,.91f,1));
-  GUI.Label(new Rect(cx-50,baseline-3,100,39),value,headingStyle);
-  for(int j=0;j<6;j++)Box(cx-5+j,baseline-8+j,11-2*j,1,Tint(Shade.Compass,0x91ffe7));
+  GUI.Label(new Rect(cx-49,CompassY(baseline-3,39)+1,100,39),value,headingStyle);
+  GUI.color=Color.Lerp(Ink(Shade.Compass,new Color(.57f,1,.91f,1)),new Color(1,.286f,.247f,1),demo?0:HitDigit(0,t));
+  GUI.Label(new Rect(cx-50,CompassY(baseline-3,39),100,39),value,headingStyle);
+  for(int j=0;j<6;j++)Box(cx-5+j,CompassY(baseline-8+j,1),11-2*j,1,Tint(Shade.Compass,0x91ffe7));
  }
  static int AmmoTint(float fraction,Shade normal)=>HudRules.AmmoTier(fraction) switch{
   2=>Tint(Shade.Empty,0xff6552),
@@ -1970,7 +1978,7 @@ static partial class Hud{
   demoFriends.Clear();Array.Clear(styles,0,styles.Length);headingStyle=caption=null;
   faces.Clear();Array.Clear(slots,0,slots.Length);slotIndex=0;
   mountedIndicator=default;ResetMotion();carry=default;currentGrenade=priorGrenade=null;weightMax=0;weightPanel=null;nativeUp=nativeDown=null;nextPalette=0;Array.Clear(liveMotion,0,liveMotion.Length);zeroWeapon=IntPtr.Zero;zeroMeters=zeroDir=0;Feedback.Cancel();projectionLogged=false;pulseAt=armorTime=selfTime=-10;cracked=false;ResetIcon();friends.Clear();FreeOutline();retryOutline=0;killTime=-10;chain=0;motionStart=-10;previous.Clear();reserves.Clear();found.Clear();lastWeapon=IntPtr.Zero;stance=stanceHead=feetBar=handsBar=null;world=null;me=null;local=null;hitWarning=false;scan=0;gun="";}
- public static void Stop(){foreach(var d in cartridges)if(d)UnityEngine.Object.Destroy(d);foreach(var d in discs)if(d)UnityEngine.Object.Destroy(d);Uninstall();Clear();if(jamSolid)UnityEngine.Object.Destroy(jamSolid);if(jamEdge)UnityEngine.Object.Destroy(jamEdge);Feedback.Stop();foreach(var tex in pinMasks)if(tex)UnityEngine.Object.Destroy(tex);if(arcMask)UnityEngine.Object.Destroy(arcMask);if(pulseCircle)UnityEngine.Object.Destroy(pulseCircle);if(badgeMask)UnityEngine.Object.Destroy(badgeMask);if(mateArrow)UnityEngine.Object.Destroy(mateArrow);foreach(var tex in satin)if(tex)UnityEngine.Object.Destroy(tex);if(barAtlas)UnityEngine.Object.Destroy(barAtlas);if(kettlebell)UnityEngine.Object.Destroy(kettlebell);if(tabMask)UnityEngine.Object.Destroy(tabMask);if(shellMask)UnityEngine.Object.Destroy(shellMask);if(shellOutline)UnityEngine.Object.Destroy(shellOutline);if(zeroIcon)UnityEngine.Object.Destroy(zeroIcon);if(skull)UnityEngine.Object.Destroy(skull);if(killShade)UnityEngine.Object.Destroy(killShade);if(killFont)UnityEngine.Object.Destroy(killFont);caption=null;foreach(var tex in shields)if(tex)UnityEngine.Object.Destroy(tex);foreach(var tex in icons)if(tex)UnityEngine.Object.Destroy(tex);foreach(var tex in strokes)if(tex)UnityEngine.Object.Destroy(tex);}
+ public static void Stop(){foreach(var d in cartridges)if(d)UnityEngine.Object.Destroy(d);foreach(var d in discs)if(d)UnityEngine.Object.Destroy(d);Uninstall();Clear();if(jamSolid)UnityEngine.Object.Destroy(jamSolid);if(jamEdge)UnityEngine.Object.Destroy(jamEdge);Feedback.Stop();foreach(var tex in pinMasks)if(tex)UnityEngine.Object.Destroy(tex);if(pulseCircle)UnityEngine.Object.Destroy(pulseCircle);if(badgeMask)UnityEngine.Object.Destroy(badgeMask);if(mateArrow)UnityEngine.Object.Destroy(mateArrow);foreach(var tex in satin)if(tex)UnityEngine.Object.Destroy(tex);if(barAtlas)UnityEngine.Object.Destroy(barAtlas);if(kettlebell)UnityEngine.Object.Destroy(kettlebell);if(tabMask)UnityEngine.Object.Destroy(tabMask);if(shellMask)UnityEngine.Object.Destroy(shellMask);if(shellOutline)UnityEngine.Object.Destroy(shellOutline);if(zeroIcon)UnityEngine.Object.Destroy(zeroIcon);if(skull)UnityEngine.Object.Destroy(skull);if(killShade)UnityEngine.Object.Destroy(killShade);if(killFont)UnityEngine.Object.Destroy(killFont);caption=null;foreach(var tex in shields)if(tex)UnityEngine.Object.Destroy(tex);foreach(var tex in icons)if(tex)UnityEngine.Object.Destroy(tex);foreach(var tex in strokes)if(tex)UnityEngine.Object.Destroy(tex);}
  static float Scale=>Math.Min(Screen.width/1440f,Screen.height/810f);
  public static void Tick(){
   if(readingIcon)FinishIcon();
@@ -2386,6 +2394,7 @@ public static class LocalDigits {
   finally{if(dc!=IntPtr.Zero)DeleteDC(dc);if(bitmap!=IntPtr.Zero)DeleteObject(bitmap);}
  }
 }
+
 
 
 

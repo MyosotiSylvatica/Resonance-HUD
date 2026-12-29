@@ -19,9 +19,9 @@ Track your chamber, reload options and squad at a glance. Move the information y
 
 ### Compass and squad · 罗盘与小队
 
-**1.1.1** expands the compass when you turn or take fire. The red arc indicates the approximate direction of a bullet hit. Chevrons count additional teammates on the same bearing. Check the squad panel for distance.
+**1.1.4** expands the compass when you turn or take fire. Red heading numbers indicate incoming bullet hits. Use Flip compass and Center snap in the layout editor. Chevrons count additional teammates on the same bearing. Check the squad panel for distance.
 
-转向或受击时罗盘展开，红弧提示子弹大致来向。菱形旁每档箭头代表同方向多一名队友，具体距离看左上角。
+转向或受击时罗盘展开，红色航向数字提示子弹大致来向。布局编辑器可翻转罗盘、开关中线吸附。菱形旁每档箭头代表同方向多一名队友，具体距离看左上角。
 
 ![Compass preview · 罗盘离线示意](media/HUD-111-tactical.gif)
 

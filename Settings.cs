@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using BepInEx.Configuration;
 using BepInEx.Unity.IL2CPP;
 using UnityEngine;
@@ -311,6 +311,9 @@ public sealed partial class Plugin {
  internal static readonly Place[] places=new Place[14];
  internal static readonly int[] draftX=new int[places.Length],draftY=new int[places.Length],draftSize=new int[places.Length];
  static bool arranging,lowerTools,resizing;
+ internal static BepInEx.Configuration.ConfigEntry<bool> snapLayout,flipCompass;
+ internal static bool draftSnap,draftFlip;
+ static bool lockX,lockY;
  static int selected,drag=-1;
  static Vector2 origin;
  static Rect initial;
@@ -341,9 +344,10 @@ public sealed partial class Plugin {
   for(int i=0;i<places.Length;i++){
    draftX[i]=places[i].X.Value;draftY[i]=places[i].Y.Value;draftSize[i]=places[i].Size.Value;
   }
-  Pick(page==5?5:0,false);listOpen=false;drag=-1;lowerTools=false;arranging=true;
+  draftSnap=snapLayout.Value;draftFlip=flipCompass.Value;Pick(page==5?5:0,false);listOpen=false;drag=-1;lowerTools=false;arranging=true;
  }
  static void StoreLayout(){
+  snapLayout.Value=draftSnap;flipCompass.Value=draftFlip;
   for(int i=0;i<places.Length;i++){
    places[i].X.Value=draftX[i];places[i].Y.Value=draftY[i];places[i].Size.Value=draftSize[i];
   }
@@ -366,6 +370,8 @@ public sealed partial class Plugin {
    var grid=new Color(.5f,.94f,.85f,.2f);
    for(int x=0;x<W;x+=16)Paint(new Rect(x,H/2,7,1),grid);
    for(int y=0;y<H;y+=16)Paint(new Rect(W/2,y,1,7),grid);
+   if(drag>=0&&lockX)Paint(new Rect(W/2,0,1,H),Color.cyan);
+   if(drag>=0&&lockY)Paint(new Rect(0,H/2,W,1),Color.cyan);
    Hud.Widgets(W,H,true);Hud.ExtraWidgets(W,H,true,new Vector2(W/2,H/2));
    float tx=(W-876)/2,ty=lowerTools?H-116:12;
    var tools=new Rect(tx,ty,876,104);
@@ -404,6 +410,10 @@ public sealed partial class Plugin {
     for(int j=0;j<places.Length;j++)if(Picked(j)){
      var r=groupStart[j];x=Math.Min(x,r.x);y=Math.Min(y,r.y);right=Math.Max(right,r.xMax);bottom=Math.Max(bottom,r.yMax);
     }
+    if(drag>=0){
+     dx=HudRules.SnapAxis(dx,x,right,W,k,draftSnap&&!e.alt,ref lockX);
+     dy=HudRules.SnapAxis(dy,y,bottom,H,k,draftSnap&&!e.alt,ref lockY);
+    }
     dx=HudRules.ShiftGroup(dx,x,right,W);dy=HudRules.ShiftGroup(dy,y,bottom,H);
     for(int j=0;j<places.Length;j++)if(Picked(j))Move(j,groupStart[j].x+dx,groupStart[j].y+dy,draftSize[j]);
    }
@@ -440,7 +450,7 @@ public sealed partial class Plugin {
      if(!Picked(i))Pick(i,false);else selected=i;
      if(e.type==EventType.ScrollWheel)Zoom(i,e.delta.y<0?5:-5);
      else{
-      Array.Copy(Hud.placed,groupStart,places.Length);drag=i;initial=Hud.placed[i];origin=mouse;
+      Array.Copy(Hud.placed,groupStart,places.Length);lockX=lockY=false;drag=i;initial=Hud.placed[i];origin=mouse;
       resizing=initial.xMax-mouse.x<=16&&initial.yMax-mouse.y<=16;
      }
      e.Use();return;
@@ -459,9 +469,11 @@ public sealed partial class Plugin {
    if(Button(532,9,118,L("Move toolbar","移动工具栏","Сдвиг меню")))lowerTools=!lowerTools;
    if(Button(655,9,110,L("Reset all","全部复位","Сбросить всё")))for(int i=0;i<places.Length;i++)ResetPlace(i);
    if(Button(770,9,94,L("Cancel","取消","Отмена")))arranging=false;
-   GUI.Label(new Rect(tx+14,ty+58,748,40),L("Drag to move  /  Wheel to resize  /  Shift + click to group  /  Arrows to nudge  ·  Sample data",
-    "拖动移动    /    滚轮缩放    /    Shift + 单击多选    /    方向键微调       ·       单人编辑时使用模拟数据",
-    "Перетащить  /  Масштаб колесом  /  Shift + клик — группа  /  Стрелки — шаг  ·  Пример"));
+   GUI.Label(new Rect(tx+12,ty+56,440,35),L("Shift group / Alt free / Wheel scale / Arrows nudge","Shift 多选  /  Alt 自由拖动  /  滚轮缩放  /  方向键微调","Shift группа / Alt свободно / Колесо масштаб"));
+   GUI.backgroundColor=draftSnap?accent:background;
+   if(Button(456,56,130,L("Center snap","中线吸附","Привязка")+(draftSnap?" ✓":"")))draftSnap=!draftSnap;
+   GUI.backgroundColor=draftFlip?accent:background;
+   if(Button(592,56,154,L("Flip compass","罗盘上下翻转","Компас ↕")+(draftFlip?" ✓":"")))draftFlip=!draftFlip;
    GUI.backgroundColor=accent;
    if(Button(752,56,112,L("Save layout","保存布局","Сохранить")))StoreLayout();
    GUI.backgroundColor=background;
