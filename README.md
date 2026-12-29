@@ -4,6 +4,10 @@
 
 ## Resonance HUD
 
+**1.1.5 source review** · [Build, test and verify](BUILD.md) · [MIT license](LICENSE)
+
+**1.1.5 源码整理** · [构建与验证](BUILD.md) · [MIT 许可证](LICENSE)
+
 **SPT 5.0.x · Client only · English / 中文 / Русский**
 
 Track your chamber, reload options and squad at a glance. Move the information you need into view and clear the center for aiming.
