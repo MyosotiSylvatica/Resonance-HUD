@@ -1,3 +1,19 @@
+## 1.1.3 · First-kill performance and mounted weapons
+
+- **First kill** — The HUD prepares the skull, banner background, font and common characters across several frames. With sound enabled, it also prepares the kill sound after checking for custom OGG files. Nothing is played or displayed during warm-up. Removed debug logging for the first four hit markers in each raid.
+- **Mounted weapons** — The firing-mode label now uses the available space to the left while keeping its right edge aligned. This prevents longer localized labels from being clipped.
+- **Chamber indicator** — On the AGS, NSV and PKTM, the HUD shows +1 only after confirming a live round in a separate chamber and matching the displayed count to the belt count. A short hold reduces flicker during feeding. If the counts disagree, the HUD leaves +1 off to avoid double counting. The ammo name prioritizes the chambered round.
+
+**Testing** — Offline checks passed. Please let us know if the first kill still causes a hitch or if sounds disappear after extraction. Include your map, weapon, SPT version and whether you use Fika or custom OGG files. The frame-time improvement and cross-raid audio behavior still need in-game verification.
+
+## 1.1.3 · 首杀性能与固定武器
+
+- **首杀预热** — 分帧准备骷髅图标、击杀横幅底纹、字体和常用字形。开启音效后，先检查自定义 OGG 文件，再提前准备击杀音效。预热期间不会播放声音或弹出击杀提示。移除每局前四次命中的调试日志。
+- **固定武器排版** — 射击模式文字保持右对齐，向左利用剩余空间，修复「固定武器」等较长文字被裁切的问题。
+- **膛内弹提示** — AGS、NSV 和 PKTM 在确认独立膛位有实弹、且显示余弹与弹带计数一致时显示 +1。短暂供弹时保留提示，减少闪烁。计数不一致时隐藏 +1，避免重复计算。弹种名称优先显示膛内弹。
+
+**测试说明** — 离线检查已通过，首杀帧时间和跨局音效仍需实机验证。如果首杀仍卡顿或撤离后音效消失，请反馈地图、武器、SPT 版本，以及是否使用 Fika 或自定义 OGG。
+
 ## 1.1.2 · Panel visibility and chamber indicator
 
 - Open **F12 → Echo-ResonanceHUD → Open HUD settings → Panels**. Toggle health, energy, hydration and weight separately. Weapon, grenade, compass, squad and combat display switches are together here too.
@@ -263,5 +279,6 @@ Fika compatibility is unverified. Please share feedback and bug reports in the c
 Fika 联机兼容性待验证。欢迎在评论区提出建议或反馈问题。
 
 </details>
+
 
 

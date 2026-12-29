@@ -13,8 +13,8 @@ using EFT.Ballistics;
 using EFT.InventoryLogic;
 using HarmonyLib;
 using UnityEngine;
-[assembly: System.Reflection.AssemblyVersion("1.1.2.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.1.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.3.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.1.3.0")]
 namespace ResonanceHUD;
 using static ResonanceHUD.Plugin;
 public enum Reticle { Original, Black, Cross, Open, Ring, Cyan }
@@ -26,7 +26,7 @@ public sealed class ConfigurationManagerAttributes {
 }
 public enum HudMode { Full, Compact, Vanilla }
 [BepInDependency("com.sptushonka.core")]
-[BepInPlugin("resonance.standalone.hud","Echo-ResonanceHUD","1.1.2")]
+[BepInPlugin("resonance.standalone.hud","Echo-ResonanceHUD","1.1.3")]
 public sealed partial class Plugin:BasePlugin {
  internal static ConfigEntry<Reticle> reticle;
  internal static ConfigEntry<HitStyle> hitStyle;
@@ -159,7 +159,7 @@ public sealed class Overlay(IntPtr ptr):MonoBehaviour(ptr){
   try{Hud.Tick();}catch(Exception e){Plugin.Warn(e);}
   try{Feedback.Tick(this);}catch(Exception e){Plugin.Warn(e);}
   try{
-   bool show=Hud.HasPlayer||Plugin.NeedsGui;
+   bool show=Hud.HasPlayer||Plugin.NeedsGui||Hud.WarmPending;
    if(Plugin.gui.enabled!=show)Plugin.gui.enabled=show;
   }catch(Exception e){Plugin.Warn(e);}
  }
@@ -167,6 +167,7 @@ public sealed class Overlay(IntPtr ptr):MonoBehaviour(ptr){
 }
 public sealed class OverlayGui(IntPtr ptr):MonoBehaviour(ptr){
  public void OnGUI(){
+  if(Hud.WarmPending&&Event.current.type==EventType.Repaint)Hud.WarmKill();
   try{if(Hud.HasPlayer&&Event.current.type==EventType.Repaint)Hud.Draw();}catch(Exception e){Plugin.Warn(e);}
   try{if(Plugin.NeedsGui)Plugin.Settings();}catch(Exception e){Plugin.Warn(e);}
  }
@@ -310,6 +311,20 @@ public static partial class HudRules{
  }
  public static bool ChamberBonus(bool separate,int chambers,int loaded,bool liveRound)=>
   separate&&chambers==1&&loaded==1&&liveRound;
+ public struct MountedIndicator {
+  IntPtr weapon,belt;
+  float until;
+  int previous;
+  public bool Sample(IntPtr gun,IntPtr mag,int displayed,int count,int chambers,bool live,float time){
+   if(gun==IntPtr.Zero||mag==IntPtr.Zero||chambers!=1||count<0||displayed!=count){
+    this=default;return false;
+   }
+   if(live)until=time+.22f;
+   else if(weapon!=gun||belt!=mag||count==0||count>previous||time>=until){this=default;return false;}
+   weapon=gun;belt=mag;previous=count;
+   return true;
+  }
+ }
  public static (int count,int capacity) MountedAmmo(int native,int magazine,int limit,int magazineLimit){
   int max=magazineLimit>0?magazineLimit:limit;
   int n=native>=0?native:magazine;
@@ -365,6 +380,8 @@ public static partial class HudRules{
  public static bool MagazineSource(string root)=>root is "TacticalVest" or "Pockets";
  public static float MagX(float edge,int count,int index,float ease,bool old)=>
   edge-MagStep*(count-index+(old?ease:ease-1));
+ // Keep the label clear of the 190-unit weapon area and 8 units from the right edge.
+ public static float ModeWidth(float right)=>right-190-4-8;
  public const int MagStep=40,OverflowWidth=56,PanelWidth=344,ReserveStart=162;
  public static string Caliber(string raw){
   string key=(raw??"").Replace("Caliber","");
@@ -648,8 +665,8 @@ static partial class Hud{
  static string local;
  static float next,scan,now;
  static bool hitWarning;
- static int hitsLogged;
- static bool reportMarker;
+
+
  static RectTransform stance,stanceHead,feetBar,handsBar;
  static void ReadStance(BattleStancePanel panel){
   stance=panel.GetComponent<RectTransform>();
@@ -1227,7 +1244,7 @@ static partial class Hud{
  static readonly ReadoutSlot[] slots=new ReadoutSlot[128];
  static int slotIndex;
  static Texture2D zeroIcon;
- static void Readout(float x,float y,float width,string text,int size,int color=White,float alpha=1,bool bold=true,TextAnchor align=TextAnchor.MiddleLeft,bool shadow=true){
+ static void Readout(float x,float y,float width,string text,int size,int color=White,float alpha=1,bool bold=true,TextAnchor align=TextAnchor.MiddleLeft,bool shadow=true,bool measure=false){
   if(string.IsNullOrEmpty(text)||alpha<=0)return;
   var style=ReadoutStyle(size,bold,align);
   var slot=slots[slotIndex++%slots.Length]??=new ReadoutSlot();
@@ -1235,7 +1252,7 @@ static partial class Hud{
    if(slot.content==null)slot.content=new GUIContent(text);
    else if(slot.text!=text)slot.content.text=text;
    slot.fitted=style;
-   if(text.Length*size*.76f>width){
+   if(measure||text.Length*size*.76f>width){
     float measured=style.CalcSize(slot.content).x;
     if(measured>width)slot.fitted=ReadoutStyle(Math.Max(11,(int)(size*width/measured)),bold,align);
    }
@@ -1416,25 +1433,43 @@ static partial class Hud{
  static Texture2D skull,killShade;
  static Font killFont;
  static GUIStyle caption;
- static void PrepareKill(){
+ static int warmStep,warmFrame=-1;
+ internal static bool WarmPending=>warmStep<8&&Plugin.hits.Value&&Time.unscaledTime>=3f;
+ internal static void WarmKill(){
+  int frame=Time.frameCount;
+  if(frame==warmFrame)return;
+  warmFrame=frame;
+  try{
+   int step=warmStep++;
+   if(step<3){PrepareKill(step);return;}
+   if(!killFont)return;
+   const string letters="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.- ";
+   const string detail="0123456789 m/XP+×.- ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+   int size=step switch{3=>21,4=>22,5=>15,6=>14,_=>13};
+   killFont.RequestCharactersInTexture(step==3?"KILLHEADSHOT确认击杀爆头ХЕДШОТУБИЙСТВО":step==5||step==7?detail:letters,size,FontStyle.Bold);
+  }catch(Exception e){warmStep=8;KillError(e);}
+ }
+ static void PrepareKill(int stage=-1){
   if(!skull){
    const int n=128;
    var pixels=new Color[n*n];
    for(int j=0;j<n;j++)for(int i=0;i<n;i++)
     pixels[j*n+i]=new Color(1,1,1,HudRules.Skull((i+.5f)/4-16,16-(j+.5f)/4)?1:0);
-   skull=new Texture2D(n,n,TextureFormat.RGBA32,true);
+   skull=new Texture2D(n,n,TextureFormat.RGBA32,true){hideFlags=HideFlags.DontUnloadUnusedAsset};
    skull.SetPixels(pixels);skull.filterMode=FilterMode.Trilinear;skull.Apply(true,true);
   }
+  if(stage==0)return;
   if(!killShade){
    var ramp=new Color[128];
    for(int i=0;i<128;i++)ramp[i]=new Color(.024f,.063f,.102f,.392f*Mathf.Clamp01(Math.Min(i,127-i)/40.64f));
-   killShade=new Texture2D(128,1,TextureFormat.RGBA32,false);
+   killShade=new Texture2D(128,1,TextureFormat.RGBA32,false){hideFlags=HideFlags.DontUnloadUnusedAsset};
    killShade.SetPixels(ramp);killShade.Apply(false,true);
   }
+  if(stage==1)return;
   if(caption==null){
    caption=new GUIStyle(GUI.skin.label){fontStyle=FontStyle.Bold,wordWrap=false,clipping=TextClipping.Clip,padding=new RectOffset(0,0,0,0)};
    caption.normal.textColor=Color.white;
-   try{killFont=Font.CreateDynamicFontFromOSFont("Microsoft YaHei",22);if(killFont)caption.font=killFont;}catch(Exception e){KillError(e);}
+   try{killFont=Font.CreateDynamicFontFromOSFont("Microsoft YaHei",22);if(killFont){killFont.hideFlags|=HideFlags.DontUnloadUnusedAsset;caption.font=killFont;}}catch(Exception e){KillError(e);}
   }
  }
  // IMGUI applies GUI.matrix after adding the modal window's clip origin.
@@ -1641,7 +1676,8 @@ static partial class Hud{
  }
  static void ModeLine(float right,float y){
   if(!inGL&&jam.active){DrawJam(right-30,y+11);return;}
-  Readout(right-69,y,61,inGL?"GL":fire,16,Tint(Shade.Fire,0x90ffed),1,true,TextAnchor.MiddleRight);
+  float width=HudRules.ModeWidth(right);
+  Readout(right-8-width,y,width,inGL?"GL":fire,16,Tint(Shade.Fire,0x90ffed),1,true,TextAnchor.MiddleRight,measure:true);
  }
  static Texture2D ShellMask(){
   if(shellMask&&shellOutline)return glLoaded?shellMask:shellOutline;
@@ -1812,7 +1848,7 @@ static partial class Hud{
  static void Pulse(int kind){
   float time=Time.unscaledTime;
   if(time==pulseAt&&(pulseKind==kind||pulseKind>=6&&kind<6||pulseKind==3&&kind<6))return;
-  if(hitsLogged<4)reportMarker=true;
+
   Feedback.Queue(HudRules.Cue(kind));
   if(time!=pulseAt)burstHit=HudRules.BurstHit(pulseKind,kind,time-pulseAt);
   pulseAt=time;pulseKind=kind;
@@ -1864,10 +1900,7 @@ static partial class Hud{
     float r=(kill?19:HudRules.StrokeGap(19,line.gap.Value))+(9+i*17%24)*(1-(1-p)*(1-p)*(1-p));
     Box(pivot+r,pivot-.8f,5,1.6f,col,alpha);
    }
-   if(!preview&&reportMarker){
-    reportMarker=false;hitsLogged++;
-    Debug.Log("[Resonance HUD] marker "+k+" "+Plugin.hitStyle.Value+" screen px="+anchor*Scale);
-   }
+
   }finally{GUI.matrix=matrix;}
  }
  // Preview uses the same painters, without modifying combat timers, counters or diagnostics.
@@ -1936,7 +1969,7 @@ static partial class Hud{
   inserted=null;emptySince=-1;nextInventory=0;zeroSight=IntPtr.Zero;zoomLabel=priorZoom="";
   demoFriends.Clear();Array.Clear(styles,0,styles.Length);headingStyle=caption=null;
   faces.Clear();Array.Clear(slots,0,slots.Length);slotIndex=0;
-  ResetMotion();carry=default;currentGrenade=priorGrenade=null;weightMax=0;weightPanel=null;nativeUp=nativeDown=null;nextPalette=0;Array.Clear(liveMotion,0,liveMotion.Length);zeroWeapon=IntPtr.Zero;zeroMeters=zeroDir=0;Feedback.Cancel();projectionLogged=false;pulseAt=armorTime=selfTime=-10;cracked=false;ResetIcon();friends.Clear();FreeOutline();retryOutline=0;killTime=-10;chain=0;motionStart=-10;previous.Clear();reserves.Clear();found.Clear();lastWeapon=IntPtr.Zero;stance=stanceHead=feetBar=handsBar=null;world=null;me=null;local=null;hitsLogged=0;reportMarker=hitWarning=false;scan=0;gun="";}
+  mountedIndicator=default;ResetMotion();carry=default;currentGrenade=priorGrenade=null;weightMax=0;weightPanel=null;nativeUp=nativeDown=null;nextPalette=0;Array.Clear(liveMotion,0,liveMotion.Length);zeroWeapon=IntPtr.Zero;zeroMeters=zeroDir=0;Feedback.Cancel();projectionLogged=false;pulseAt=armorTime=selfTime=-10;cracked=false;ResetIcon();friends.Clear();FreeOutline();retryOutline=0;killTime=-10;chain=0;motionStart=-10;previous.Clear();reserves.Clear();found.Clear();lastWeapon=IntPtr.Zero;stance=stanceHead=feetBar=handsBar=null;world=null;me=null;local=null;hitWarning=false;scan=0;gun="";}
  public static void Stop(){foreach(var d in cartridges)if(d)UnityEngine.Object.Destroy(d);foreach(var d in discs)if(d)UnityEngine.Object.Destroy(d);Uninstall();Clear();if(jamSolid)UnityEngine.Object.Destroy(jamSolid);if(jamEdge)UnityEngine.Object.Destroy(jamEdge);Feedback.Stop();foreach(var tex in pinMasks)if(tex)UnityEngine.Object.Destroy(tex);if(arcMask)UnityEngine.Object.Destroy(arcMask);if(pulseCircle)UnityEngine.Object.Destroy(pulseCircle);if(badgeMask)UnityEngine.Object.Destroy(badgeMask);if(mateArrow)UnityEngine.Object.Destroy(mateArrow);foreach(var tex in satin)if(tex)UnityEngine.Object.Destroy(tex);if(barAtlas)UnityEngine.Object.Destroy(barAtlas);if(kettlebell)UnityEngine.Object.Destroy(kettlebell);if(tabMask)UnityEngine.Object.Destroy(tabMask);if(shellMask)UnityEngine.Object.Destroy(shellMask);if(shellOutline)UnityEngine.Object.Destroy(shellOutline);if(zeroIcon)UnityEngine.Object.Destroy(zeroIcon);if(skull)UnityEngine.Object.Destroy(skull);if(killShade)UnityEngine.Object.Destroy(killShade);if(killFont)UnityEngine.Object.Destroy(killFont);caption=null;foreach(var tex in shields)if(tex)UnityEngine.Object.Destroy(tex);foreach(var tex in icons)if(tex)UnityEngine.Object.Destroy(tex);foreach(var tex in strokes)if(tex)UnityEngine.Object.Destroy(tex);}
  static float Scale=>Math.Min(Screen.width/1440f,Screen.height/810f);
  public static void Tick(){
@@ -1972,6 +2005,7 @@ static partial class Hud{
    bool holdingGrenade=hands?.TryCast<Player.BaseGrenadeHandsController>()!=null||held?.TryCast<ThrowWeap>()!=null;
    var heldWeapon=Plugin.weapon.Value&&!holdingGrenade?held?.TryCast<Weapon>():null;
    var stationary=mount?.Item?.TryCast<Weapon>()??(heldWeapon?.IsStationaryWeapon==true?heldWeapon:null);
+   if(!mount&&stationary==null)mountedIndicator=default;
    if(mount||stationary!=null){
     carry=default;
     ResetMotion();ReadMounted(stationary,mount);
@@ -2025,9 +2059,10 @@ static partial class Hud{
    UpdateFriends();SampleOneFriend();
   }catch(Exception e){friends.Clear();FreeOutline();if(!broken)Debug.LogWarning("[Resonance HUD] "+e);broken=true;next=now+1;}
  }
+ static HudRules.MountedIndicator mountedIndicator;
  static bool mountWarning;
  static void ReadMounted(Weapon item,EFT.Interactive.StationaryWeapon mount){
-  // No backpack magazines, personal zeroing or chamber bonus on an emplacement.
+  // Count only the mounted belt and its own chamber.
   lastWeapon=IntPtr.Zero;inserted=null;motionStart=-10;previous.Clear();reserves.Clear();
   zeroWeapon=IntPtr.Zero;zeroMeters=zeroDir=0;bonusDisplay=default;chamberBonus=false;
   fire=Plugin.L("MOUNTED","固定武器","СТАНКОВОЕ");
@@ -2042,18 +2077,24 @@ static partial class Hud{
   if(mount){
    try{rounds=mount.GetMagazineCount();}catch(Exception e){Warn(e);}
   }
-  if(item==null)return;
+  if(item==null){mountedIndicator=default;return;}
   try{
    var mag=item.GetCurrentMagazine();
    int limit=mag?.MaxCount??0;
-   (rounds,capacity)=HudRules.MountedAmmo(rounds,mag?.Count??-1,0,limit);
+   int beltCount=mag?.Count??-1;
+   (rounds,capacity)=HudRules.MountedAmmo(rounds,beltCount,0,limit);
    if(rounds<0)rounds=item.GetCurrentMagazineCount();
    if(capacity==0)capacity=HudRules.MountedAmmo(rounds,-1,item.GetMaxMagazineCount(),0).capacity;
    RequestIcon(item);
    caliber=HudRules.Caliber(item.AmmoCaliber);
-   emptyAmmo=HudRules.EmptyAmmo(rounds,item.ChamberAmmoCount>0,capacity>0);
-   ammo=DisplayName(mag?.Cartridges?.Last,"—");
-  }catch(Exception e){Warn(e);}
+   var chambers=item.Chambers;
+   int slots=chambers?.Length??0;
+   var round=slots==1?chambers[0]?.ContainedItem?.TryCast<Ammo>():null;
+   bool live=round!=null&&!round.IsUsed&&item.ChamberAmmoCount==1;
+   emptyAmmo=HudRules.EmptyAmmo(rounds,live,capacity>0);
+   ammo=DisplayName(live?round:mag?.Cartridges?.Last,"—");
+   chamberBonus=mountedIndicator.Sample(item.Pointer,mag?.Pointer??IntPtr.Zero,rounds,beltCount,slots,live,now);
+  }catch(Exception e){mountedIndicator=default;Warn(e);}
  }
  static void Box(float x,float y,float w,float h,int c,float a=1){
   GUI.color=new Color((c>>16)/255f,(c>>8&255)/255f,(c&255)/255f,a);
@@ -2345,6 +2386,10 @@ public static class LocalDigits {
   finally{if(dc!=IntPtr.Zero)DeleteDC(dc);if(bitmap!=IntPtr.Zero)DeleteObject(bitmap);}
  }
 }
+
+
+
+
 
 
 

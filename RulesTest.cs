@@ -1,6 +1,14 @@
 ﻿using static ResonanceHUD.HudRules;
 class Test {
  static void CheckMasks(){
+  for(int scale=50;scale<=200;scale++){
+   foreach(int right in new[]{PanelWidth,PanelWidth-80}){
+    float width=ModeWidth(right);
+    if((right-8-width)*scale<194*scale||width<(right==PanelWidth?9:5)*16*.75f)throw new System.Exception("mode bounds");
+    if(right==PanelWidth&&width<4*16+8)throw new System.Exception("mounted CJK");
+   }
+  }
+  System.Console.WriteLine("Mode bounds: 302 layouts passed");
   foreach(int rpm in new[]{600,900,1200}){
    var display=new BonusDisplay();
    display.Sample(true,true,30,0);
@@ -212,6 +220,14 @@ class Test {
   carry.Remember("MPX",44);
   if(carry.WhileSwitching(false,true,45)!=""||carry.WhileSwitching(true,false,46)!="")throw new System.Exception("stale weapon");
   System.Console.WriteLine("Grenade weapon retention and expiry passed");
+  var mounted=new MountedIndicator();
+  bool M(int n,int belt,bool live,float time,int gun=1,int mag=2,int slots=1)=>mounted.Sample((System.IntPtr)gun,(System.IntPtr)mag,n,belt,slots,live,time);
+  if(M(98,98,false,0)||!M(98,98,true,.1f)||!M(98,98,false,.2f)||M(98,98,false,.4f)||
+     M(99,98,true,.5f)||M(98,-1,true,.6f)||M(99,99,true,.7f,slots:0)||M(99,99,true,.8f,slots:2)||
+     !M(0,0,true,.9f)||M(0,0,false,1)||!M(50,50,true,2)||M(50,50,false,2.1f,gun:3)||
+     !M(50,50,true,3)||M(50,50,false,3.1f,mag:4)||M(50,50,true,4,mag:0))
+   throw new System.Exception("mounted indicator");
+  System.Console.WriteLine("Mounted +1: 15 cases passed");
   if(MountedAmmo(0,30,100,100)!=(0,100)||MountedAmmo(58,30,0,100)!=(58,100)||
      MountedAmmo(-1,19,30,0)!=(19,30)||MountedAmmo(-1,-1,0,0)!=(-1,0)||
      MountedAmmo(74,0,0,30)!=(74,0))throw new System.Exception("stationary belt");
@@ -552,5 +568,7 @@ class Test {
  if(Squad(null,null,false,false)||Squad("","",false,false)||Squad(" "," ",false,false))throw new System.Exception("empty group");
  System.Console.WriteLine("Shot, group, ratio and 129960 heading pairs passed");
  }}
+
+
 
 

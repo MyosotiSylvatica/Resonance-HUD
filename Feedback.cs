@@ -10,7 +10,7 @@ static class Feedback {
  static UnityWebRequest request;
  static AudioSource source;
  static int appliedVolume=-1,next,loaded,pending=-1;
- static bool own,failed;
+ static bool own,failed,killPrepared;
  static float retryAt,warnAt;
  internal static bool Enabled=>Plugin.hitAudio.Value&&Plugin.volume.Value>0;
  internal static string Status=>failed?Plugin.L("Unavailable","不可用","Недоступно"):next<5?Plugin.L("Loading","加载中","Загрузка"):loaded==0?Plugin.L("Built-in","内置","Встроенные"):Plugin.L("Local OGG","本地 OGG","Свои OGG")+$" {loaded}/5";
@@ -25,7 +25,7 @@ static class Feedback {
   try{
    if(!Enabled){if(source&&source.isPlaying)source.Stop();return;}
    int volume=Plugin.volume.Value;
-   if(!failed&&next>=clips.Length&&!own&&pending<0&&volume==appliedVolume)return;
+   if(!failed&&next>=clips.Length&&killPrepared&&!own&&pending<0&&volume==appliedVolume)return;
    if(!source){
     appliedVolume=-1;
     source=owner.gameObject.AddComponent<AudioSource>();
@@ -35,6 +35,10 @@ static class Feedback {
    if(!source.enabled)source.enabled=true;
    if(volume!=appliedVolume){source.volume=volume*.01f;appliedVolume=volume;}
    if(next<5)Load();
+   else if(!killPrepared&&!own&&pending<0){
+    killPrepared=true;
+    EnsureClip(3);
+   }
    // Merge duplicate damage callbacks within this update only. Do not suppress
    // the next update's hit when callbacks arrive less than 34 ms apart.
    if(pending>=0)Play(pending);
@@ -61,13 +65,14 @@ static class Feedback {
     var clip=DownloadHandlerAudioClip.GetContent(request);
     if(clip&&clip.length>0&&clip.length<=5){
      if(clips[next])UnityEngine.Object.Destroy(clips[next]);
+     clip.hideFlags|=HideFlags.DontUnloadUnusedAsset;
      clips[next]=clip;loaded++;
     }else if(clip)UnityEngine.Object.Destroy(clip);
    }
   }catch(Exception e){Debug.LogWarning("[Resonance HUD] OGG "+e.Message);}
   request?.Dispose();request=null;next++;
  }
- static void Play(int id){
+ static void EnsureClip(int id){
   if(!clips[id]){
    const int rate=24000;
    var data=new float[id==0?2200:id==1?3400:6300];
@@ -84,8 +89,12 @@ static class Feedback {
    }
    var clip=AudioClip.Create("HUD feedback "+id,data.Length,1,rate,false);
    if(!clip.SetData((Il2CppStructArray<float>)data,0)){UnityEngine.Object.Destroy(clip);throw new InvalidOperationException("AudioClip.SetData failed");}
+   clip.hideFlags|=HideFlags.DontUnloadUnusedAsset;
    clips[id]=clip;
   }
+ }
+ static void Play(int id){
+  EnsureClip(id);
   source.PlayOneShot(clips[id],1f);
  }
  internal static void Stop(){
