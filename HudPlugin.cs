@@ -13,8 +13,8 @@ using EFT.Ballistics;
 using EFT.InventoryLogic;
 using HarmonyLib;
 using UnityEngine;
-[assembly: System.Reflection.AssemblyVersion("1.1.4.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.1.4.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.5.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.1.5.0")]
 namespace ResonanceHUD;
 using static ResonanceHUD.Plugin;
 public enum Reticle { Original, Black, Cross, Open, Ring, Cyan }
@@ -26,7 +26,7 @@ public sealed class ConfigurationManagerAttributes {
 }
 public enum HudMode { Full, Compact, Vanilla }
 [BepInDependency("com.sptushonka.core")]
-[BepInPlugin("resonance.standalone.hud","Echo-ResonanceHUD","1.1.4")]
+[BepInPlugin("resonance.standalone.hud","Echo-ResonanceHUD","1.1.5")]
 public sealed partial class Plugin:BasePlugin {
  internal static ConfigEntry<Reticle> reticle;
  internal static ConfigEntry<HitStyle> hitStyle;
@@ -2394,11 +2394,3 @@ public static class LocalDigits {
   finally{if(dc!=IntPtr.Zero)DeleteDC(dc);if(bitmap!=IntPtr.Zero)DeleteObject(bitmap);}
  }
 }
-
-
-
-
-
-
-
-

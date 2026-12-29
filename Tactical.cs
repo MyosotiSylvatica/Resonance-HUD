@@ -13,7 +13,7 @@ static partial class Hud {
  // The native item view owns the sprite and atlas. Never release either.
 
  // Only the small alpha masks belong to the HUD. At most one new icon per frame.
- static readonly Dictionary<(int sprite,int texture,Rect rect), (Texture2D mask,Texture2D edge,Rect crop,int used)> whiteIcons=new();
+ static readonly Dictionary<(int sprite,int texture,Rect rect,bool faded), (Texture2D mask,Texture2D edge,Rect crop,int used)> whiteIcons=new();
  static int bakedFrame=-1;
  static bool loggedSilhouette,loggedMagazine;
  static float blankRetry;
@@ -22,9 +22,9 @@ static partial class Hud {
   foreach(var value in whiteIcons.Values){if(value.mask)Object.Destroy(value.mask);if(value.edge)Object.Destroy(value.edge);}
   whiteIcons.Clear();
  }
- static bool Mask(Sprite sprite,ref Texture2D source,ref Rect rect,bool mag,out Texture2D edge){
+ static bool Mask(Sprite sprite,ref Texture2D source,ref Rect rect,bool mag,bool faded,out Texture2D edge){
   edge=null;
-  var key=(sprite.GetInstanceID(),source.GetInstanceID(),rect);
+  var key=(sprite.GetInstanceID(),source.GetInstanceID(),rect,faded);
   if(whiteIcons.TryGetValue(key,out var cached)&&cached.mask){
    edge=cached.edge;whiteIcons[key]=(cached.mask,edge,cached.crop,Time.frameCount);
    source=cached.mask;rect=cached.crop;return true;
@@ -57,7 +57,7 @@ static partial class Hud {
  }
  static AsyncGPUReadbackRequest iconRequest;
  static RenderTexture readTarget;
- static (int sprite,int texture,Rect rect) readKey;
+ static (int sprite,int texture,Rect rect,bool faded) readKey;
  static int readWidth,readHeight;
  static byte[] readBytes=Array.Empty<byte>(),readAlpha=Array.Empty<byte>();
  static bool readingIcon,discardIcon,readMagazine;
@@ -126,10 +126,12 @@ static partial class Hud {
    if(!HudRules.InkBounds(alpha,w,h,out int x,out int y,out int width,out int height)){blankRetry=now+1;return;}
    var pixels=new Color32[w*h];
    HudRules.SmoothMask(alpha,w,h,System.Runtime.InteropServices.MemoryMarshal.AsBytes(pixels.AsSpan()));
+   if(key.faded)HudRules.FadeReserve(System.Runtime.InteropServices.MemoryMarshal.AsBytes(pixels.AsSpan()),w,x,width);
    mask=UploadIcon(w,h,pixels);
    if(readMagazine){
     int radius=Math.Max(1,(int)(Math.Max(width,height)*.05f+.5f));
     HudRules.OutlineMask(alpha,w,h,radius,System.Runtime.InteropServices.MemoryMarshal.AsBytes(pixels.AsSpan()));
+    if(key.faded)HudRules.FadeReserve(System.Runtime.InteropServices.MemoryMarshal.AsBytes(pixels.AsSpan()),w,x,width);
     edge=UploadIcon(w,h,pixels);
    }
    if(whiteIcons.Count>=24&&!whiteIcons.ContainsKey(key)){
@@ -150,6 +152,7 @@ static partial class Hud {
   ItemIcon handle;
   float retry,nextCheck;
   Texture2D ready,outline;
+  bool readyFade;
   Rect uv;
   float aspect;
   public bool Draw(EFT.InventoryLogic.Item item,Rect slot,float alpha,bool fade=false,Shade part=Shade.Mag,float fill=-1,bool cartridge=false){
@@ -159,20 +162,21 @@ static partial class Hud {
     // Only retain our immutable mask. Recheck the native atlas when icons settle or change.
     var src=ready;
     bool white=src;
-    if(!white||now>=nextCheck){
+    if(!white||readyFade!=fade||now>=nextCheck){
      handle??=ItemViewFactory.LoadItemIcon(item);
      var sprite=handle?.Sprite;
      if(!sprite)return false;
      src=sprite.texture;if(!src)return false;
      var r=sprite.textureRect;
      if(r.width<=0||r.height<=0)return false;
-     white=Mask(sprite,ref src,ref r,part==Shade.Mag,out outline);
+     white=Mask(sprite,ref src,ref r,part==Shade.Mag,fade,out outline);
+     readyFade=fade;
      ready=white?src:null;nextCheck=now+.5f;
      aspect=r.width/r.height;
      float sw=src.width,sh=src.height;
      uv=new Rect(r.x/sw,r.y/sh,r.width/sw,r.height/sh);
     }
-    if(cartridge&&!white)return false;
+    if((cartridge||fade)&&!white)return false;
     float pad=cartridge?0:slot.width>60?4f:2f;
     float h=Math.Min((slot.width-pad*2)/aspect,slot.height-pad*2);
     float w=aspect*h;
@@ -184,36 +188,33 @@ static partial class Hud {
      fill=HudRules.MagazineFill(fill,Plugin.hollowMag.Value);
      ammo=new Color((rgb>>16&255)/255f,(rgb>>8&255)/255f,(rgb&255)/255f,1);
     }
-    int slices=fade?10:1;
-    for(int i=0;i<slices;i++){
-     float a=alpha*(fade?Mathf.Clamp01(1.45f-i*.19f):1);
-     if(a<=0)break;
-     var d=new Rect(dest.x+i*w/slices,dest.y,w/slices,h);
-     var v=new Rect(uv.x+i*uv.width/slices,uv.y,uv.width/slices,uv.height);
-     if(gauge){
-      ammo.a=a;GUI.color=ammo;
-      if(fill<1)GUI.DrawTextureWithTexCoords(d,outline,v);
-      if(fill>0){
-       d.y+=h*(1-fill);d.height=h*fill;v.height*=fill;
-       GUI.DrawTextureWithTexCoords(d,src,v);
-      }
-      continue;
+    // One continuous quad per layer avoids subpixel seams between narrow strips.
+    float a=alpha;
+    var d=dest;
+    var v=uv;
+    if(gauge){
+     ammo.a=a;GUI.color=ammo;
+     if(fill<1)GUI.DrawTextureWithTexCoords(d,outline,v);
+     if(fill>0){
+      d.y+=h*(1-fill);d.height=h*fill;v.height*=fill;
+      GUI.DrawTextureWithTexCoords(d,src,v);
      }
-     if(white&&part==Shade.Gun){
-      // Reuse the cached alpha mask, keeping the silhouette itself at native HUD size.
-      float r=w<100?1.05f:.85f;
-      GUI.color=new Color(0,0,0,.82f*a);
-      GUI.DrawTextureWithTexCoords(new Rect(d.x-r,d.y,d.width,d.height),src,v);
-      GUI.DrawTextureWithTexCoords(new Rect(d.x+r,d.y,d.width,d.height),src,v);
-      GUI.DrawTextureWithTexCoords(new Rect(d.x,d.y-r,d.width,d.height),src,v);
-      GUI.DrawTextureWithTexCoords(new Rect(d.x,d.y+r,d.width,d.height),src,v);
-     }else if(white){
-      GUI.color=new Color(0,0,0,.60f*a);
-      GUI.DrawTextureWithTexCoords(new Rect(d.x+.7f,d.y+1,d.width,d.height),src,v);
-     }
-     GUI.color=Ink(part,white?new Color(1,.995f,.965f,.97f*a):new Color(1.65f,1.65f,1.65f,a));
-     GUI.DrawTextureWithTexCoords(d,src,v);
+     return true;
     }
+    if(white&&part==Shade.Gun){
+     // Reuse the cached alpha mask, keeping the silhouette itself at native HUD size.
+     float r=w<100?1.05f:.85f;
+     GUI.color=new Color(0,0,0,.82f*a);
+     GUI.DrawTextureWithTexCoords(new Rect(d.x-r,d.y,d.width,d.height),src,v);
+     GUI.DrawTextureWithTexCoords(new Rect(d.x+r,d.y,d.width,d.height),src,v);
+     GUI.DrawTextureWithTexCoords(new Rect(d.x,d.y-r,d.width,d.height),src,v);
+     GUI.DrawTextureWithTexCoords(new Rect(d.x,d.y+r,d.width,d.height),src,v);
+    }else if(white){
+     GUI.color=new Color(0,0,0,.60f*a);
+     GUI.DrawTextureWithTexCoords(new Rect(d.x+.7f,d.y+1,d.width,d.height),src,v);
+    }
+    GUI.color=Ink(part,white?new Color(1,.995f,.965f,.97f*a):new Color(1.65f,1.65f,1.65f,a));
+    GUI.DrawTextureWithTexCoords(d,src,v);
     return true;
    }catch(Exception e){handle=null;ready=null;retry=now+5;IconError(e);return false;}
    finally{GUI.color=saved;}
@@ -785,6 +786,14 @@ static partial class Hud {
 }
 
 public static partial class HudRules {
+ // Match the original ten-band falloff continuously across the visible silhouette.
+ public static void FadeReserve(Span<byte> rgba,int stride,int left,int width){
+  for(int x=0;x<stride;x++){
+   float opacity=Math.Clamp(1.545f-1.9f*(x-left+.5f)/width,0f,1f);
+   if(opacity>=1)continue;
+   for(int i=4*x+3;i<rgba.Length;i+=4*stride)rgba[i]=(byte)(rgba[i]*opacity+.5f);
+  }
+ }
  public static bool BadgePoint(float u,float v,float z,float w,float h,float cx,float cy,float radius,out float x,out float y){
   x=u*w;y=(1-v)*h;
   if(!(z>0&&u>=0&&u<=1&&v>=0&&v<=1))return false;

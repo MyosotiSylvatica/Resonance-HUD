@@ -1,3 +1,15 @@
+## 1.1.5 · Spare magazine icon fix
+
+- Fixed dark vertical seams in the faded magazine next to the white +N count. The fourth magazine still fades out in place, now with a continuous gradient across its outline and fill.
+- The first three magazines, spare counts and the cyan +1 chamber indicator are unchanged.
+
+## 1.1.5 · 备用弹匣残影修复
+
+- 修复白色 +N 旁的弹匣残影出现黑色竖纹的问题。保留第四个弹匣的半幅剪影和原有间距，描边与填充一起平滑淡出。
+- 前三个弹匣的显示、备用弹匣计数和青色膛内弹 +1 提示保持不变。
+
+Offline checks passed. In-game verification is pending. / 离线测试通过，尚未实机验证。
+
 ## 1.1.4 · Compass and layout editor
 
 - Incoming bullet hits turn nearby heading numbers red for up to 1.45 seconds. Hits outside the visible range highlight the nearest edge. The damage arc is gone. Tick marks and squad indicators retain their normal colors.
@@ -290,7 +302,3 @@ Fika compatibility is unverified. Please share feedback and bug reports in the c
 Fika 联机兼容性待验证。欢迎在评论区提出建议或反馈问题。
 
 </details>
-
-
-
-

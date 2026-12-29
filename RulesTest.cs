@@ -161,6 +161,15 @@ class Test {
   System.Console.WriteLine(cases+" drum combinations, 36 index transitions, "+totalMoves+" group moves passed");
  }
  static void Main(){
+  for(int w=3;w<=560;w++){
+   byte[] data=new byte[(w+4)*8];System.Array.Fill(data,(byte)255);
+   FadeReserve(data,w+4,2,w);
+   for(int j=0;j<w;j++){
+    int i=(2+j)*4+3;
+    if(data[i]!=data[i+4*(w+4)]||data[i]>data[i-4]||data[i-1]!=255||j==0&&data[i]!=255||j==w-1&&data[i]!=0)throw new System.Exception("reserve fade");
+   }
+  }
+  System.Console.WriteLine("Reserve fade widths 3-560 passed");
   for(int head=0;head<360;head++)for(int source=0;source<360;source+=15){
    float dir=Offset(head,source);bool visible=WarnDigit(dir,0);
    for(int tick=head/5*5-60;tick<=head+60;tick+=5)if(tick%15==0&&System.Math.Abs(tick-head)*4.5f>=56&&System.Math.Abs(tick-head)<=60&&WarnDigit(dir,tick-head))visible=true;
@@ -500,6 +509,7 @@ class Test {
   if(strip.icon>strip.bar||strip.bar+1>strip.text||strip.text+strip.font+6>strip.height||compact&&81+strip.height>122)throw new System.Exception("reserve vertical crop");
   for(int n=1;n<=8;n++){
    int show=System.Math.Min(n,3),right=PanelWidth-ReserveStart-4-(n>3?OverflowWidth:0);
+   if(n>3&&(OverflowWidth!=56||right+OverflowWidth!=PanelWidth-ReserveStart-4))throw new System.Exception("extra magazine count alignment");
    for(int i=0;i<show;i++){
     float x=MagX(right,show,i,1,false);
     if(x<0||x+40>PanelWidth-ReserveStart)throw new System.Exception("reserve horizontal crop");
@@ -576,8 +586,3 @@ class Test {
  if(Squad(null,null,false,false)||Squad("","",false,false)||Squad(" "," ",false,false))throw new System.Exception("empty group");
  System.Console.WriteLine("Shot, group, ratio and 129960 heading pairs passed");
  }}
-
-
-
-
-
