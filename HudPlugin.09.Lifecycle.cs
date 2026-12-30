@@ -23,9 +23,16 @@ static partial class Hud
 {
     static void ResetRaidState()
     {
+        ClearTarget();
+        Array.Clear(ammoHistory, 0, ammoHistory.Length);
+        previewRound.Set(null);
+        bool leavingRange = inRange;
+        inRange = rangeActive = false;
+        rangeAlpha = 1;
+        loggedObservedHit = false;
         hitTiming.Flush("hit", true);
         killTiming.Flush("kill", true);
-        if (local != null)
+        if (local != null && !leavingRange)
         {
             Feedback.RaidEnded();
         }
@@ -68,6 +75,7 @@ static partial class Hud
         cracked = false;
         ResetIcon();
         friends.Clear();
+        liveMates = false;
         FreeOutline();
         retryOutline = 0;
         killTime = -10;
@@ -109,6 +117,7 @@ static partial class Hud
                 UnityEngine.Object.Destroy(disc);
             }
         }
+        ReleaseBodyTextures();
         Uninstall();
         ResetRaidState();
         if (jamSolid)
@@ -212,20 +221,34 @@ static partial class Hud
     static void ReadPlayerVitals(Player player)
     {
         var healthController = player.HealthController;
-        var bodyHealth = healthController.GetBodyPartHealth(EBodyPart.Common, false);
-        var energy = healthController.Energy;
-        var hydration = healthController.Hydration;
-        maxFood = Mathf.RoundToInt(energy.Maximum);
-        maxWater = Mathf.RoundToInt(hydration.Maximum);
-        hp = Mathf.CeilToInt(bodyHealth.Current);
-        max = Mathf.RoundToInt(bodyHealth.Maximum);
-        food = Mathf.CeilToInt(energy.Current);
-        water = Mathf.CeilToInt(hydration.Current);
-        BindNativePanels(player);
-        ReadWeight(player);
+        if (Plugin.showHealth.Value)
+        {
+            var bodyHealth = healthController.GetBodyPartHealth(EBodyPart.Common, false);
+            hp = Mathf.CeilToInt(bodyHealth.Current);
+            max = Mathf.RoundToInt(bodyHealth.Maximum);
+            hpRate = healthController.HealthRate;
+        }
+        if (Plugin.showEnergy.Value)
+        {
+            var energy = healthController.Energy;
+            maxFood = Mathf.RoundToInt(energy.Maximum);
+            food = Mathf.CeilToInt(energy.Current);
+            foodRate = healthController.EnergyRate;
+        }
+        if (Plugin.showWater.Value)
+        {
+            var hydration = healthController.Hydration;
+            maxWater = Mathf.RoundToInt(hydration.Maximum);
+            water = Mathf.CeilToInt(hydration.Current);
+            waterRate = healthController.HydrationRate;
+        }
+        if (VitalsEnabled)
+            BindNativePanels(player);
+        if (Plugin.showWeight.Value)
+            ReadWeight(player);
         try
         {
-            if (!stowed || !Plugin.stowFade.Value)
+            if (Plugin.grenades.Value && (!stowed || !Plugin.stowFade.Value))
                 ReadGrenades(player);
         }
         catch (Exception ex)
@@ -237,10 +260,8 @@ static partial class Hud
             }
             grenadeWarning = true;
         }
-        hpRate = healthController.HealthRate;
-        foodRate = healthController.EnergyRate;
-        waterRate = healthController.HydrationRate;
-        bearing = (int)player.transform.eulerAngles.y;
+        if (Plugin.compass.Value || Plugin.team.Value)
+            bearing = (int)player.transform.eulerAngles.y;
         if (Plugin.mode.Value != HudMode.Full)
         {
             stance = stanceHead = feetBar = handsBar = null;
@@ -492,6 +513,8 @@ static partial class Hud
                     magazine != null || !detachable && item.HasChambers
                 );
                 ammo = DisplayName(nextRound, "—");
+                if (Plugin.PreviewingAmmo && nextRound != null)
+                    previewRound.Set(nextRound.TryCast<Ammo>());
             }
             fire = item.SelectedFireMode switch
             {
@@ -520,8 +543,63 @@ static partial class Hud
         }
     }
 
+    static bool inRange,
+        rangeActive;
+    static float rangeAlpha = 1;
+    static bool VitalsEnabled =>
+        Plugin.showHealth.Value
+        || Plugin.showEnergy.Value
+        || Plugin.showWater.Value
+        || Plugin.showWeight.Value;
+    internal static bool HasVisuals =>
+        HasPlayer
+        && (
+            VitalsEnabled
+            || Plugin.weapon.Value
+            || Plugin.grenades.Value
+            || Plugin.compass.Value
+            || Plugin.aim.Value
+            || Plugin.hits.Value
+            || Plugin.team.Value
+            || Plugin.outlines.Value
+            || (Plugin.damageNumbers.Value && DamageVisible)
+            || (Plugin.targetVitals.Value && TargetVisible)
+        );
+    static bool SquadEnabled =>
+        Plugin.team.Value || Plugin.outlines.Value || Plugin.compass.Value && Plugin.markers.Value;
+
     public static void UpdateHudState()
     {
+        if (inRange)
+        {
+            if (
+                !Plugin.rangeTest.Value
+                || !me
+                || !world
+                || world != Singleton<GameWorld>.Instance
+                || Cursor.visible && !rangeActive
+            )
+            {
+                ResetRaidState();
+                next = 0;
+            }
+            else
+            {
+                rangeAlpha = HudRules.RangeFade(rangeAlpha, rangeActive, Time.unscaledDeltaTime);
+                if (!rangeActive && rangeAlpha <= 0)
+                {
+                    ResetRaidState();
+                    next = 0;
+                }
+            }
+        }
+        else if (local != null && (!world || !me || world != Singleton<GameWorld>.Instance))
+        {
+            ResetRaidState();
+            next = 0;
+        }
+        if (local != null && !ReferenceEquals(lastTarget, null))
+            TickTarget();
         hitTiming.Flush("hit");
         killTiming.Flush("kill");
         if (readingIcon)
@@ -531,8 +609,12 @@ static partial class Hud
         now = Time.unscaledTime;
         if (now < next)
         {
-            RefreshWeaponState();
-            SampleNextTeammate();
+            if (local != null && (!inRange || rangeActive))
+            {
+                RefreshWeaponState();
+                if (!inRange && SquadEnabled)
+                    SampleNextTeammate();
+            }
             return;
         }
         next = now + .1f;
@@ -542,11 +624,25 @@ static partial class Hud
             {
                 InstallHooks();
             }
+            SyncFeedbackHooks();
             var activeWorld = Singleton<GameWorld>.Instance;
             var player = activeWorld ? activeWorld.MainPlayer : null;
+            var hideoutPlayer = player ? player.TryCast<HideoutPlayer>() : null;
+            bool hideout =
+                hideoutPlayer != null
+                || activeWorld && activeWorld.TryCast<HideoutGameWorld>() != null;
+            bool shooting = Plugin.rangeTest.Value && hideoutPlayer?._isInShootingRange == true;
             if (
                 !player
-                || activeWorld.TryCast<HideoutGameWorld>() != null
+                || hideout
+                    && !shooting
+                    && !(
+                        inRange
+                        && me == player
+                        && world == activeWorld
+                        && rangeAlpha > 0
+                        && Plugin.rangeTest.Value
+                    )
                 || Plugin.mode.Value == HudMode.Vanilla
                 || player.HealthController == null
                 || !player.HealthController.IsAlive
@@ -558,18 +654,46 @@ static partial class Hud
                 }
                 return;
             }
-            if (world != activeWorld || me != player)
+            if (hideout && !shooting)
+            {
+                rangeActive = false;
+                return;
+            }
+            if (world != activeWorld || me != player || inRange != hideout)
             {
                 ResetRaidState();
                 world = activeWorld;
-                Feedback.RaidStarted();
+                inRange = hideout;
+                rangeAlpha = hideout ? 0 : 1;
+                if (!hideout)
+                    Feedback.RaidStarted();
             }
+            rangeActive = shooting;
             me = player;
             local = player.ProfileId;
-            ReadPlayerVitals(player);
-            ReadEquippedItem(player);
-            UpdateSquadRoster();
-            SampleNextTeammate();
+            if (VitalsEnabled || Plugin.grenades.Value || Plugin.team.Value || Plugin.compass.Value)
+                ReadPlayerVitals(player);
+            if (Plugin.weapon.Value || Plugin.grenades.Value)
+                ReadEquippedItem(player);
+            else
+            {
+                gunController = IntPtr.Zero;
+                liveMagazine = null;
+                gun = "";
+            }
+            if (targetVitals.Value && !inRange)
+                WarmBodyMask();
+            if (!inRange && SquadEnabled)
+            {
+                UpdateSquadRoster();
+                SampleNextTeammate();
+            }
+            else if (friends.Count > 0)
+            {
+                friends.Clear();
+                FreeOutline();
+                liveMates = false;
+            }
         }
         catch (Exception e)
         {

@@ -36,7 +36,7 @@ static partial class Hud
                 !requested
                 || failedOverlay
                 || !BattleUI.Ready
-                || !HasPlayer
+                || !HasVisuals
                 || !me
                 || Cursor.visible
                 || Plugin.mode.Value == HudMode.Vanilla
@@ -50,7 +50,15 @@ static partial class Hud
                 return;
             }
             BattleUI.BeginOverlayFrame();
-            DrawCombat();
+            BattleUI.SceneOpacity = rangeAlpha;
+            try
+            {
+                DrawCombat();
+            }
+            finally
+            {
+                BattleUI.SceneOpacity = 1;
+            }
             BattleUI.FinishOverlayFrame();
         }
         catch (Exception ex)
@@ -96,18 +104,19 @@ static class BattleUI
             }
         }
     }
+    internal static float SceneOpacity = 1;
     internal static float PanelOpacity = 1f;
     static Color panelColor;
     internal static Color color
     {
         get =>
-            PanelOpacity < 1 ? panelColor
+            PanelOpacity < 1 || SceneOpacity < 1 ? panelColor
             : Active ? tint
             : GUI.color;
         set
         {
             panelColor = value;
-            value.a *= PanelOpacity;
+            value.a *= PanelOpacity * SceneOpacity;
             if (Active)
             {
                 tint = value;
@@ -479,7 +488,7 @@ static class BattleUI
         groups.Clear();
         clip = new Rect(0, 0, width, height);
         transform = Matrix4x4.identity;
-        tint = Color.white;
+        panelColor = tint = Color.white;
         Active = true;
     }
 

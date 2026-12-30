@@ -14,8 +14,8 @@ using EFT.UI;
 using HarmonyLib;
 using UnityEngine;
 
-[assembly: System.Reflection.AssemblyVersion("1.4.2.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.3.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.3.0")]
 
 namespace ResonanceHUD;
 
@@ -60,8 +60,8 @@ public enum HudMode
     Vanilla,
 }
 
-[BepInDependency("com.sptushonka.core")]
-[BepInPlugin("resonance.standalone.hud", "Echo-ResonanceHUD", "1.4.2")]
+[BepInDependency("com.sptushonka.core", "~5.0.0")]
+[BepInPlugin("resonance.standalone.hud", "Echo-ResonanceHUD", "1.4.3")]
 public sealed partial class Plugin : BasePlugin
 {
     internal static ConfigEntry<Reticle> reticle;
@@ -181,6 +181,10 @@ public sealed partial class Plugin : BasePlugin
     internal static ConfigEntry<bool> gameAudio,
         hitAudio,
         hideNativeAmmo,
+        targetVitals,
+        damageNumbers,
+        sumDamage,
+        rangeTest,
         hits,
         armor,
         weapon,
@@ -329,6 +333,10 @@ public sealed partial class Plugin : BasePlugin
                 "Kill",
                 "Own shield",
                 "Armor hit",
+                "Damage numbers",
+                "Target health",
+                "Hit ammo",
+                "Armor damage",
             }[i];
             ConfigEntry<int> Anchor(string axis) =>
                 Config.Bind(
@@ -534,6 +542,32 @@ public sealed partial class Plugin : BasePlugin
                 new ConfigurationManagerAttributes { Browsable = false }
             )
         );
+        ConfigEntry<bool> Optional(string key) =>
+            Config.Bind(
+                "02 Modules",
+                key,
+                false,
+                new ConfigDescription(
+                    key,
+                    null,
+                    new ConfigurationManagerAttributes { Browsable = false }
+                )
+            );
+        for (int j = 0; j < 3; j++)
+            damageAlpha[j] = Config.Bind(
+                "04 Layout",
+                new[] { "Hit ammo", "Body damage", "Armor damage" }[j] + " opacity",
+                100,
+                new ConfigDescription(
+                    "Opacity %",
+                    new AcceptableValueRange<int>(0, 100),
+                    new ConfigurationManagerAttributes { Browsable = false }
+                )
+            );
+        damageNumbers = Optional("Damage numbers");
+        sumDamage = Optional("Accumulate damage per target");
+        targetVitals = Optional("Target health");
+        rangeTest = Optional("Hideout range HUD");
         hits = Config.Bind(
             "02 Modules",
             "Hit marker",
@@ -768,7 +802,7 @@ public sealed class Overlay(IntPtr ptr) : MonoBehaviour(ptr)
         }
         try
         {
-            bool show = Hud.HasPlayer || Plugin.NeedsGui || Hud.WarmPending;
+            bool show = Hud.HasVisuals || Plugin.NeedsGui || Hud.WarmPending;
             if (Plugin.gui.enabled != show)
             {
                 Plugin.gui.enabled = show;
@@ -817,7 +851,7 @@ public sealed class OverlayGui(IntPtr ptr) : MonoBehaviour(ptr)
         try
         {
             if (
-                Hud.HasPlayer
+                Hud.HasVisuals
                 && Event.current.type == EventType.Repaint
                 && (!BattleUI.Live || Hud.NeedsCameraRepaint)
             )

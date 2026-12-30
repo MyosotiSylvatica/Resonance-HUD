@@ -246,6 +246,18 @@ static class Feedback
 
     internal static void UpdateAudio()
     {
+        if (!Enabled)
+        {
+            if (!stopped)
+            {
+                if (source)
+                    source.Stop();
+                stopped = true;
+                ClearPendingSounds();
+                audition = pendingProbe = -1;
+            }
+            return;
+        }
         int deferred = -1;
         bool deferSelf = false;
         if (failed && Time.unscaledTime < retryAt)
@@ -263,16 +275,6 @@ static class Feedback
             if (pendingProbe >= 0)
             {
                 CheckOutput();
-            }
-            if (!Enabled)
-            {
-                audition = -1;
-                if (!stopped && source)
-                {
-                    source.Stop();
-                }
-                stopped = true;
-                return;
             }
             stopped = false;
             int volume = Plugin.volume.Value;

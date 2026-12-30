@@ -534,6 +534,28 @@ class Test
             {
                 throw new System.Exception("preset roundtrip");
             }
+            var expanded = new int[56];
+            System.Array.Copy(v, expanded, 50);
+            expanded[50] = expanded[51] = expanded[53] = expanded[54] = -1;
+            expanded[52] = 75;
+            expanded[55] = 100;
+            if (!System.Linq.Enumerable.SequenceEqual(expanded, ReadLayout(WriteLayout(expanded))))
+                throw new System.Exception("target preset");
+            var split = new int[65];
+            System.Array.Copy(expanded, split, 56);
+            split[56] = split[57] = split[59] = split[60] = -1;
+            split[58] = split[61] = 75;
+            split[62] = n % 101;
+            split[63] = 0;
+            split[64] = 100;
+            if (!System.Linq.Enumerable.SequenceEqual(split, ReadLayout(WriteLayout(split))))
+                throw new System.Exception("split layout");
+            split[56 + n % 9] = int.MaxValue;
+            if (ValidLayout(split))
+                throw new System.Exception("split bounds");
+            expanded[50 + n % 6] = int.MaxValue;
+            if (ValidLayout(expanded))
+                throw new System.Exception("target preset bounds");
             int i = n % 50;
             v[i] = int.MaxValue;
             if (ValidLayout(v) || ReadLayout("RHUD1|" + string.Join(",", v)) != null)
@@ -1734,6 +1756,61 @@ class Test
         )
             throw new System.Exception("Lens reset and jitter filter");
         System.Console.WriteLine("Lens rim, zoom reset, stow and idle interruption passed");
+        foreach (int fps in new[] { 30, 60, 144 })
+        {
+            float dt = 1f / fps,
+                position = 0,
+                peak = 0;
+            for (int i = 0; i < fps; i++)
+            {
+                float delta = (i % 2 == 0 ? 3 : -3) - position;
+                position += delta * PipBlend(delta * delta, dt, true);
+                if (i > fps / 2)
+                    peak = System.Math.Max(peak, System.Math.Abs(position));
+            }
+            if (peak > 1.5f || PipBlend(324, dt, true) != 1 || PipBlend(1, dt, false) != 1)
+                throw new System.Exception("PiP jitter or scope reset");
+            System.Console.WriteLine($"PiP {fps} fps simulated +/-3 peak {peak:F2}");
+            float old = 0,
+                walk = 0,
+                oldPeak = 0,
+                walkPeak = 0;
+            for (int i = 0; i < fps * 3; i++)
+            {
+                float y = 8 * System.MathF.Sin(4 * System.MathF.PI * i * dt);
+                old += (y - old) * PipBlend((y - old) * (y - old), dt, true);
+                walk = WalkBadgeY(walk, y, dt);
+                if (i < fps)
+                    continue;
+                oldPeak = System.Math.Max(oldPeak, System.Math.Abs(old));
+                walkPeak = System.Math.Max(walkPeak, System.Math.Abs(walk));
+            }
+            if (walkPeak > oldPeak * .55f || WalkBadgeY(0, 30, dt) != 30)
+                throw new System.Exception("Walking bob or large vertical step");
+            System.Console.WriteLine(
+                $"PiP walking {fps} fps 2Hz peak {oldPeak:F2} -> {walkPeak:F2}"
+            );
+        }
+        var impacts = new System.Collections.Generic.HashSet<string>();
+        int accepted = 0;
+        for (int shot = 0; shot < 40; shot++)
+        {
+            if (shot % 4 == 0)
+                continue;
+            for (int repeat = 0; repeat < 3; repeat++)
+                if (NewImpact(impacts, "round" + shot, shot + repeat, shot))
+                    accepted++;
+        }
+        if (
+            accepted != 30
+            || !NewImpact(impacts, null, 88, 1)
+            || NewImpact(impacts, "", 88, 1)
+            || !NewImpact(impacts, null, 88, 2)
+        )
+            throw new System.Exception("impact count");
+        System.Console.WriteLine(
+            "40 shots, 10 misses, 90 callbacks -> 30 hits; mixed IDs and fallback passed"
+        );
         System.Console.WriteLine("ADS badge projection passed");
         var pins = new System.Collections.Generic.List<(float x, int count, int alert)>();
         for (int n = 1; n <= 4; n++)
@@ -2237,6 +2314,28 @@ class Test
                 throw new System.Exception("ADS stability");
             }
         }
+        if (
+            FeedbackMask(false, false, false, true, false, false) != 0
+            || FeedbackMask(false, false, true, true, false, false) != 6
+            || FeedbackMask(false, false, false, false, true, false) != 2
+            || FeedbackMask(false, false, false, false, false, true) != 2
+            || FeedbackMask(false, true, false, false, false, false) != 3
+            || FeedbackMask(true, false, false, false, false, false) != 3
+        )
+            throw new System.Exception("feedback consumers");
+        foreach (int hz in new[] { 30, 60, 144 })
+        {
+            float a = 0;
+            for (int j = 0; j < hz / 5; j++)
+                a = RangeFade(a, true, 1f / hz);
+            if (a != 1)
+                throw new System.Exception("range enter");
+            for (int j = 0; j < hz / 3; j++)
+                a = RangeFade(a, false, 1f / hz);
+            if (a != 0)
+                throw new System.Exception("range exit");
+        }
+        System.Console.WriteLine("Feedback gates, extended layouts and range transitions passed");
         System.Console.WriteLine("Sprint fade and ADS stabilization passed");
         for (int i = 0; i < 32; i++)
         {
@@ -2252,6 +2351,20 @@ class Test
             )
             {
                 throw new System.Exception("shot");
+            }
+            if (
+                ShowShot(
+                    "A",
+                    (i & 1) == 0 ? "A" : "B",
+                    false,
+                    (i & 4) != 0,
+                    (i & 8) == 0,
+                    (i & 16) == 0,
+                    (i & 2) == 0
+                ) != (i == 0)
+            )
+            {
+                throw new System.Exception("Fika remote bot filter");
             }
         }
         if (

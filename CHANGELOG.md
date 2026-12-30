@@ -1,3 +1,23 @@
+## Resonance HUD 1.4.3
+
+### English
+
+- **Optional hit details.** In F12 → Hit Feedback, enable damage numbers, per-target accumulation or target health. All three start off. Single hits crossfade. Totals roll upward and separate health damage from armor damage. Ammo silhouettes match the inventory.
+- **Hit counting.** Repeated callbacks for the same round on the same target no longer add hits. Mixed ammunition is grouped by type. The seven-part silhouette uses available target health data and marks destroyed limbs.
+- **Layout.** Move, scale and style ammo, health damage and armor damage independently. Presets retain fonts and opacity. Adjust colors in Appearance. The target silhouette stays together. The Panels list now scrolls.
+- **Combat fixes.** Improved nonlethal hit detection on Fika clients, headshot matching and teammate marker stability while walking with magnified optics.
+- **Visibility and performance.** The HUD stays hidden in the hideout unless range testing is enabled in Panels. It fades in and out at the range. Disabled panels skip drawing and shared hooks run only when needed.
+- **Install.** Close the game and extract BepInEx from Echo-ResonanceHUD-1.4.3.zip to the client root. Keep Defaults beside the DLL. Fika is optional.
+
+### 简体中文
+
+- **命中详情**　F12 → 命中反馈可开启伤害数字、按目标累计和敌方血量，三项默认关闭。单发快速淡入淡出，累计数字向上滚动，生命伤害与甲伤分开显示。弹药沿用背包剪影。
+- **命中计数**　同一发命中同一目标时，重复回调只计一次，混装弹按弹种分别计数。左侧小人按可读取的敌方实际血量显示七个部位，损毁部位标黑。
+- **布局编辑**　弹药、生命伤害和甲伤可分别移动、缩放、调整字体与透明度，并保存到预设。配色在外观中调整。左侧小人保持整体。显示面板支持滚轮下翻。
+- **战斗反馈**　改进 Fika 客机非致命命中识别、爆头击杀判定，减轻走动时倍率镜内队友角标的抖动。
+- **显隐与性能**　藏身处默认隐藏 HUD。可在显示面板开启靶场测试，进出靶场时自动渐显渐隐。关闭的面板跳过绘制，共用监听按需运行。
+- **安装**　退出游戏，将 Echo-ResonanceHUD-1.4.3.zip 内的 BepInEx 解压到客户端根目录。保留 DLL 旁的 Defaults 文件夹。无需安装 Fika。
+
 ## Resonance HUD 1.4.2
 
 ### English

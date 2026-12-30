@@ -453,7 +453,14 @@ static partial class Hud
                     {
                         return false;
                     }
-                    white = Mask(sprite, ref src, ref r, part == Shade.Mag, fade, out outline);
+                    white = Mask(
+                        sprite,
+                        ref src,
+                        ref r,
+                        part is Shade.Mag or Shade.HitAmmo,
+                        fade,
+                        out outline
+                    );
                     readyFade = fade;
                     ready = white ? src : null;
                     nextCheck = now + .5f;
@@ -641,6 +648,8 @@ static partial class Hud
             validEffectsUntil,
             validHealthUntil;
         public int badgeFrame = -1;
+        public int pipFrame = -1;
+        public Vector2 pipPoint;
         public Vector3 headOffset;
         bool far;
 
@@ -1924,6 +1933,8 @@ static partial class Hud
         lensY,
         lensSize;
     static int priorLensZoom;
+    static float lastAimPitch,
+        walkingUntil;
     static Texture2D badgeMask;
 
     static Texture2D BadgeMask()
@@ -1961,6 +1972,8 @@ static partial class Hud
             float width = Screen.width / Scale,
                 height = Screen.height / Scale;
             Camera optic = null;
+            bool sameScope = false;
+            bool steadyWalk = false;
             float cx = 0,
                 cy = 0,
                 r = 0;
@@ -2028,8 +2041,21 @@ static partial class Hud
                     Time.unscaledDeltaTime,
                     continuous
                 );
-                lensX = cx = Mathf.Lerp(lensX, cx, blendLens);
-                lensY = cy = Mathf.Lerp(lensY, cy, blendLens);
+                // Combine lens and optic motion from the same frame before filtering.
+                sameScope = continuous;
+                var velocity = me.Velocity;
+                float pitch = me.Rotation.y;
+                if (!continuous)
+                    walkingUntil = -1;
+                if (velocity.x * velocity.x + velocity.z * velocity.z > .01f)
+                    walkingUntil = Time.unscaledTime + .12f;
+                steadyWalk =
+                    continuous
+                    && Time.unscaledTime < walkingUntil
+                    && Mathf.Abs(Mathf.DeltaAngle(lastAimPitch, pitch)) < .025f;
+                lastAimPitch = pitch;
+                lensX = cx;
+                lensY = cy;
                 lensSize = r = Mathf.Lerp(lensSize, r, blendLens);
                 lensFrame = tick;
                 lensIdentity = lens.Pointer;
@@ -2068,7 +2094,8 @@ static partial class Hud
                         Time.unscaledDeltaTime,
                         teammate.badgeFrame == frame - 1
                     );
-                    teammate.headOffset = Vector3.Lerp(teammate.headOffset, offset, blend);
+                    if (teammate.badgeFrame != frame)
+                        teammate.headOffset = Vector3.Lerp(teammate.headOffset, offset, blend);
                     teammate.badgeFrame = frame;
                     pos = root + teammate.headOffset;
                 }
@@ -2099,6 +2126,33 @@ static partial class Hud
                     {
                         y -= 11;
                         alpha = HudRules.LensAlpha(x - cx, y - cy, r, true);
+                        if (alpha <= 0)
+                            continue;
+                        int tick = Time.frameCount;
+                        if (teammate.pipFrame != tick)
+                        {
+                            var point = new Vector2(x, y);
+                            float weight = HudRules.PipBlend(
+                                (point - teammate.pipPoint).sqrMagnitude,
+                                Time.unscaledDeltaTime,
+                                sameScope && teammate.pipFrame == tick - 1
+                            );
+                            var filtered = Vector2.Lerp(teammate.pipPoint, point, weight);
+                            // A lateral pan must not cancel vertical step damping.
+                            if (steadyWalk && teammate.pipFrame == tick - 1)
+                                filtered.y = HudRules.WalkBadgeY(
+                                    teammate.pipPoint.y,
+                                    point.y,
+                                    Time.unscaledDeltaTime
+                                );
+                            teammate.pipPoint = filtered;
+                            teammate.pipFrame = tick;
+                        }
+                        x = teammate.pipPoint.x;
+                        y = teammate.pipPoint.y;
+                        alpha = Math.Min(alpha, HudRules.LensAlpha(x - cx, y - cy, r, true));
+                        if (alpha <= 0)
+                            continue;
                     }
                 }
                 if (alpha <= 0)
@@ -2237,6 +2291,22 @@ public static partial class HudRules
         if (!continuous || dx * dx + dy * dy > 144)
             return 1;
         return 1 - MathF.Exp(-32 * Math.Max(0, dt));
+    }
+
+    public static float WalkBadgeY(float previous, float current, float dt)
+    {
+        float delta = previous - current;
+        float release = EaseTurn(Math.Clamp((Math.Abs(delta) - 14) / 12, 0, 1));
+        return current
+            + Math.Clamp(delta * MathF.Exp(-5 * Math.Max(0, dt)), -10, 10) * (1 - release);
+    }
+
+    public static float PipBlend(float distanceSq, float dt, bool continuous)
+    {
+        if (!continuous || distanceSq >= 18 * 18)
+            return 1;
+        float follow = EaseTurn(Math.Clamp((MathF.Sqrt(distanceSq) - 4) / 14, 0, 1));
+        return 1 - (1 - follow) * MathF.Exp(-26 * Math.Max(0, dt));
     }
 
     public static float LensAlpha(float dx, float dy, float radius, bool inside)

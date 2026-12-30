@@ -821,7 +821,13 @@ static partial class Hud
             return false;
         }
         var current = Singleton<GameWorld>.Instance;
-        if (!current || current.TryCast<HideoutGameWorld>() != null)
+        if (
+            !current
+            || (
+                current.TryCast<HideoutGameWorld>() != null
+                && !(Plugin.rangeTest.Value && inRange && rangeActive)
+            )
+        )
         {
             return false;
         }

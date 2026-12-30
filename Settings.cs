@@ -955,7 +955,7 @@ public sealed partial class Plugin
             Size;
     }
 
-    internal static readonly Place[] places = new Place[14];
+    internal static readonly Place[] places = new Place[18];
     internal static readonly int[] draftX = new int[places.Length],
         draftY = new int[places.Length],
         draftSize = new int[places.Length];
@@ -989,6 +989,10 @@ public sealed partial class Plugin
             10 => Localize("Hit", "命中", "Попадание"),
             11 => Localize("Kill", "击杀", "Убийство"),
             12 => Localize("Self armor", "自身护甲", "Своя броня"),
+            14 => Localize("Body damage", "肉伤", "Урон"),
+            16 => Localize("Hit ammo", "命中弹药", "Патрон"),
+            17 => Localize("Armor damage", "甲伤", "Урон броне"),
+            15 => Localize("Target health", "敌方部位血量", "Здоровье цели"),
             _ => Localize("Target armor", "目标护甲", "Броня цели"),
         };
 
@@ -1026,6 +1030,12 @@ public sealed partial class Plugin
     {
         draftX[i] = draftY[i] = i == 10 || i == 11 ? 0 : -1;
         draftSize[i] = HudRules.LayoutScale(i);
+        if (i is 14 or 16 or 17)
+            draftDamageAlpha[
+                i == 16 ? 0
+                : i == 14 ? 1
+                : 2
+            ] = 100;
     }
 
     static void EditorInput(Rect stage, Vector2 point, float W, float H, float k, float screenScale)
@@ -1097,7 +1107,7 @@ public sealed partial class Plugin
 
         void ZoomAll(int amount)
         {
-            for (int j = 0; j < 14; j++)
+            for (int j = 0; j < places.Length; j++)
             {
                 if (IsSelected(j))
                 {
@@ -1257,6 +1267,14 @@ internal enum Shade
     Kill,
     Banner,
     HeadKill,
+    HitAmmo,
+    FleshValue,
+    PlateValue,
+    HealthyPart,
+    WoundedPart,
+    HurtPart,
+    CriticalPart,
+    BlackPart,
 }
 
 public sealed partial class Plugin
@@ -1295,6 +1313,14 @@ public sealed partial class Plugin
         (0xff6355, "Kill marker", "击杀标记", "Убийство"),
         (0xecfaff, "Kill banner", "击杀提示", "Уведомление"),
         (0xffcb72, "Headshot", "爆头击杀", "Хедшот"),
+        (0xeeeadd, "Hit ammo", "命中弹药", "Патрон"),
+        (0xeeeadd, "Body damage", "肉伤数字", "Урон"),
+        (0xffcb58, "Armor damage", "甲伤数字", "Урон броне"),
+        (0xacf495, "Healthy", "敌方 · 健康", "Здоровье"),
+        (0xf7d074, "Wounded", "敌方 · 轻伤", "Ранение"),
+        (0xff985b, "Hurt", "敌方 · 重伤", "Травма"),
+        (0xff6159, "Critical", "敌方 · 濒危", "Критично"),
+        (0xff6159, "Destroyed", "敌方 · 打黑", "Уничтожено"),
     };
     static readonly ConfigEntry<int>[] overrides = new ConfigEntry<int>[swatches.Length];
     static int chosen,
@@ -1373,20 +1399,21 @@ public sealed partial class Plugin
         }
         void Group(int i, string name)
         {
-            float x = 22 + i * 186;
-            if (DetailButton(new Rect(x, 114, 182, 34), name) && chosen / 8 != i)
+            float x = 22 + i * 149;
+            if (DetailButton(new Rect(x, 114, 145, 34), name) && chosen / 8 != i)
             {
                 chosen = i * 8;
             }
             if (chosen / 8 == i)
             {
-                fill(x, 145, 182, 3, teal);
+                fill(x, 145, 145, 3, teal);
             }
         }
         Group(0, Localize("Vitals", "状态", "Состояние"));
         Group(1, Localize("Weapon", "武器", "Оружие"));
         Group(2, Localize("Tactical", "战术", "Тактика"));
         Group(3, Localize("Hits", "命中", "Попадания"));
+        Group(4, Localize("Damage", "伤害反馈", "Урон"));
         for (int j = 0; j < 8; j++)
         {
             int i = chosen / 8 * 8 + j,

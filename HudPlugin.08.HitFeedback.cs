@@ -22,6 +22,15 @@ using static ResonanceHUD.Plugin;
 static partial class Hud
 {
     static int pulseKind;
+    static FieldInfo observedAiField;
+    static bool loggedObservedHit;
+
+    // Remote bots on a Fika client can have IsAI == false, just like human teammates.
+    static bool IsObservedBot(object target) =>
+        observedAiField != null
+        && observedAiField.DeclaringType.IsInstanceOfType(target)
+        && observedAiField.GetValue(target) is true;
+
     static float pulseAt = -10;
     static bool burstHit;
 
@@ -354,11 +363,17 @@ static partial class Hud
         }
     }
 
-    static void RecordShot(Player __instance, DamageInfo __0, EBodyPart __1, PlayerHitInfo __result)
+    static void RecordShot(
+        Player __instance,
+        DamageInfo __0,
+        EBodyPart __1,
+        PlayerHitInfo __result,
+        ShotId shotId
+    )
     {
         if (__result != null)
         {
-            CaptureHitFeedback(__instance, __0, __1, __result);
+            CaptureHitFeedback(__instance, __0, __1, __result, shotId);
         }
     }
 
@@ -369,29 +384,57 @@ static partial class Hud
         Player target,
         DamageInfo d,
         EBodyPart part,
-        PlayerHitInfo result
+        PlayerHitInfo result,
+        ShotId shotId = null
     )
     {
         try
         {
-            long stamp = System.Diagnostics.Stopwatch.GetTimestamp();
-            Incoming(target, d);
-            if (local == null || (!Plugin.hits.Value && !Feedback.Enabled) || d == null || !target)
+            if (local == null || inRange)
+                return;
+            if (Plugin.compass.Value)
+                Incoming(target, d);
+            if (
+                (
+                    !Plugin.hits.Value
+                    && !Feedback.Enabled
+                    && !Plugin.damageNumbers.Value
+                    && !Plugin.targetVitals.Value
+                )
+                || d == null
+                || !target
+            )
             {
                 return;
             }
+            long stamp = System.Diagnostics.Stopwatch.GetTimestamp();
+            string shooter = d.Player?.iPlayer?.ProfileId;
+            if (d.DamageType != EDamageType.Bullet || shooter != local)
+                return;
+            bool ai = target.IsAI;
+            bool observedAi = !ai && IsObservedBot(target);
             if (
                 !HudRules.ShowShot(
                     local,
-                    d.Player?.iPlayer?.ProfileId,
-                    target.IsAI,
+                    shooter,
+                    ai,
                     target.IsYourPlayer,
                     d.DamageType == EDamageType.Bullet,
-                    result != null || d.Damage > 0 || d.DidArmorDamage > 0
+                    result != null || d.Damage > 0 || d.DidArmorDamage > 0,
+                    observedAi
                 )
             )
             {
                 return;
+            }
+            if (Plugin.damageNumbers.Value || Plugin.targetVitals.Value)
+                RecordTarget(target, d, part, result != null, shotId);
+            if (!Plugin.hits.Value && !Feedback.Enabled)
+                return;
+            if (observedAi && !loggedObservedHit)
+            {
+                loggedObservedHit = true;
+                Debug.Log("[Resonance HUD] Fika remote AI hit accepted");
             }
             bool deflected = d.DeflectedBy?.HasValue == true;
             bool armored =

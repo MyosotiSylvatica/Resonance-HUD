@@ -421,7 +421,7 @@ static partial class Hud
             fitted;
     }
 
-    static readonly ReadoutSlot[] slots = new ReadoutSlot[128];
+    static readonly ReadoutSlot[] slots = new ReadoutSlot[176];
     static int slotIndex;
     static Texture2D zeroIcon;
 

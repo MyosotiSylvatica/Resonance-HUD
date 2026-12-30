@@ -4,21 +4,40 @@
 
 ## Resonance HUD
 
-[1.4.2 changes · 更新日志](CHANGELOG.md)
+[1.4.3 changes · 更新日志](CHANGELOG.md)
 
 Keep Defaults next to the DLL. Use F12 → Panels for stow and idle fade settings.
 
 请保留 DLL 旁的 Defaults 文件夹。收枪渐隐和空闲隐藏可在 F12 的显示面板调整。
 
-**1.4.2** · [Build, test and verify](BUILD.md) · [MIT license](LICENSE)
+**1.4.3** · [Build, test and verify](BUILD.md) · [MIT license](LICENSE)
 
-**1.4.2** · [构建与验证](BUILD.md) · [MIT 许可证](LICENSE)
+**1.4.3** · [构建与验证](BUILD.md) · [MIT 许可证](LICENSE)
 
 **SPT 5.0.x · Client only · English / 中文 / Русский**
 
 Track your chamber, reload options and squad at a glance. Move the information you need into view and clear the center for aiming.
 
 查看膛内状态、可用备弹和小队动向。自由调整布局，为瞄准留出视野。独立客户端模组，无需服务端插件或通行证。
+
+F12 → Hit Feedback · Optional damage and target health start off. 命中反馈中的伤害和敌方血量默认关闭。
+
+### Gameplay · 实战演示
+
+**Target health & damage · 敌方血量与伤害**
+
+![Hit feedback](media/damage143.gif)
+
+> **Counter fixed in 1.4.3.** This earlier recording shows M855A1 ×52 from a 40-round magazine. The right-hand counter now counts each confirmed round once per target. Misses do not count.
+>
+> **右侧命中计数已在 1.4.3 修复。** 旧录像里 40 发弹匣出现了 M855A1 ×52。现在同一发子弹命中同一目标只计一次，脱靶不计。
+
+**Reload · 换弹** — Watch the magazine drop from 40 to 02 and return to 40. The partially used magazine moves into reserve.  
+弹匣从 40 发打到 02 发，换弹后回到 40 发，换下的余弹匣进入备弹栏。
+
+![Reload](media/reload143.gif)
+
+[Headshot · 爆头](media/01-headshot.gif) · [Stairs · 楼梯交火](media/02-stairs.gif) · [M67 · 手雷](media/03-boss-M67.gif)
 
 ### Quick start · 快速上手
 

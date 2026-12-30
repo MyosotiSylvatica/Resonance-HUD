@@ -328,8 +328,8 @@ static partial class Hud
             picture = a == null ? null : new NativePicture();
         }
 
-        public bool Paint(Rect slot, Shade shade) =>
-            picture != null && picture.Draw(source, slot, 1, part: shade, cartridge: true);
+        public bool Paint(Rect slot, Shade shade, float opacity = 1) =>
+            picture != null && picture.Draw(source, slot, opacity, part: shade, cartridge: true);
     }
 
     static readonly AmmoPicture loadedPicture = new();

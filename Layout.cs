@@ -23,7 +23,10 @@ public static partial class HudRules
         return held ? center : delta;
     }
 
-    public static int LayoutScale(int i) => i < 6 || i == 7 || i == 8 ? 85 : 100;
+    public static int LayoutScale(int i) =>
+        i is 14 or 16 or 17 ? 75
+        : i < 6 || i == 7 || i == 8 ? 85
+        : 100;
 
     public static float ShiftGroup(float delta, float start, float end, float limit) =>
         Math.Clamp(delta, Math.Min(0, -start), Math.Max(0, limit - end));
@@ -74,6 +77,10 @@ static partial class Hud
         float cs = (demo ? draftSize[6] : places[6].Size.Value) * .01f;
         Place(6, cx, H - 55 * cs, 600, 110);
         Place(7, sq.x, sq.y, 248, 244, false);
+        Place(14, cx + 157, cy, 210, 46);
+        Place(16, cx + 157, cy - 29, 210, 24);
+        Place(17, cx + 157, cy + 30, 210, 28);
+        Place(15, cx - 161, cy, 214, 176);
         Place(9, cx, cy, 42, 42);
         Place(10, cx, cy, 90, 90);
         Place(11, cx, H * 718 / 1080, 280, 82);
@@ -206,6 +213,29 @@ static partial class Hud
             if (demo && (Plugin.AllInPreview || aim.Value))
             {
                 DrawReticleAt(placed[9].center, placed[9].width / 42, 1);
+            }
+            if ((demo && Plugin.AllInPreview || damageNumbers.Value) && (demo || DamageVisible))
+            {
+                slotIndex = 128;
+                for (int j = 0; j < 3; j++)
+                {
+                    if ((demo ? draftDamageAlpha[j] : damageAlpha[j].Value) == 0)
+                        continue;
+                    Transform(
+                        j == 0 ? 16
+                        : j == 1 ? 14
+                        : 17
+                    );
+                    DrawDamageNumbers(demo, j);
+                    BattleUI.matrix = old;
+                }
+            }
+            if ((demo && Plugin.AllInPreview || targetVitals.Value) && (demo || TargetVisible))
+            {
+                Transform(15);
+                slotIndex = 142;
+                DrawTargetHealth(demo);
+                BattleUI.matrix = old;
             }
             if (demo && Plugin.AllInPreview || hits.Value)
             {

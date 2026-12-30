@@ -84,7 +84,8 @@ static partial class Hud
                     target.IsAI,
                     target.IsYourPlayer,
                     true,
-                    true
+                    true,
+                    IsObservedBot(target)
                 )
             )
             {

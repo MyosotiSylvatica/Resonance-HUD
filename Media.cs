@@ -9,7 +9,7 @@ namespace ResonanceHUD;
 
 public sealed partial class Plugin
 {
-    static readonly int[] textIds = { 0, 1, 2, 4, 3, 5, 8, 6, 7, 11 };
+    static readonly int[] textIds = { 0, 1, 2, 4, 3, 5, 8, 6, 7, 11, 14, 15, 16, 17 };
     static readonly string[] regionKeys =
     {
         "Health",
@@ -24,15 +24,21 @@ public sealed partial class Plugin
         "",
         "",
         "Kill",
+        "",
+        "",
+        "Damage numbers",
+        "Target health",
+        "Hit ammo",
+        "Armor damage",
     };
-    static readonly ConfigEntry<string>[] typePrefs = new ConfigEntry<string>[12],
+    static readonly ConfigEntry<string>[] typePrefs = new ConfigEntry<string>[18],
         soundPrefs = new ConfigEntry<string>[5];
     static readonly List<string> fonts = new(),
         audio = new();
     static readonly string mediaRoot = Path.GetDirectoryName(typeof(Plugin).Assembly.Location);
     static readonly string typeDir = Path.Combine(mediaRoot, "Fonts"),
         soundDir = Path.Combine(mediaRoot, "Sounds");
-    static readonly Font[] active = new Font[12];
+    static readonly Font[] active = new Font[18];
     static bool scan,
         apply,
         libraryReady,
@@ -44,7 +50,7 @@ public sealed partial class Plugin
     static GUIStyle example;
     static string filter = "";
     static readonly List<string> matches = new();
-    static readonly string[] applied = new string[12];
+    static readonly string[] applied = new string[18];
 
     static void FilterMediaList()
     {
@@ -374,9 +380,9 @@ public sealed partial class Plugin
         {
             if (
                 Button(
-                    24 + 149 * (j % 5),
-                    151 + j / 5 * 36,
-                    141,
+                    24 + (soundMode ? 149 : 106) * (j % (soundMode ? 5 : 7)),
+                    151 + j / (soundMode ? 5 : 7) * 36,
+                    soundMode ? 141 : 103,
                     soundMode ? SoundName(j) : PartName(textIds[j]),
                     j == (soundMode ? soundIndex : section)
                 )

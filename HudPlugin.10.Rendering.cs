@@ -682,6 +682,24 @@ static partial class Hud
 
     public static void DrawHudRepaint()
     {
+        if (!HasVisuals)
+            return;
+        var savedTint = BattleUI.color;
+        BattleUI.SceneOpacity = rangeAlpha;
+        try
+        {
+            DrawRepaintCore();
+        }
+        finally
+        {
+            BattleUI.SceneOpacity = 1;
+            if (inRange)
+                BattleUI.color = savedTint;
+        }
+    }
+
+    static void DrawRepaintCore()
+    {
         if (!BattleUI.Live)
         {
             DrawCombat();
@@ -785,7 +803,8 @@ static partial class Hud
                     DrawMuzzleReticle(cam, W, H, ref anchor);
                 }
             }
-            DrawStatusAndWeaponPanels(W, H, false);
+            if (VitalsEnabled || Plugin.weapon.Value || Plugin.grenades.Value)
+                DrawStatusAndWeaponPanels(W, H, false);
             DrawTacticalPanels(W, H, false, anchor);
         }
         catch (Exception e)

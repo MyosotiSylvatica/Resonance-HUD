@@ -11,7 +11,7 @@ public static partial class HudRules
 {
     public static bool ValidLayout(int[] v)
     {
-        if (v == null || v.Length != 50)
+        if (v == null || v.Length is not (50 or 56 or 65))
         {
             return false;
         }
@@ -30,6 +30,13 @@ public static partial class HudRules
                 return false;
             }
         }
+        if (v.Length == 65)
+            for (int a = 62; a < 65; a++)
+                if (v[a] is < 0 or > 100)
+                    return false;
+        for (int p = 50; p < Math.Min(v.Length, 62); p += 3)
+            if (v[p] is < -1 or > 10000 || v[p + 1] is < -1 or > 10000 || v[p + 2] is < 50 or > 200)
+                return false;
         return v[42] is 0 or 1
             && v[43] is 0 or 1
             && v[44] is >= 0 and <= 300
@@ -51,12 +58,12 @@ public static partial class HudRules
             return null;
         }
         var parts = input.Substring(6).Trim().Split(',');
-        if (parts.Length != 50)
+        if (parts.Length is not (50 or 56 or 65))
         {
             return null;
         }
-        var result = new int[50];
-        for (int i = 0; i < 50; i++)
+        var result = new int[parts.Length];
+        for (int i = 0; i < parts.Length; i++)
         {
             if (
                 !int.TryParse(
@@ -108,12 +115,20 @@ public sealed partial class Plugin
 
     static int[] CaptureLayoutDraft()
     {
-        var v = new int[50];
+        var v = new int[65];
+        Array.Copy(draftDamageAlpha, 0, v, 62, 3);
         for (int i = 0; i < 14; i++)
         {
             v[i * 3] = draftX[i];
             v[i * 3 + 1] = draftY[i];
             v[i * 3 + 2] = draftSize[i];
+        }
+        for (int i = 14; i < places.Length; i++)
+        {
+            int p = i * 3 + 8;
+            v[p] = draftX[i];
+            v[p + 1] = draftY[i];
+            v[p + 2] = draftSize[i];
         }
         v[42] = draftSnap ? 1 : 0;
         v[43] = draftFlip ? 1 : 0;
@@ -138,6 +153,22 @@ public sealed partial class Plugin
             draftY[i] = v[i * 3 + 1];
             draftSize[i] = v[i * 3 + 2];
         }
+        for (int i = 14; i < places.Length; i++)
+        {
+            int p = i * 3 + 8;
+            if (p >= v.Length)
+            {
+                ResetPlace(i);
+                continue;
+            }
+            draftX[i] = v[p];
+            draftY[i] = v[p + 1];
+            draftSize[i] = v[p + 2];
+        }
+        if (v.Length == 65)
+            Array.Copy(v, 62, draftDamageAlpha, 0, 3);
+        else
+            Array.Fill(draftDamageAlpha, 100);
         draftSnap = v[42] != 0;
         draftFlip = v[43] != 0;
         marginLeft = v[44];
@@ -153,12 +184,14 @@ public sealed partial class Plugin
 
     static void LoadLayoutDraft()
     {
-        for (int i = 0; i < 14; i++)
+        for (int i = 0; i < places.Length; i++)
         {
             draftX[i] = places[i].X.Value;
             draftY[i] = places[i].Y.Value;
             draftSize[i] = places[i].Size.Value;
         }
+        for (int j = 0; j < 3; j++)
+            draftDamageAlpha[j] = damageAlpha[j].Value;
         draftSnap = snapLayout.Value;
         draftFlip = flipCompass.Value;
         guide = guideConfig.Value;
@@ -180,12 +213,14 @@ public sealed partial class Plugin
         try
         {
             settingsFile.SaveOnConfigSet = false;
-            for (int i = 0; i < 14; i++)
+            for (int i = 0; i < places.Length; i++)
             {
                 places[i].X.Value = draftX[i];
                 places[i].Y.Value = draftY[i];
                 places[i].Size.Value = draftSize[i];
             }
+            for (int j = 0; j < 3; j++)
+                damageAlpha[j].Value = draftDamageAlpha[j];
             snapLayout.Value = draftSnap;
             flipCompass.Value = draftFlip;
             guideConfig.Value = guide;
@@ -231,7 +266,7 @@ public sealed partial class Plugin
         }
         else
         {
-            for (int i = 0; i < 14; i++)
+            for (int i = 0; i < places.Length; i++)
             {
                 ResetPlace(i);
                 if (n == 2)

@@ -44,7 +44,70 @@ static partial class Hud
             }
         }
         activeHooks.Clear();
+        feedbackMask = -1;
         patched = false;
+    }
+
+    static bool hasFika;
+    static int feedbackMask = -1;
+
+    static void SetHook<T>(bool needed)
+        where T : ModulePatch, new()
+    {
+        for (int i = 0; i < activeHooks.Count; i++)
+        {
+            if (activeHooks[i] is not T)
+                continue;
+            if (!needed)
+            {
+                try
+                {
+                    activeHooks[i].Disable();
+                    activeHooks.RemoveAt(i);
+                }
+                catch (Exception e)
+                {
+                    Plugin.Warn(e);
+                }
+            }
+            return;
+        }
+        if (needed)
+            Install<T>();
+    }
+
+    // Keep shared patches while any consumer is enabled. Never patch on a shot callback.
+    static void SyncFeedbackHooks()
+    {
+        int mask = HudRules.FeedbackMask(
+            Plugin.hits.Value,
+            Feedback.Enabled,
+            Plugin.compass.Value,
+            Plugin.markers.Value,
+            Plugin.targetVitals.Value,
+            Plugin.damageNumbers.Value
+        );
+        if (mask == feedbackMask)
+            return;
+        feedbackMask = mask;
+        bool events = (mask & 1) != 0,
+            shots = (mask & 2) != 0,
+            pins = (mask & 4) != 0;
+        SetHook<KillHook>(events);
+        SetHook<ArmorHook>(events);
+        SetHook<BaseShot>(shots);
+        SetHook<BaseDamage>(shots);
+        SetHook<TeamFire>(pins);
+        if (!hasFika)
+            return;
+        SetHook<RemoteFire>(pins);
+        SetHook<FikaShot>(shots);
+        SetHook<FikaDamage>(shots);
+        SetHook<ObservedShot>(shots);
+        if (clientShotMethod != null)
+            SetHook<ObservedClientShot>(shots);
+        SetHook<ObservedDamage>(shots);
+        SetHook<ObservedDeathPart>(events);
     }
 
     static Type managerType;
@@ -84,19 +147,35 @@ static partial class Hud
         Install<FirePanel>();
         Install<Message>();
         Install<Optic>();
-        Install<ArmorHook>();
-        Install<KillHook>();
+
         var fika = Type.GetType("Fika.Core.Main.Players.FikaPlayer, Fika.Core", false);
-        Install<TeamFire>();
-        Install<BaseShot>();
-        Install<BaseDamage>();
+        hasFika = fika != null;
+        clientShotMethod = null;
         if (fika != null)
         {
-            Install<RemoteFire>();
-            Install<FikaShot>();
-            Install<FikaDamage>();
-            Install<ObservedShot>();
-            Install<ObservedDamage>();
+            var observed = Type.GetType("Fika.Core.Main.Players.ObservedPlayer, Fika.Core", false);
+            if (observed != null)
+                clientShotMethod = AccessTools.DeclaredMethod(
+                    observed,
+                    "ApplyClientShot",
+                    new[]
+                    {
+                        typeof(DamageInfo),
+                        typeof(EBodyPart),
+                        typeof(EBodyPartColliderType),
+                        typeof(EArmorPlateCollider),
+                        typeof(ShotId),
+                    }
+                );
+            observedAiField = fika.GetField(
+                "IsObservedAI",
+                BindingFlags.Instance | BindingFlags.Public
+            );
+            if (observedAiField?.FieldType != typeof(bool))
+            {
+                observedAiField = null;
+                Debug.LogWarning("[Resonance HUD] Fika observed AI flag unavailable");
+            }
         }
     }
 
@@ -233,6 +312,15 @@ static partial class Hud
             }
             try
             {
+                if (
+                    Plugin.damageNumbers.Value
+                    && __1 != null
+                    && (
+                        __instance.Pointer == gunController
+                        || me && me.HandsController?.Pointer == __instance.Pointer
+                    )
+                )
+                    RememberAmmo(__1);
                 if (__instance.Pointer == gunController && !inGL && Plugin.aim.Value)
                 {
                     reticleShotAt = Time.unscaledTime;
@@ -516,7 +604,13 @@ static partial class Hud
             AccessTools.DeclaredMethod(typeof(BaseStatisticsManager), "OnEnemyKill");
 
         [PatchPrefix]
-        static void Prefix(BaseStatisticsManager __instance, DamageInfo __0, out KillSample __state)
+        static void Prefix(
+            BaseStatisticsManager __instance,
+            DamageInfo __0,
+            EBodyPart __2,
+            string __6,
+            out KillSample __state
+        )
         {
             __state = default;
             if (!Plugin.MainThread)
@@ -526,6 +620,11 @@ static partial class Hud
             try
             {
                 BeforeKill(__instance, __0, out __state);
+                if (__state != null)
+                {
+                    __state.part = __2;
+                    __state.profile = __6;
+                }
             }
             catch (Exception e)
             {
@@ -639,7 +738,8 @@ static partial class Hud
             Player __instance,
             DamageInfo __0,
             EBodyPart __1,
-            PlayerHitInfo __result
+            PlayerHitInfo __result,
+            ShotId __4
         )
         {
             if (!Plugin.MainThread)
@@ -648,7 +748,7 @@ static partial class Hud
             }
             try
             {
-                RecordShot(__instance, __0, __1, __result);
+                RecordShot(__instance, __0, __1, __result, __4);
             }
             catch (Exception e)
             {
@@ -711,7 +811,8 @@ static partial class Hud
             Player __instance,
             DamageInfo __0,
             EBodyPart __1,
-            PlayerHitInfo __result
+            PlayerHitInfo __result,
+            ShotId __4
         )
         {
             if (!Plugin.MainThread)
@@ -720,7 +821,7 @@ static partial class Hud
             }
             try
             {
-                RecordShot(__instance, __0, __1, __result);
+                RecordShot(__instance, __0, __1, __result, __4);
             }
             catch (Exception e)
             {
@@ -762,6 +863,70 @@ static partial class Hud
         }
     }
 
+    // Fika supplies the fatal body part separately from the local shot callbacks.
+    sealed class ObservedDeathPart : ModulePatch
+    {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(
+                Type.GetType("Fika.Core.Main.Players.ObservedPlayer, Fika.Core", true),
+                "SetAggressorData"
+            );
+
+        [PatchPostfix]
+        static void Postfix(Player __instance, EBodyPart __1)
+        {
+            if (!Plugin.MainThread)
+                return;
+            try
+            {
+                if (__instance.LastAggressor?.IsYourPlayer == true)
+                    syncedDeath = (__instance.ProfileId, __1, Time.unscaledTime);
+            }
+            catch (Exception e)
+            {
+                Plugin.Warn(e);
+            }
+        }
+    }
+
+    static MethodInfo clientShotMethod;
+
+    // Fika dispatches client shots directly, bypassing both ApplyShot overrides.
+    sealed class ObservedClientShot : ModulePatch
+    {
+        static bool logged;
+
+        protected override MethodBase GetTargetMethod() => clientShotMethod;
+
+        [PatchPostfix]
+        static void Postfix(
+            Player __instance,
+            DamageInfo __0,
+            EBodyPart __1,
+            PlayerHitInfo __result,
+            ShotId __4
+        )
+        {
+            if (!Plugin.MainThread || __result == null)
+                return;
+            try
+            {
+                RecordShot(__instance, __0, __1, __result, __4);
+                if (!logged)
+                {
+                    logged = true;
+                    bool mine = local != null && __0.Player?.iPlayer?.ProfileId == local;
+                    bool bot = __instance.IsAI || IsObservedBot(__instance);
+                    Debug.Log($"[Resonance HUD] ApplyClientShot local={mine} bot={bot}");
+                }
+            }
+            catch (Exception e)
+            {
+                Plugin.Warn(e);
+            }
+        }
+    }
+
     sealed class ObservedShot : ModulePatch
     {
         protected override MethodBase GetTargetMethod() =>
@@ -783,7 +948,8 @@ static partial class Hud
             Player __instance,
             DamageInfo __0,
             EBodyPart __1,
-            PlayerHitInfo __result
+            PlayerHitInfo __result,
+            ShotId __4
         )
         {
             if (!Plugin.MainThread)
@@ -792,7 +958,7 @@ static partial class Hud
             }
             try
             {
-                RecordShot(__instance, __0, __1, __result);
+                RecordShot(__instance, __0, __1, __result, __4);
             }
             catch (Exception e)
             {

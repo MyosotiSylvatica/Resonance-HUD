@@ -1456,14 +1456,52 @@ public static partial class HudRules
     public static float Offset(float heading, float target) =>
         ((target - heading) % 360 + 540) % 360 - 180;
 
+    public static int FeedbackMask(
+        bool hits,
+        bool audio,
+        bool compass,
+        bool markers,
+        bool health,
+        bool damage
+    )
+    {
+        bool events = hits || audio;
+        return (events ? 1 : 0)
+            | (events || compass || health || damage ? 2 : 0)
+            | (compass && markers ? 4 : 0);
+    }
+
+    public static float RangeFade(float alpha, bool usingRange, float delta) =>
+        Math.Clamp(alpha + Math.Max(0, delta) * (usingRange ? 1f / .16f : -1f / .24f), 0f, 1f);
+
+    // Ignore fragment indices: one round can hit several body colliders.
+    public static bool NewImpact(
+        System.Collections.Generic.HashSet<string> rounds,
+        string ammoId,
+        int frame,
+        int fireIndex
+    )
+    {
+        if (rounds.Count >= 1024)
+            rounds.Clear();
+        return rounds.Add(string.IsNullOrEmpty(ammoId) ? "#" + frame + "/" + fireIndex : ammoId);
+    }
+
     public static bool ShowShot(
         string local,
         string shooter,
         bool ai,
         bool self,
         bool bullet,
-        bool result
-    ) => !string.IsNullOrEmpty(local) && local == shooter && ai && !self && bullet && result;
+        bool result,
+        bool observedAi = false
+    ) =>
+        !string.IsNullOrEmpty(local)
+        && local == shooter
+        && (ai || observedAi)
+        && !self
+        && bullet
+        && result;
 
     public static bool Squad(string mine, string other, bool ai, bool self) =>
         !ai && !self && !string.IsNullOrWhiteSpace(mine) && mine != "0" && mine == other;

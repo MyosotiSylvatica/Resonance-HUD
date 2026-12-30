@@ -32,6 +32,7 @@ public sealed partial class Plugin
     static Vector2 pointer;
     internal static bool LiveEditor => expanded && fullscreen;
     internal static bool AllInPreview => sectionTab == 1;
+    internal static bool PreviewingAmmo => expanded && AllInPreview;
 
     static void OpenStudio()
     {
@@ -261,6 +262,7 @@ public sealed partial class Plugin
         SwitchSection(i);
     }
 
+    const int DamagePaletteSection = 40;
     static int pendingTab;
 
     static void SwitchSection(int i)
@@ -277,6 +279,9 @@ public sealed partial class Plugin
             expanded = false;
             return;
         }
+        bool openDamageColors = i == DamagePaletteSection;
+        if (openDamageColors)
+            i = 4;
         sectionTab = i;
         if (i == 1 || i == 0)
         {
@@ -286,7 +291,7 @@ public sealed partial class Plugin
         {
             2 => 1,
             3 => 8,
-            4 => 9,
+            4 => openDamageColors ? 6 : 9,
             _ => 7,
         };
         soundMode = i == 3;
@@ -548,7 +553,7 @@ public sealed partial class Plugin
         if (!full)
         {
             int count = 0;
-            for (int i = 0; i < 14; i++)
+            for (int i = 0; i < places.Length; i++)
             {
                 if (IsSelected(i))
                 {
@@ -672,7 +677,7 @@ public sealed partial class Plugin
             }
             if (edit && Painting)
             {
-                for (int i = 0; i < 14; i++)
+                for (int i = 0; i < places.Length; i++)
                 {
                     var b = Hud.placed[i];
                     var r = new Rect(
@@ -1134,7 +1139,7 @@ public sealed partial class Plugin
             CaptureUndoState();
             float lo = W,
                 hi = 0;
-            for (int j = 0; j < 14; j++)
+            for (int j = 0; j < places.Length; j++)
             {
                 if (IsSelected(j))
                 {
@@ -1142,7 +1147,7 @@ public sealed partial class Plugin
                     hi = Math.Max(hi, Hud.placed[j].xMax);
                 }
             }
-            for (int j = 0; j < 14; j++)
+            for (int j = 0; j < places.Length; j++)
             {
                 if (IsSelected(j))
                 {
@@ -1160,7 +1165,7 @@ public sealed partial class Plugin
         )
         {
             CaptureUndoState();
-            for (int j = 0; j < 14; j++)
+            for (int j = 0; j < places.Length; j++)
             {
                 if (IsSelected(j))
                 {
@@ -1171,6 +1176,62 @@ public sealed partial class Plugin
 
         FillUi(65, 855, 418, 91, C(0x121b1e));
         FillUi(65, 855, 3, 91, Gold);
+        if (i is 14 or 15 or 16 or 17)
+        {
+            int j =
+                i == 16 ? 0
+                : i == 14 ? 1
+                : 2;
+            if (i != 15)
+            {
+                var currentAlpha = draftDamageAlpha[j];
+                DrawText(
+                    80,
+                    858,
+                    260,
+                    32,
+                    Localize("Opacity", "不透明度", "Непрозрачность") + "  " + currentAlpha + "%",
+                    17,
+                    Paper
+                );
+                int opacity = Mathf.RoundToInt(
+                    GUI.HorizontalSlider(new Rect(80, 906, 235, 24), currentAlpha, 0, 100)
+                );
+                if (currentAlpha != opacity)
+                {
+                    if (!editingOpacity)
+                        CaptureUndoState();
+                    editingOpacity = true;
+                    draftDamageAlpha[j] = opacity;
+                }
+                if (GUIUtility.hotControl == 0)
+                    editingOpacity = false;
+            }
+            else
+                DrawText(
+                    80,
+                    865,
+                    250,
+                    62,
+                    Localize("Health colors", "各部位受伤配色", "Цвета здоровья"),
+                    17,
+                    Paper
+                );
+            if (
+                DrawButton(
+                    new Rect(332, 875, 139, 47),
+                    Localize("Colors", "调整配色", "Цвета"),
+                    false,
+                    17
+                )
+            )
+            {
+                CommitTint();
+                chosen = (int)(i == 15 ? Shade.HealthyPart : Shade.HitAmmo + j);
+                NavigateToSection(DamagePaletteSection);
+            }
+            return;
+        }
         if (i == 6)
         {
             DrawText(
@@ -1240,12 +1301,23 @@ public sealed partial class Plugin
     static bool sliding;
     static GUIStyle nameStyle;
 
+    internal static readonly ConfigEntry<int>[] damageAlpha = new ConfigEntry<int>[3];
+    static bool editingOpacity;
+    internal static readonly int[] draftDamageAlpha = { 100, 100, 100 };
+    static int firstPanelRow;
+
     static void PanelTools()
     {
+        const int visibleRows = 15;
+        const int rowHeight = 42;
+        const int top = 207;
         int row = 0;
         void Switch(string label, ConfigEntry<bool> entry)
         {
-            if (UiSwitch(207 + row++ * 42, label, entry.Value))
+            int slot = row++ - firstPanelRow;
+            if (slot < 0 || slot >= visibleRows)
+                return;
+            if (UiSwitch(top + slot * rowHeight, label, entry.Value))
             {
                 entry.Value = !entry.Value;
                 fullscreen = false;
@@ -1270,6 +1342,26 @@ public sealed partial class Plugin
         Switch(PartName(9), aim);
         Switch(Localize("Hit and kill", "命中与击杀", "Попадания и убийства"), hits);
         Switch(Localize("Overlay rendering", "Overlay 渲染", "Рендеринг Overlay"), overlayTest);
+        Switch(Localize("Hideout range HUD", "藏身处靶场测试 HUD", "HUD в тире"), rangeTest);
+        if (row > visibleRows)
+        {
+            const int height = visibleRows * rowHeight;
+            int limit = row - visibleRows;
+            var e = Event.current;
+            var viewport = new Rect(40, top, 470, height);
+            if (GUI.enabled && e.type == EventType.ScrollWheel && viewport.Contains(pointer))
+            {
+                if (e.delta.y != 0)
+                    firstPanelRow = Mathf.Clamp(firstPanelRow + (e.delta.y > 0 ? 1 : -1), 0, limit);
+                e.Use();
+            }
+            float thumb = height * (float)visibleRows / row;
+            float offset = (height - thumb) * firstPanelRow / limit;
+            FillUi(495, top, 4, height, Line);
+            FillUi(495, top + offset, 4, thumb, Ice);
+            if (ButtonPressed(new Rect(486, top, 22, height)))
+                firstPanelRow = pointer.y < top + height / 2 ? 0 : limit;
+        }
         void All(bool visible)
         {
             foreach (
@@ -1291,6 +1383,8 @@ public sealed partial class Plugin
             {
                 cfg.Value = visible;
             }
+            if (!visible)
+                targetVitals.Value = damageNumbers.Value = false;
             weapon.Value = true;
             fullscreen = false;
         }
@@ -1355,6 +1449,31 @@ public sealed partial class Plugin
         {
             Page(1, Localize("Hit and kill feedback", "命中与击杀反馈", "Попадания и убийства"));
             Page(4, Localize("Reticle", "准星样式", "Прицел"));
+            if (UiSwitch(393, Localize("Damage numbers", "伤害数字", "Урон"), damageNumbers.Value))
+                damageNumbers.Value = !damageNumbers.Value;
+            if (
+                UiSwitch(
+                    448,
+                    Localize("Accumulate per target", "按目标累计伤害", "Сумма по цели"),
+                    sumDamage.Value
+                )
+            )
+                sumDamage.Value = !sumDamage.Value;
+            if (UiSwitch(503, PartName(15), targetVitals.Value))
+                targetVitals.Value = !targetVitals.Value;
+            TextUi(
+                new Rect(65, 566, 418, 138),
+                Localize(
+                    "Off by default. Edit position, scale and fonts in Layout. Turn off accumulation for single hits.",
+                    "默认关闭。关闭累计即为单发。布局编辑可单独调整命中弹药、肉伤、甲伤的位置、字体与不透明度。外观配色中可调整受伤颜色。",
+                    "Настройте размер, шрифт и позицию в редакторе."
+                ),
+                17,
+                Muted,
+                Left,
+                false,
+                true
+            );
         }
         if (sectionTab == 3)
         {
@@ -1467,7 +1586,7 @@ public sealed partial class Plugin
         }
         if (menu)
         {
-            int total = names ? layouts.Count + 4 : 14;
+            int total = names ? layouts.Count + 4 : places.Length;
             firstRow = Math.Clamp(firstRow, 0, Math.Max(0, total - 10));
             for (int j = 0; j < 10 && j + firstRow < total; j++)
             {

@@ -113,8 +113,13 @@ static partial class Hud
     static FeedbackTiming hitTiming,
         killTiming;
 
+    static (string profile, EBodyPart part, float time) syncedDeath;
+    static int killPartLogs;
+
     sealed class KillSample
     {
+        internal string profile;
+        internal EBodyPart part = EBodyPart.Common;
         internal long stamp;
         internal int victims;
         internal string weapon;
@@ -200,7 +205,24 @@ static partial class Hud
             {
                 return;
             }
-            killHead = victim.BodyPart == EBodyPart.Head;
+            var fatal = __state.part;
+            bool matched =
+                !string.IsNullOrEmpty(__state.profile)
+                && syncedDeath.profile == __state.profile
+                && Time.unscaledTime - syncedDeath.time is >= 0 and < 1f;
+            if (matched)
+            {
+                if (syncedDeath.part != EBodyPart.Common)
+                    fatal = syncedDeath.part;
+                syncedDeath = default;
+            }
+            if (fatal == EBodyPart.Common)
+                fatal = victim.BodyPart;
+            killHead = fatal == EBodyPart.Head;
+            if (killPartLogs++ < 8)
+                Debug.Log(
+                    $"[Resonance HUD] Kill part event={__state.part} stats={victim.BodyPart} synced={matched} final={fatal}"
+                );
             killTitle = RecordedFaction(victim);
             string weapon = __state.weapon;
             if (
