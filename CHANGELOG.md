@@ -1,3 +1,23 @@
+## Resonance HUD 1.4.2
+
+### English
+
+- **Hit and kill sounds.** Fixed a case where F12 previews worked but combat sounds went silent after loading a raid. WAV files are decoded directly. The HUD warms clips one at a time on raid entry and restores unreadable samples from memory before playback. Changing fonts no longer reloads sounds.
+- **Squad markers while aiming.** Magnified scopes use the optic camera inside the lens and the main camera outside. Markers fade near the rim. Small lens movements are smoothed and switching magnification resets the filter.
+- **Weapon HUD visibility.** In F12 → Panels, fade the weapon, grenade and magnification displays when stowing a weapon (on by default), or hide them after 5 seconds of inactivity (off by default). Firing, reloading, switching weapons, aiming or changing zoom brings them back in about 90 ms. Vitals and the compass stay visible.
+- **Ammo.** Mounted weapons, revolvers, single and double barrels, and underbarrel launchers now use the same downward count animation. Loose reserves follow individual inserts. Finishing or interrupting a reload reconciles the display with accessible ammo in pockets and the rig. This changes only the HUD.
+- **Fonts.** Select a text element in the layout editor to search, preview and reset its font in either layout mode. Font choices save automatically.
+- **Install.** Close the game and extract BepInEx into the client folder. Keep Defaults beside ResonanceHUD.dll. Custom audio and fonts go in Sounds and Fonts. Fika is optional.
+
+### 中文
+
+- **命中与击杀音效**　修复 F12 试听正常、进战局后无声的问题。直接解码 WAV，进局后分帧预加载，播放前发现采样失效会从内存恢复。调整字体不再触发音效重载。
+- **开镜队友角标**　倍率镜内外分别使用瞄具相机和主相机定位。角标靠近镜框时渐隐，轻微晃动会平滑处理，切换倍率时重新校准。
+- **武器栏显隐**　F12 → 显示面板新增两个独立开关。收枪渐隐默认开启，空闲 5 秒隐藏默认关闭。开火、换弹、切枪、开镜或切换倍率后，武器、手雷和倍率栏约 90 毫秒恢复。生命状态与罗盘保持可见。
+- **弹药显示**　固定武器、转轮、单管和双管武器、下挂榴弹统一使用数字下滚动画。逐发装填时同步扣减显示的备弹，完成或中断后重新核对口袋和胸挂。仅影响 HUD。
+- **区块字体**　在布局编辑器选中文字区块，即可搜索、预览和恢复默认字体。窗口和全屏布局均可使用，字体选择自动保存。
+- **安装**　关闭游戏，将 BepInEx 解压至客户端根目录。保留 DLL 旁的 Defaults 文件夹。自定义音效和字体分别放在 Sounds 和 Fonts 中。无需安装 Fika。
+
 ## 1.3.3 · HUD editor, combat feedback and reproducible builds
 Changes since the public 1.1.5 release. Intermediate test builds are grouped here.
 
@@ -338,4 +358,3 @@ Fika compatibility is unverified. Please share feedback and bug reports in the c
 Fika 联机兼容性待验证。欢迎在评论区提出建议或反馈问题。
 
 </details>
-

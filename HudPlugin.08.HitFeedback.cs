@@ -272,7 +272,7 @@ static partial class Hud
         if (!still && played != step)
         {
             played = step;
-            Feedback.QueueSound(kind == 8 ? 4 : HudRules.Cue(kind));
+            Feedback.Preview(kind == 8 ? 4 : HudRules.Cue(kind));
         }
         // The adjustment pane magnifies the selected element within its available space.
         float zoom = edit == 1 ? .86f : .65f;

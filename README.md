@@ -4,9 +4,15 @@
 
 ## Resonance HUD
 
-**1.3.3 source review** · [Build, test and verify](BUILD.md) · [MIT license](LICENSE)
+[1.4.2 changes · 更新日志](CHANGELOG.md)
 
-**1.3.3 源码整理** · [构建与验证](BUILD.md) · [MIT 许可证](LICENSE)
+Keep Defaults next to the DLL. Use F12 → Panels for stow and idle fade settings.
+
+请保留 DLL 旁的 Defaults 文件夹。收枪渐隐和空闲隐藏可在 F12 的显示面板调整。
+
+**1.4.2** · [Build, test and verify](BUILD.md) · [MIT license](LICENSE)
+
+**1.4.2** · [构建与验证](BUILD.md) · [MIT 许可证](LICENSE)
 
 **SPT 5.0.x · Client only · English / 中文 / Русский**
 
@@ -71,4 +77,3 @@ The animations are offline previews. Live Fika extraction, scope alignment and p
 动图为离线示意。Fika 撤离、倍镜定位及性能仍需实测。欢迎附上版本、地图、主客机身份和复现步骤。
 
 [Full changelog · 完整更新记录](CHANGELOG.md) · [All releases · 历史版本](https://github.com/MyosotiSylvatica/Resonance-HUD/releases)
-

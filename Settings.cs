@@ -536,7 +536,7 @@ public sealed partial class Plugin
                     + (Feedback.Enabled ? Feedback.Status : Localize("Muted", "静音", "Без звука"))
             );
             int vol = Mathf.RoundToInt(
-                GUI.HorizontalSlider(new Rect(408, 327, 350, 21), volume.Value, 0, 100)
+                GUI.HorizontalSlider(new Rect(408, 327, 350, 21), volume.Value, 0, 400)
             );
             if (vol != volume.Value)
             {
@@ -1201,7 +1201,7 @@ public sealed partial class Plugin
             }
         }
 
-        if (e.type == EventType.KeyDown)
+        if (e.type == EventType.KeyDown && GUI.GetNameOfFocusedControl() != "HudFontSearch")
         {
             int dx =
                 e.keyCode == KeyCode.LeftArrow ? -1

@@ -57,6 +57,11 @@ static partial class Hud
         Array.Clear(liveMotion, 0, liveMotion.Length);
         zeroWeapon = IntPtr.Zero;
         zeroMeters = zeroDir = 0;
+        handFade = default;
+        stowed = lastAds = grenadeHeld = false;
+        lastHands = IntPtr.Zero;
+        emptyHandsSince = -1;
+        WakeWeapon();
         Feedback.ClearPendingSounds();
         ResetReticleState();
         pulseAt = armorTime = selfTime = -10;
@@ -220,7 +225,8 @@ static partial class Hud
         ReadWeight(player);
         try
         {
-            ReadGrenades(player);
+            if (!stowed || !Plugin.stowFade.Value)
+                ReadGrenades(player);
         }
         catch (Exception ex)
         {
@@ -241,9 +247,31 @@ static partial class Hud
         }
     }
 
+    static HudRules.HandFade handFade;
+    static bool stowed,
+        lastAds,
+        grenadeHeld;
+    static float lastUse,
+        emptyHandsSince = -1;
+    static IntPtr lastHands;
+
+    static void WakeWeapon() => lastUse = Time.unscaledTime;
+
+    static float HandOpacity
+    {
+        get
+        {
+            float t = Time.unscaledTime;
+            return handFade.Sample(
+                t,
+                stowed && Plugin.stowFade.Value,
+                Plugin.idleFade.Value && !grenadeHeld && t - lastUse >= 5
+            );
+        }
+    }
+
     static void ReadEquippedItem(Player player)
     {
-        gun = "";
         var mount =
             Plugin.weapon.Value && player.MovementContext?.IsStationaryWeaponInHands == true
                 ? player.MovementContext.StationaryWeapon
@@ -257,14 +285,53 @@ static partial class Hud
         var stationary =
             mount?.Item?.TryCast<Weapon>()
             ?? (heldWeapon?.IsStationaryWeapon == true ? heldWeapon : null);
+        bool ads = IsAimingDownSights();
+        var handId = hands?.Pointer ?? IntPtr.Zero;
+        bool occupied =
+            !mount
+            && stationary == null
+            && !holdingGrenade
+            && heldWeapon == null
+            && (Plugin.weapon.Value || held?.TryCast<Weapon>() == null);
+        if (!occupied)
+            emptyHandsSince = -1;
+        else if (emptyHandsSince < 0)
+            emptyHandsSince = now;
+        bool away =
+            occupied
+            && (
+                stowed
+                || held != null
+                || now - emptyHandsSince > .45f
+                || hands?.TryCast<Player.MedsController>() != null
+            );
+        if (
+            ads != lastAds
+            || lastHands != handId
+            || stowed != away
+            || grenadeHeld != holdingGrenade
+        )
+            WakeWeapon();
+        lastAds = ads;
+        lastHands = handId;
+        grenadeHeld = holdingGrenade;
+        stowed = away;
+        if (Plugin.stowFade.Value && occupied)
+        {
+            // Preserve the last complete snapshot through the empty-hands handoff.
+            liveMagazine = null;
+            gunController = IntPtr.Zero;
+            return;
+        }
+        gun = "";
         if (!mount && stationary == null)
         {
             mountedIndicator = default;
+            mountedKey = IntPtr.Zero;
         }
         if (mount || stationary != null)
         {
             carry = default;
-            ResetWeaponAnimation();
             ReadMountedWeapon(stationary, mount);
         }
         else if (heldWeapon is { } item)
@@ -308,13 +375,18 @@ static partial class Hud
             capacity = magazine?.MaxCount ?? (detachable ? 0 : (item.Chambers?.Length ?? 0));
             gun = DisplayName(item, "—");
             caliber = HudRules.Caliber(item.AmmoCaliber);
-            if (mode is Feed.Signal or Feed.Barrel or Feed.Cylinder or Feed.Disposable)
-            {
-                SampleAmmoCount(sampled, sameMag);
-            }
+
+            if (
+                loading
+                || magSwap
+                || looseAction
+                || !sameMag && magazine != null && mode == Feed.Magazine
+            )
+                WakeWeapon();
             if (mode == Feed.Signal)
             {
-                rounds = capacity = 0;
+                SampleAmmoCount(0, false);
+                capacity = 0;
                 liveMagazine = null;
                 emptyAmmo = chamberBonus = false;
                 ammo = "—";
@@ -322,7 +394,6 @@ static partial class Hud
             else if (mode is Feed.Barrel or Feed.Cylinder or Feed.Disposable)
             {
                 chamberBonus = false;
-                emptyAmmo = rounds == 0;
                 ammo = "—";
                 try
                 {
@@ -330,6 +401,8 @@ static partial class Hud
                         player,
                         item,
                         magazine,
+                        sampled,
+                        loading,
                         mode == Feed.Cylinder
                             ? magazine.TryCast<CylinderMagazine>().Camoras.Length
                             : item.Chambers.Length
@@ -338,17 +411,26 @@ static partial class Hud
                 catch (Exception e)
                 {
                     ForgetLauncher();
+                    SampleAmmoCount(sampled, false);
+                    emptyAmmo = rounds == 0;
                     WarnMotion(e);
                 }
             }
             else
             {
+                int previousCount = rounds;
+                int priorLoaded = previousCount + (chamberBonus ? 1 : 0);
+                bool topUp =
+                    sameMag && CellRow && !inGL && (loading || looseAction && now < actionGrace);
+                TrackStock(topUp, priorLoaded);
                 if (
-                    (mode != Feed.Magazine || looseAction || HudRules.ShotShell(caliber))
+                    !reserveProgress.Active
+                    && (mode != Feed.Magazine || looseAction || HudRules.ShotShell(caliber))
                     && now >= nextShells
                 )
                 {
                     ScanShells(player, item);
+                    TrackStock(topUp, priorLoaded);
                 }
                 var chambers = item.Chambers;
                 hasChamber = chambers?.Length == 1;
@@ -383,6 +465,22 @@ static partial class Hud
                     sampled = cycle.VisibleCount(rounds, sampled, loading);
                 }
                 SampleAmmoCount(sampled, sameMag);
+                if (reserveProgress.Active)
+                {
+                    int added = reserveProgress.Advance(
+                        rounds + (chamberBonus ? 1 : 0),
+                        reserveEvents
+                    );
+                    if (added > 0)
+                    {
+                        // A staged insert may precede the physical magazine update.
+                        var tip =
+                            magazine != null && magazine.Count > previousCount
+                                ? magazine.Cartridges?.Last?.TryCast<Ammo>()
+                                : null;
+                        ConsumeStock(added, tip?.StringTemplateId);
+                    }
+                }
                 if (hasChamber)
                 {
                     live = chamberBonus;
@@ -464,6 +562,7 @@ static partial class Hud
             {
                 ResetRaidState();
                 world = activeWorld;
+                Feedback.RaidStarted();
             }
             me = player;
             local = player.ProfileId;
@@ -486,10 +585,20 @@ static partial class Hud
     }
 
     static HudRules.MountedIndicator mountedIndicator;
+    static IntPtr mountedKey,
+        mountedBelt;
     static bool mountWarning;
 
     static void ReadMountedWeapon(Weapon item, EFT.Interactive.StationaryWeapon mount)
     {
+        var key = item?.Pointer ?? mount?.Pointer ?? IntPtr.Zero;
+        bool continuing = key != IntPtr.Zero && key == mountedKey;
+        if (!continuing)
+        {
+            ResetWeaponAnimation();
+            mountedKey = key;
+            mountedBelt = IntPtr.Zero;
+        }
         // Count only the mounted belt and its own chamber.
         lastWeapon = IntPtr.Zero;
         inserted = null;
@@ -511,7 +620,7 @@ static partial class Hud
             gunView = null;
             iconWeapon = IntPtr.Zero;
         }
-        rounds = -1;
+        int observed = -1;
         capacity = 0;
         void Warn(Exception e)
         {
@@ -526,7 +635,7 @@ static partial class Hud
         {
             try
             {
-                rounds = mount.GetMagazineCount();
+                observed = mount.GetMagazineCount();
             }
             catch (Exception e)
             {
@@ -535,6 +644,7 @@ static partial class Hud
         }
         if (item == null)
         {
+            SampleAmmoCount(observed, continuing);
             mountedIndicator = default;
             return;
         }
@@ -543,15 +653,20 @@ static partial class Hud
             var mag = item.GetCurrentMagazine();
             int limit = mag?.MaxCount ?? 0;
             int beltCount = mag?.Count ?? -1;
-            (rounds, capacity) = HudRules.MountedAmmo(rounds, beltCount, 0, limit);
-            if (rounds < 0)
+            (observed, capacity) = HudRules.MountedAmmo(observed, beltCount, 0, limit);
+            if (observed < 0)
             {
-                rounds = item.GetCurrentMagazineCount();
+                observed = item.GetCurrentMagazineCount();
             }
             if (capacity == 0)
             {
-                capacity = HudRules.MountedAmmo(rounds, -1, item.GetMaxMagazineCount(), 0).capacity;
+                capacity = HudRules
+                    .MountedAmmo(observed, -1, item.GetMaxMagazineCount(), 0)
+                    .capacity;
             }
+            var belt = mag?.Pointer ?? IntPtr.Zero;
+            SampleAmmoCount(observed, continuing && belt == mountedBelt);
+            mountedBelt = belt;
             RequestIcon(item);
             caliber = HudRules.Caliber(item.AmmoCaliber);
             var chambers = item.Chambers;
@@ -572,6 +687,8 @@ static partial class Hud
         }
         catch (Exception e)
         {
+            if (capacity == 0)
+                SampleAmmoCount(observed, false);
             mountedIndicator = default;
             Warn(e);
         }

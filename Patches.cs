@@ -117,11 +117,13 @@ static partial class Hud
                 return;
             }
             bonusDisplay = default;
+            WakeWeapon();
             cycle.BeginReload();
             looseAction = loose;
             magSwap = !loose;
             actionGrace = Time.unscaledTime + .25f;
             inserts = default;
+            reserveEvents = 0;
             if (loose)
             {
                 inserts.Begin(rounds);
@@ -202,6 +204,7 @@ static partial class Hud
                 )
                 {
                     inserts.Insert(rounds);
+                    reserveEvents++;
                     next = 0;
                 }
                 if (feed != Feed.Magazine)

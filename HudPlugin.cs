@@ -14,8 +14,8 @@ using EFT.UI;
 using HarmonyLib;
 using UnityEngine;
 
-[assembly: System.Reflection.AssemblyVersion("1.3.3.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.3.3.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.2.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.2.0")]
 
 namespace ResonanceHUD;
 
@@ -61,7 +61,7 @@ public enum HudMode
 }
 
 [BepInDependency("com.sptushonka.core")]
-[BepInPlugin("resonance.standalone.hud", "Echo-ResonanceHUD", "1.3.3")]
+[BepInPlugin("resonance.standalone.hud", "Echo-ResonanceHUD", "1.4.2")]
 public sealed partial class Plugin : BasePlugin
 {
     internal static ConfigEntry<Reticle> reticle;
@@ -213,7 +213,9 @@ public sealed partial class Plugin : BasePlugin
         showHealth,
         showEnergy,
         showWater,
-        showWeight;
+        showWeight,
+        stowFade,
+        idleFade;
     static bool expanded;
     static int mainId,
         warnings;
@@ -514,10 +516,10 @@ public sealed partial class Plugin : BasePlugin
         );
         gameAudio = Config.Bind(
             "02 Modules",
-            "Game UI audio",
-            true,
+            "Use legacy EFT UI audio",
+            false,
             new ConfigDescription(
-                "Use EFT UI audio for feedback",
+                "Opt into the legacy EFT UI route instead of the independent HUD source",
                 null,
                 new ConfigurationManagerAttributes { Browsable = false }
             )
@@ -528,7 +530,7 @@ public sealed partial class Plugin : BasePlugin
             36,
             new ConfigDescription(
                 "音效音量 / Hit volume",
-                new AcceptableValueRange<int>(0, 100),
+                new AcceptableValueRange<int>(0, 400),
                 new ConfigurationManagerAttributes { Browsable = false }
             )
         );
@@ -582,11 +584,11 @@ public sealed partial class Plugin : BasePlugin
                 new ConfigurationManagerAttributes { Browsable = false }
             )
         );
-        ConfigEntry<bool> Panel(string key) =>
+        ConfigEntry<bool> Panel(string key, bool initial = true) =>
             Config.Bind(
                 "02 Modules",
                 key,
-                true,
+                initial,
                 new ConfigDescription(
                     key,
                     null,
@@ -597,6 +599,8 @@ public sealed partial class Plugin : BasePlugin
         showEnergy = Panel("Show energy");
         showWater = Panel("Show hydration");
         showWeight = Panel("Show weight");
+        stowFade = Panel("Fade stowed weapon");
+        idleFade = Panel("Hide idle weapon HUD", false);
         weapon = Config.Bind(
             "02 Modules",
             "Weapon",
@@ -756,7 +760,7 @@ public sealed class Overlay(IntPtr ptr) : MonoBehaviour(ptr)
         }
         try
         {
-            Feedback.UpdateAudio(this);
+            Feedback.UpdateAudio();
         }
         catch (Exception e)
         {

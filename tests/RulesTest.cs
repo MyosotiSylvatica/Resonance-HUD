@@ -990,6 +990,55 @@ class Test
         {
             throw new System.Exception("feed routing");
         }
+        for (int cap = 1; cap <= 100; cap++)
+        {
+            for (int start = 0; start < cap; start++)
+            {
+                ReserveProgress stock = default;
+                stock.Begin(start);
+                int remaining = 150;
+                for (int n = 1; n <= cap - start; n++)
+                {
+                    bool earlyEvent = n % 2 == 0;
+                    remaining -= stock.Advance(
+                        start + n - (earlyEvent ? 1 : 0),
+                        n - (earlyEvent ? 0 : 1)
+                    );
+                    if (
+                        remaining != 150 - n
+                        || stock.Advance(start + n, n) != 0
+                        || stock.Advance(start + n - 1, n) != 0
+                        || stock.Advance(start + n, n) != 0
+                    )
+                        throw new System.Exception("Reserve double charge or missed insert");
+                }
+                stock = default;
+                stock.Begin(start);
+                if (stock.Advance(start, 0) != 0)
+                    throw new System.Exception("Cancellation carryover");
+            }
+        }
+        LoadProgress batch = default;
+        int batchVisible = batch.Sample(0, 6, 6, true);
+        for (int n = 1; n <= 6; n++)
+        {
+            batch.Insert(batchVisible);
+            batchVisible = batch.Sample(batchVisible, 6, 6, true);
+            if (batchVisible != n || batch.Sample(batchVisible, 6, 6, true) != n)
+                throw new System.Exception("Batch revealed reserved round before insertion");
+        }
+        for (int mask = 1; mask < 64; mask++)
+        {
+            int after = Loaded6(mask & (mask - 1));
+            if (
+                !RollAmmo(Loaded6(mask), after, true, false)
+                || RollAmmo(Loaded6(mask), after, false, false)
+            )
+                throw new System.Exception("Chamber count animation");
+        }
+        System.Console.WriteLine(
+            "Reserve timing, interruption, batch last slot and chamber rolls passed"
+        );
         System.Console.WriteLine("Fixed, detachable, single top-up and full swap passed");
         foreach (int mode in new[] { 0, 1, 2 })
         {
@@ -1641,6 +1690,50 @@ class Test
         {
             throw new System.Exception("ADS projection");
         }
+        HandFade fadeTest = default;
+        if (fadeTest.Sample(0, false, false) != 1 || fadeTest.Sample(5, false, true) != 1)
+            throw new System.Exception("Idle transition start");
+        float partialAlpha = fadeTest.Sample(5.17f, false, true);
+        if (
+            partialAlpha <= 0
+            || partialAlpha >= 1
+            || fadeTest.Sample(5.17f, false, false) != partialAlpha
+            || fadeTest.Sample(5.27f, false, false) != 1
+        )
+            throw new System.Exception("Interrupted idle fade");
+        fadeTest.Sample(6, true, false);
+        if (
+            fadeTest.Sample(6.23f, true, false) != 0
+            || fadeTest.Sample(7, false, false) != 0
+            || fadeTest.Sample(7.1f, false, false) != 1
+        )
+            throw new System.Exception("Stowed restore");
+        foreach (int radius in new[] { 42, 80, 162, 271, 350 })
+        {
+            for (int dx = 0; dx < radius + 50; dx++)
+            {
+                float aIn = LensAlpha(dx, 0, radius, true);
+                float aOut = LensAlpha(dx, 0, radius, false);
+                if (
+                    aIn * aOut != 0
+                    || aIn < 0
+                    || aIn > 1
+                    || aOut < 0
+                    || aOut > 1
+                    || (dx == 0 && aIn != 1)
+                    || (dx == radius && aIn + aOut != 0)
+                    || (dx > radius + 40 && aOut != 1)
+                )
+                    throw new System.Exception("PIP rim guards");
+            }
+        }
+        if (
+            LensBlend(1, 1, .01f, false) != 1
+            || LensBlend(15, 0, .01f, true) != 1
+            || LensBlend(0, 1, .01f, true) >= 1
+        )
+            throw new System.Exception("Lens reset and jitter filter");
+        System.Console.WriteLine("Lens rim, zoom reset, stow and idle interruption passed");
         System.Console.WriteLine("ADS badge projection passed");
         var pins = new System.Collections.Generic.List<(float x, int count, int alert)>();
         for (int n = 1; n <= 4; n++)

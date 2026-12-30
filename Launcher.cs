@@ -48,10 +48,37 @@ public static partial class HudRules
     public static bool UseCells(bool fixedMag, bool looseAction, bool swap) =>
         !swap && (fixedMag || looseAction);
 
+    // Only charge new high-water marks. Feeding an existing round into the
+    // chamber changes its location but does not consume a second spare.
+    public struct ReserveProgress
+    {
+        public bool Active { get; private set; }
+        int initial,
+            confirmed;
+
+        public void Begin(int loaded)
+        {
+            if (Active)
+                return;
+            Active = true;
+            initial = loaded;
+            confirmed = 0;
+        }
+
+        public int Advance(int loaded, int inserts)
+        {
+            int target = Math.Max(loaded - initial, inserts);
+            int delta = Math.Max(0, target - confirmed);
+            confirmed += delta;
+            return delta;
+        }
+    }
+
     public struct LoadProgress
     {
         int baseCount,
             events;
+        bool batchReserved;
         public bool Active { get; private set; }
 
         public void Begin(int count)
@@ -82,13 +109,15 @@ public static partial class HudRules
             if (actual < baseCount)
             {
                 baseCount = actual;
+                batchReserved = false;
                 events = 0;
             }
             int confirmed = Math.Min(cap, baseCount + events);
             // A single observed slot change can precede its animation callback.
             // Do not reveal a batch reservation before the individual insert events.
-            if (actual > previous + 1 && actual > confirmed)
+            if (actual > confirmed && (actual > previous + 1 || batchReserved))
             {
+                batchReserved = true;
                 return Math.Max(previous, confirmed);
             }
             return Math.Max(actual, confirmed);
@@ -308,6 +337,8 @@ static partial class Hud
 
     static void ForgetLauncher()
     {
+        reserveProgress = default;
+        reserveEvents = stockCount = 0;
         flashed = 0;
         pressedAt = flashAt = -10;
         inserts = default;
@@ -336,6 +367,45 @@ static partial class Hud
 
     static float Turn() =>
         Mathf.Lerp(startTurn, targetTurn, HudRules.EaseTurn((Time.unscaledTime - turnedAt) / .17f));
+
+    static HudRules.ReserveProgress reserveProgress;
+    static int reserveEvents,
+        stockCount;
+
+    // Only modify the display snapshot. The next inventory scan replaces it.
+    static void ConsumeStock(int amount, string key)
+    {
+        if (amount <= 0 || shells.Count == 0)
+            return;
+        if (OneStock)
+        {
+            stockCount = Math.Max(0, stockCount - amount);
+            stockTotal = "+" + HudRules.CountText(stockCount);
+        }
+        for (int j = 0; j < shells.Count; j++)
+        {
+            var row = shells[j];
+            if (key != null && row.key != key)
+                continue;
+            shells[j] = (row.key, row.label, Math.Max(0, row.n - amount));
+            break;
+        }
+    }
+
+    static void TrackStock(bool loading, int initial)
+    {
+        if (loading && shells.Count != 0)
+        {
+            reserveProgress.Begin(initial);
+        }
+        else if (!loading)
+        {
+            if (reserveProgress.Active)
+                nextShells = 0;
+            reserveProgress = default;
+            reserveEvents = 0;
+        }
+    }
 
     static void ScanShells(Player p, Weapon item)
     {
@@ -448,9 +518,11 @@ static partial class Hud
                 var b = shells[best];
                 if (best != 0)
                 {
+                    shells[best] = shells[0];
                     shells[0] = (b.key, DisplayName(samples[best], "—"), b.n);
                 }
                 loosePictures[0].Set(samples[best]);
+                stockCount = total;
                 stockTotal = "+" + HudRules.CountText(total);
                 return;
             }
@@ -474,7 +546,14 @@ static partial class Hud
         }
     }
 
-    static void ReadLauncher(Player p, Weapon item, Magazine mag, int count)
+    static void ReadLauncher(
+        Player p,
+        Weapon item,
+        Magazine mag,
+        int fallbackCount,
+        bool loading,
+        int count
+    )
     {
         int live = 0,
             spent = 0,
@@ -482,9 +561,12 @@ static partial class Hud
         Ammo current = null;
         var cylinder = mag?.TryCast<CylinderMagazine>();
         var ptr = mag?.Pointer ?? item.Pointer;
+        bool sameDrum = drum == ptr && camora >= 0 && tubes == count;
         if (count < 1 || count > 6)
         {
             ForgetLauncher();
+            SampleAmmoCount(fallbackCount, false);
+            emptyAmmo = rounds == 0;
             return;
         }
         if (cylinder != null)
@@ -493,9 +575,12 @@ static partial class Hud
             if ((uint)index >= count)
             {
                 ForgetLauncher();
+                SampleAmmoCount(fallbackCount, false);
+                emptyAmmo = rounds == 0;
                 return;
             }
         }
+        TrackStock(sameDrum && loading && feed != Feed.Disposable, rounds);
         var cases = item.ShellsInChambers;
         var slots = cylinder?.Camoras ?? item.Chambers;
         for (int i = 0; i < count; i++)
@@ -513,6 +598,8 @@ static partial class Hud
             else if (shell != null)
             {
                 live |= 1 << i;
+                if (reserveProgress.Active && (liveBits & (1 << i)) == 0)
+                    ConsumeStock(1, shell.StringTemplateId);
                 if (i == index)
                 {
                     current = shell;
@@ -562,12 +649,12 @@ static partial class Hud
         liveBits = live;
         usedBits = spent;
         capacity = count;
-        rounds = HudRules.Loaded6(live);
+        SampleAmmoCount(HudRules.Loaded6(live), sameDrum);
         liveMagazine = null;
         chamberBonus = false;
         emptyAmmo = rounds == 0 || GrenadeStock && current == null;
         ammo = DisplayName(current, emptyAmmo ? "EMPTY" : "—");
-        if (feed != Feed.Disposable && now >= nextShells)
+        if (feed != Feed.Disposable && !reserveProgress.Active && now >= nextShells)
         {
             ScanShells(p, item);
         }

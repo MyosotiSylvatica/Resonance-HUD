@@ -148,7 +148,19 @@ static partial class Hud
             {
                 textGroup = 8;
                 slotIndex = 64;
-                DrawMagnification(z.x, z.center.y, scale, opticDivider, demo);
+                var opticColor = BattleUI.color;
+                try
+                {
+                    BattleUI.PanelOpacity = demo ? 1 : HandOpacity;
+                    BattleUI.color = opticColor;
+                    if (BattleUI.PanelOpacity > 0)
+                        DrawMagnification(z.x, z.center.y, scale, opticDivider, demo);
+                }
+                finally
+                {
+                    BattleUI.PanelOpacity = 1;
+                    BattleUI.color = opticColor;
+                }
             }
             if (demo ? Plugin.AllInPreview || team.Value : team.Value && friends.Count > 0)
             {

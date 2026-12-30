@@ -39,6 +39,7 @@ public sealed partial class Plugin
         LoadLayoutDraft();
         ReloadLayouts();
         sectionTab = 1;
+        editingFont = false;
         SelectElement(6, false);
         fullscreen = false;
         hintEnd = 0;
@@ -741,7 +742,7 @@ public sealed partial class Plugin
             Mid
         );
         FillUi(459, y + 17, 12, 12, on ? Ice : Muted);
-        FillUi(65, y + 47, 418, 1, Line);
+        FillUi(65, y + (sectionTab == 0 ? 41 : 47), 418, 1, Line);
         return ButtonPressed(r);
     }
 
@@ -829,6 +830,120 @@ public sealed partial class Plugin
         }
     }
 
+    static bool editingFont;
+    static int fontPage;
+    static string fontQuery = "";
+    static readonly System.Collections.Generic.List<string> layoutFonts = new();
+
+    static void FilterLayoutFonts()
+    {
+        layoutFonts.Clear();
+        foreach (var name in fonts)
+        {
+            if (name.Length > 0 && name.IndexOf(fontQuery, StringComparison.OrdinalIgnoreCase) >= 0)
+                layoutFonts.Add(name);
+        }
+        fontPage = 0;
+    }
+
+    static void LayoutFontTools(int id)
+    {
+        if (!libraryReady)
+        {
+            scan = true;
+            return;
+        }
+        var pref = typePrefs[id];
+        string current = pref.Value;
+        DrawText(
+            65,
+            435,
+            418,
+            36,
+            Localize("Font · auto-save", "所选区块字体 · 自动保存", "Шрифт · автосохранение"),
+            17,
+            Gold,
+            Left,
+            true
+        );
+        DrawText(
+            65,
+            473,
+            308,
+            38,
+            current.Length == 0 ? Localize("Default", "默认", "Стандарт") : DisplayFile(current),
+            17,
+            Ice
+        );
+        if (
+            DrawButton(
+                new Rect(376, 473, 107, 38),
+                Localize("Default", "恢复默认", "Сброс"),
+                false,
+                16
+            )
+        )
+        {
+            pref.Value = "";
+            apply = true;
+        }
+        DrawText(65, 523, 85, 38, Localize("Search", "搜索", "Поиск"), 16, Paper);
+        GUI.SetNextControlName("HudFontSearch");
+        string query = GUI.TextField(new Rect(149, 523, 271, 38), fontQuery, 48);
+        if (DrawButton(new Rect(428, 523, 55, 38), "×"))
+            query = "";
+        if (query != fontQuery)
+        {
+            fontQuery = query;
+            FilterLayoutFonts();
+        }
+        const int rows = 6;
+        int pages = Math.Max(1, (layoutFonts.Count + rows - 1) / rows);
+        if (layoutFonts.Count == 0)
+            DrawText(
+                65,
+                578,
+                418,
+                40,
+                Localize("No fonts found", "没有匹配的字体", "Нет шрифтов"),
+                17,
+                Muted,
+                Mid
+            );
+        for (int row = 0; row < rows && fontPage * rows + row < layoutFonts.Count; row++)
+        {
+            string name = layoutFonts[fontPage * rows + row];
+            if (
+                DrawButton(
+                    new Rect(65, 573 + row * 43, 418, 39),
+                    DisplayFile(name),
+                    name == current,
+                    17
+                )
+                && name != current
+            )
+            {
+                pref.Value = name;
+                apply = true;
+            }
+        }
+        if (DrawButton(new Rect(65, 838, 68, 39), "‹"))
+            fontPage = (fontPage + pages - 1) % pages;
+        DrawText(134, 838, 150, 39, (fontPage + 1) + " / " + pages, 17, Paper, Mid);
+        if (DrawButton(new Rect(285, 838, 68, 39), "›"))
+            fontPage = (fontPage + 1) % pages;
+        if (
+            DrawButton(
+                new Rect(362, 838, 121, 39),
+                Localize("Rescan", "重新扫描", "Обновить"),
+                false,
+                16
+            )
+        )
+            scan = apply = true;
+        DrawText(65, 885, 418, 36, notice, 16, Gold);
+    }
+
     static void LayoutTools(float W, float H, Action<int> zoom, Action<int, float, float, int> move)
     {
         int i = selected;
@@ -881,10 +996,38 @@ public sealed partial class Plugin
             Left,
             true
         );
-        if (DrawButton(new Rect(65, 380, 418, 48), PartName(i) + "     ▾", true, 19))
+        bool hasFont = Array.IndexOf(textIds, i) >= 0;
+        if (
+            DrawButton(new Rect(65, 380, hasFont ? 260 : 418, 48), PartName(i) + "     ▾", true, 19)
+        )
         {
             dropdown = 2;
             firstRow = 0;
+        }
+        if (
+            hasFont
+            && DrawButton(
+                new Rect(335, 380, 148, 48),
+                editingFont
+                    ? Localize("‹ Layout", "‹ 返回布局", "‹ Макет")
+                    : Localize("Font", "区块字体", "Шрифт"),
+                editingFont,
+                17
+            )
+        )
+        {
+            editingFont = !editingFont;
+            GUI.FocusControl("");
+            if (editingFont)
+            {
+                fontQuery = "";
+                FilterLayoutFonts();
+            }
+        }
+        if (editingFont && hasFont)
+        {
+            LayoutFontTools(i);
+            return;
         }
         DrawText(65, 436, 155, 44, Localize("Center", "中心坐标", "Центр"), 18, Paper);
         var center = Hud.placed[i].center;
@@ -1102,7 +1245,7 @@ public sealed partial class Plugin
         int row = 0;
         void Switch(string label, ConfigEntry<bool> entry)
         {
-            if (UiSwitch(212 + row++ * 48, label, entry.Value))
+            if (UiSwitch(207 + row++ * 42, label, entry.Value))
             {
                 entry.Value = !entry.Value;
                 fullscreen = false;
@@ -1114,6 +1257,11 @@ public sealed partial class Plugin
         Switch(PartName(4), showWeight);
         Switch(Localize("Weapon and optics", "武器与倍率", "Оружие и оптика"), weapon);
         Switch(PartName(5), grenades);
+        Switch(Localize("Fade when stowed", "收枪时渐隐", "Скрывать без оружия"), stowFade);
+        Switch(
+            Localize("Idle fade · 5 s", "武器栏空闲隐藏 · 5 秒", "Скрывать через 5 с"),
+            idleFade
+        );
         Switch(PartName(6), compass);
         Switch(Localize("Compass teammates", "罗盘队友", "Отряд на компасе"), markers);
         Switch(PartName(7), team);
@@ -1218,7 +1366,7 @@ public sealed partial class Plugin
             if (
                 UiSwitch(
                     500,
-                    Localize("Game UI audio", "游戏界面音频通道", "Звук интерфейса"),
+                    Localize("Legacy UI audio", "旧版游戏界面音频通道", "Звук интерфейса (старый)"),
                     gameAudio.Value
                 )
             )
@@ -1248,7 +1396,7 @@ public sealed partial class Plugin
                 Paper
             );
             int v = Mathf.RoundToInt(
-                GUI.HorizontalSlider(new Rect(65, 440, 410, 34), volume.Value, 0, 100)
+                GUI.HorizontalSlider(new Rect(65, 440, 410, 34), volume.Value, 0, 400)
             );
             if (v != volume.Value)
             {

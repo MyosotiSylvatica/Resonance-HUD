@@ -109,6 +109,10 @@ public sealed partial class Plugin
         if (name == "")
         {
             name = Feedback.files[id] + ".ogg";
+            if (!File.Exists(Path.Combine(soundDir, name)))
+            {
+                return Path.Combine(mediaRoot, "Defaults", Feedback.files[id] + ".wav");
+            }
         }
         return HudRules.MediaName(name, false) ? Path.Combine(soundDir, name) : null;
     }
@@ -160,9 +164,7 @@ public sealed partial class Plugin
         {
             scan = false;
             fonts.Clear();
-            audio.Clear();
             ScanMediaDirectory(fonts, typeDir, true);
-            ScanMediaDirectory(audio, soundDir, false);
             var installed = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
             try
             {
@@ -213,8 +215,13 @@ public sealed partial class Plugin
             }
             fonts.AddRange(installed);
             fonts.Insert(0, "");
-            audio.Insert(0, "-");
-            audio.Insert(0, "");
+            FilterLayoutFonts();
+            if (!libraryReady)
+            {
+                ScanMediaDirectory(audio, soundDir, false);
+                audio.Insert(0, "-");
+                audio.Insert(0, "");
+            }
             libraryReady = true;
             FilterMediaList();
             Array.Clear(applied, 0, applied.Length);
@@ -342,8 +349,19 @@ public sealed partial class Plugin
         }
         if (Button(615, 111, 146, Localize("Reload files", "重新扫描", "Обновить")))
         {
-            scan = apply = true;
-            Feedback.Reload();
+            if (soundMode)
+            {
+                audio.Clear();
+                ScanMediaDirectory(audio, soundDir, false);
+                audio.Insert(0, "-");
+                audio.Insert(0, "");
+                FilterMediaList();
+                Feedback.Reload();
+            }
+            else
+            {
+                scan = apply = true;
+            }
         }
         int id = textIds[section];
         var pref = soundMode ? soundPrefs[soundIndex] : typePrefs[id];

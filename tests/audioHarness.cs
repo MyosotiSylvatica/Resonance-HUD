@@ -1,11 +1,21 @@
 using System;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using UnityEngine;
 
 namespace Il2CppInterop.Runtime.InteropTypes.Arrays
 {
     class Il2CppStructArray<T>
     {
-        public static explicit operator Il2CppStructArray<T>(T[] v) => new();
+        public T[] values;
+        public int Length => values.Length;
+        public T this[int index] => values[index];
+
+        public Il2CppStructArray(int n)
+        {
+            values = new T[n];
+        }
+
+        public static explicit operator Il2CppStructArray<T>(T[] v) => new(v.Length) { values = v };
     }
 }
 
@@ -13,6 +23,11 @@ namespace UnityEngine
 {
     class Object
     {
+        public static void DontDestroyOnLoad(Object o)
+        {
+            GameObject.persistent++;
+        }
+
         bool dead;
 
         public static implicit operator bool(Object a) => a != null && !a.dead;
@@ -27,7 +42,15 @@ namespace UnityEngine
 
     class Debug
     {
-        public static void Log(string s) { }
+        public static string summary;
+
+        public static void Log(string s)
+        {
+            if (s.Contains("audio session"))
+            {
+                summary = s;
+            }
+        }
 
         public static void LogWarning(string s) => Console.WriteLine(s);
     }
@@ -51,6 +74,12 @@ namespace UnityEngine
         OGGVORBIS,
     }
 
+    static class AudioListener
+    {
+        public static float volume => 1;
+        public static bool pause => false;
+    }
+
     class AudioClip : Object
     {
         public AudioDataLoadState loadState;
@@ -59,9 +88,89 @@ namespace UnityEngine
 
         public void LoadAudioData() { }
 
-        public bool SetData(object a, int b) => true;
+        float[] pcm;
+        public static int checkedCues,
+            builds,
+            unreadable;
+        int index;
 
-        public static AudioClip Create(string n, int a, int b, int c, bool d) => new();
+        public bool SetData(Il2CppStructArray<float> a, int b)
+        {
+            builds++;
+            pcm = (float[])a.values.Clone();
+            double energy = 0;
+            float peak = 0;
+            foreach (float sample in pcm)
+            {
+                energy += sample * sample;
+                peak = Math.Max(peak, Math.Abs(sample));
+            }
+            double rms = Math.Sqrt(energy / pcm.Length);
+            if (!(peak > .8f && peak <= 1 && rms > .01))
+            {
+                throw new Exception("Invalid PCM");
+            }
+            if ((checkedCues & (1 << index)) == 0)
+            {
+                System.IO.Directory.CreateDirectory("bin/Defaults");
+                using var writer = new System.IO.BinaryWriter(
+                    System.IO.File.Create(
+                        "bin/Defaults/" + ResonanceHUD.Feedback.files[index] + ".wav"
+                    )
+                );
+                writer.Write("RIFF"u8);
+                writer.Write(36 + pcm.Length * 2);
+                writer.Write("WAVEfmt "u8);
+                writer.Write(16);
+                writer.Write((short)1);
+                writer.Write((short)1);
+                writer.Write(24000);
+                writer.Write(48000);
+                writer.Write((short)2);
+                writer.Write((short)16);
+                writer.Write("data"u8);
+                writer.Write(pcm.Length * 2);
+                foreach (float sample in pcm)
+                {
+                    writer.Write((short)(sample * 32767));
+                }
+                Console.WriteLine($"PCM cue {index} peak={peak:F3} RMS={rms:F3}");
+            }
+            checkedCues |= 1 << index;
+            return true;
+        }
+
+        public bool GetData(Il2CppStructArray<float> data, int offset)
+        {
+            if (index == 3 && unreadable > 0)
+            {
+                unreadable--;
+                return false;
+            }
+            if (pcm == null)
+            {
+                return false;
+            }
+            Array.Copy(pcm, data.values, data.Length);
+            return true;
+        }
+
+        public static AudioClip Create(string n, int a, int b, int c, bool d) =>
+            new() { index = int.Parse(n.Substring(n.Length - 1)) };
+    }
+
+    class GameObject : Object
+    {
+        public static int created,
+            persistent;
+
+        public GameObject(string name)
+        {
+            created++;
+        }
+
+        public T AddComponent<T>()
+            where T : new() => new();
     }
 
     class AudioSource : Object
@@ -76,10 +185,18 @@ namespace UnityEngine
             spatialBlend;
         public int priority;
         public static int count;
+        public static float gain;
+        public bool isVirtual => false;
+
+        public void GetOutputData(Il2CppStructArray<float> a, int b) { }
+
         public static AudioClip last;
         public static AudioSource src;
 
-        public void Stop() { }
+        public void Stop()
+        {
+            isPlaying = false;
+        }
 
         public void PlayOneShot(AudioClip c, float f)
         {
@@ -87,6 +204,8 @@ namespace UnityEngine
             {
                 throw new Exception("bad audio");
             }
+            gain = f;
+            isPlaying = true;
             count++;
             last = c;
             src = this;
@@ -147,14 +266,6 @@ namespace EFT.UI
 
 namespace ResonanceHUD
 {
-    class Overlay
-    {
-        public Overlay gameObject => this;
-
-        public T AddComponent<T>()
-            where T : new() => new();
-    }
-
     class Plugin
     {
         public static (bool Value, int _) gameAudio = (true, 0);
@@ -163,18 +274,21 @@ namespace ResonanceHUD
 
         public static string Localize(string a, string b, string c) => a;
 
+        static bool useWaves;
+
         public static string SoundPath(int n) =>
-            n == 3 ? System.IO.Path.GetFullPath("Feedback.cs") : null;
+            useWaves ? "bin/Defaults/" + Feedback.files[n] + ".wav"
+            : n == 3 ? System.IO.Path.GetFullPath("Feedback.cs")
+            : null;
 
         static void Main()
         {
-            var o = new Overlay();
             void Tick(int n = 1)
             {
                 while (n-- > 0)
                 {
                     Time.unscaledTime += .02f;
-                    Feedback.UpdateAudio(o);
+                    Feedback.UpdateAudio();
                 }
             }
             int expected = 0;
@@ -227,7 +341,7 @@ namespace ResonanceHUD
                 var prev = AudioSource.src;
                 Feedback.RaidEnded();
                 Tick();
-                if (prev)
+                if (!prev || prev != AudioSource.src)
                 {
                     throw new Exception("stale source");
                 }
@@ -247,7 +361,154 @@ namespace ResonanceHUD
             Feedback.QueueSound(3);
             Tick();
             Check(1);
-            Console.WriteLine("Passed four simulated sessions / " + expected + " submissions");
+            for (int raid = 0; raid < 3; raid++)
+            {
+                Feedback.RaidEnded();
+                Tick(16);
+                for (int cue = 0; cue < 5; cue++)
+                {
+                    Feedback.QueueSound(cue);
+                    Tick();
+                    Check(1);
+                    Tick();
+                    Check(0);
+                }
+                if (EFT.UI.GUISounds.total != 2)
+                {
+                    throw new Exception("Independent route reached UI mixer");
+                }
+            }
+            Feedback.RaidEnded();
+            Tick(16);
+            Feedback.Preview(3);
+            Tick();
+            Check(1);
+            var menuSource = AudioSource.src;
+            Feedback.RaidStarted();
+            Feedback.QueueSound(3);
+            Tick();
+            Check(1);
+            if (!menuSource || menuSource != AudioSource.src)
+            {
+                throw new Exception("Source not replaced");
+            }
+            Feedback.RaidEnded();
+            if (!Debug.summary.Contains("queued=1 submitted=1 kill=1 killQueued=1 ui=0"))
+            {
+                throw new Exception(Debug.summary);
+            }
+            Console.WriteLine("Preview excluded from combat counts and persistent source reused");
+            if (GameObject.created != 1 || GameObject.persistent != 1)
+            {
+                throw new Exception("Unexpected audio roots");
+            }
+            Tick(32);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            Tick(100000);
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            Console.WriteLine(
+                $"Simulated idle updates=100000 allocated={bytes} bytes roots={GameObject.created}"
+            );
+            Plugin.volume.Value = 150;
+            Feedback.QueueSound(3);
+            Tick();
+            Check(1);
+            if (Math.Abs(AudioSource.gain - 1.5f) > .001f)
+            {
+                throw new Exception("Gain");
+            }
+            var retained = AudioSource.last;
+            Feedback.RaidEnded();
+            Tick(20);
+            Feedback.RaidStarted();
+            Feedback.QueueSound(3);
+            Tick();
+            Check(1);
+            if (retained == AudioSource.last || retained)
+            {
+                throw new Exception("Old clip survived raid rebuild");
+            }
+            retained = AudioSource.last;
+            var rootCount = GameObject.created;
+            Feedback.Reload();
+            Tick(20);
+            if (GameObject.created != rootCount || retained)
+            {
+                throw new Exception("Explicit reload failed");
+            }
+            UnityEngine.Object.Destroy(AudioSource.src);
+            Feedback.QueueSound(3);
+            Tick();
+            Check(1);
+            if (GameObject.created != rootCount + 1 || !AudioSource.src)
+            {
+                throw new Exception("Source recovery failed");
+            }
+            Console.WriteLine(
+                "Raid clip refresh, explicit reload and destroyed source recovery passed"
+            );
+            if (AudioClip.checkedCues != 31)
+            {
+                throw new Exception("Missing cue");
+            }
+            foreach (string cue in Feedback.files)
+            {
+                var wavBytes = System.IO.File.ReadAllBytes("bin/Defaults/" + cue + ".wav");
+                var pcm = Feedback.DecodeWave(wavBytes, out int rate, out int channels);
+                float peak = 0;
+                foreach (float sample in pcm)
+                    peak = Math.Max(peak, Math.Abs(sample));
+                if (rate != 24000 || channels != 1 || Math.Abs(peak - .86f) > .001f)
+                    throw new Exception("PCM mismatch " + cue);
+                Array.Resize(ref wavBytes, wavBytes.Length - 1);
+                try
+                {
+                    Feedback.DecodeWave(wavBytes, out _, out _);
+                    throw new Exception("Truncated PCM accepted");
+                }
+                catch (System.IO.InvalidDataException) { }
+            }
+            if (AudioSource.src.priority != 8)
+                throw new Exception("Source priority");
+            Console.WriteLine("5 WAV round trips, truncation and priority passed");
+            useWaves = true;
+            int baseline = AudioClip.builds;
+            AudioClip.unreadable = 1;
+            Feedback.RaidStarted();
+            for (int frame = 1; frame <= 5; frame++)
+            {
+                Tick();
+                if (AudioClip.builds != baseline + frame)
+                    throw new Exception("Expected one WAV per update");
+            }
+            Tick(200);
+            if (AudioClip.builds != baseline + 6 || AudioClip.unreadable != 0)
+                throw new Exception("Transient repair failed");
+            baseline = AudioClip.builds;
+            AudioClip.unreadable = 50;
+            Feedback.RaidStarted();
+            Tick(400);
+            if (AudioClip.builds != baseline + 7 || AudioClip.unreadable != 47)
+                throw new Exception("Repair limit failed");
+            Console.WriteLine("WAV staging, transient repair and persistent failure cap passed");
+            AudioClip.unreadable = 0;
+            Feedback.RaidStarted();
+            Tick(20);
+            baseline = AudioClip.builds;
+            AudioClip.unreadable = 1;
+            Feedback.QueueSound(3);
+            Tick();
+            Check(1);
+            if (AudioClip.builds != baseline + 1 || AudioClip.unreadable != 0)
+                throw new Exception("Did not recover before first kill submission");
+            Tick(50);
+            Check(0);
+            Console.WriteLine("Post-warmup PCM loss restored on first kill without replay");
+            Console.WriteLine(
+                "Passed nine simulated sessions plus three rebuild tests / "
+                    + expected
+                    + " submissions"
+            );
         }
     }
 }

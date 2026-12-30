@@ -20,6 +20,39 @@ static class Feedback
     static readonly AudioClip[] clips = new AudioClip[5];
     static UnityWebRequest request;
     static AudioSource source;
+    static GameObject audioRoot;
+    static bool stopped,
+        refreshAfterRaid;
+
+    static void DestroyAudioRoot()
+    {
+        if (audioRoot)
+        {
+            UnityEngine.Object.Destroy(audioRoot);
+        }
+        audioRoot = null;
+        source = null;
+        appliedVolume = -1;
+    }
+
+    static void EnsureSource()
+    {
+        if (source && audioRoot)
+        {
+            return;
+        }
+        DestroyAudioRoot();
+        audioRoot = new GameObject("ResonanceHUD.Audio");
+        UnityEngine.Object.DontDestroyOnLoad(audioRoot);
+        source = audioRoot.AddComponent<AudioSource>();
+        source.playOnAwake = false;
+        source.spatialBlend = 0;
+        source.loop = false;
+        source.priority = 8;
+        source.ignoreListenerPause = true;
+        source.volume = 1f;
+    }
+
     static int appliedVolume = -1,
         next,
         loaded,
@@ -33,20 +66,49 @@ static class Feedback
         kills,
         native;
     static bool routeWarning;
+
+    // At most one observation per real sound type per session. Preview plays are separate.
+    static int reportedCues;
+    static int pendingProbe = -1;
+    static int queuedKills;
     static float recoverAfter;
     static readonly float[] waiting = new float[5];
+
+    // Keep the source, but rebuild menu clips after the local player becomes available.
+    static readonly string[] wavePaths = new string[5];
+    static readonly int[] attempts = new int[5];
+    static readonly float[] due = new float[5];
+    static int repairMask;
+
+    internal static void RaidStarted()
+    {
+        reload = true;
+        failed = false;
+        Debug.Log("[Resonance HUD] local player ready; audio rebuild queued");
+        audition = pendingProbe = -1;
+        reportedCues = 0;
+        if (source)
+        {
+            source.Stop();
+        }
+    }
 
     internal static void RaidEnded()
     {
         ClearPendingSounds();
-        audition = -1;
-        reload = true;
+        audition = pendingProbe = -1;
+        if (source)
+        {
+            source.Stop();
+        }
+        reload |= refreshAfterRaid;
+        refreshAfterRaid = false;
         failed = false;
         recoverAfter = 0;
         Debug.Log(
-            $"[Resonance HUD] audio session queued={queued} submitted={played} kill={kills} ui={native} local={loaded}"
+            $"[Resonance HUD] audio session queued={queued} submitted={played} kill={kills} killQueued={queuedKills} ui={native} local={loaded}"
         );
-        queued = played = kills = native = 0;
+        queued = played = kills = native = queuedKills = 0;
         routeWarning = false;
     }
 
@@ -82,6 +144,10 @@ static class Feedback
             return;
         }
         queued++;
+        if (kind == 3)
+        {
+            queuedKills++;
+        }
         if (kind == 4)
         {
             own = true;
@@ -98,7 +164,87 @@ static class Feedback
         own = false;
     }
 
-    internal static void UpdateAudio(Overlay owner)
+    // Diagnostics run only on first submissions and explicit previews, never on idle frames.
+    static Il2CppStructArray<float> probe;
+    static float probeStart,
+        nextProbe,
+        outputPeak;
+    static bool observedPlaying;
+
+    static float ReadPeak()
+    {
+        float peak = 0;
+        for (int i = 0; i < probe.Length; i++)
+        {
+            peak = Math.Max(peak, Math.Abs(probe[i]));
+        }
+        return peak;
+    }
+
+    static void CheckOutput()
+    {
+        float now = Time.unscaledTime;
+        if (now < nextProbe)
+        {
+            return;
+        }
+        try
+        {
+            if (!source)
+            {
+                pendingProbe = -1;
+                return;
+            }
+            observedPlaying |= source.isPlaying;
+            source.GetOutputData(probe, 0);
+            outputPeak = Math.Max(outputPeak, ReadPeak());
+            nextProbe = now + .024f;
+            if (now - probeStart < .12f)
+            {
+                return;
+            }
+            int id = pendingProbe;
+            pendingProbe = -1;
+            Debug.Log(
+                $"[Resonance HUD] source window preview={probePreview} cue={files[id]} playing={observedPlaying} peak={outputPeak:F5} virtual={source.isVirtual} priority={source.priority} mute={source.mute} enabled={source.enabled} listener={AudioListener.volume:F2} paused={AudioListener.pause}"
+            );
+        }
+        catch (Exception error)
+        {
+            pendingProbe = -1;
+            Debug.LogWarning("[Resonance HUD] audio output probe unavailable: " + error.Message);
+        }
+    }
+
+    static bool probePreview;
+
+    static void BeginProbe(int id, bool preview)
+    {
+        try
+        {
+            probe ??= new Il2CppStructArray<float>(1024);
+            if (pendingProbe < 0 || (!preview && (probePreview || id == 3)))
+            {
+                probePreview = preview;
+                pendingProbe = id;
+                probeStart = nextProbe = Time.unscaledTime;
+                outputPeak = 0;
+                observedPlaying = false;
+            }
+            float peak = clips[id].GetData(probe, 0) ? ReadPeak() : -1;
+            if (peak < 0 && (repairMask & (1 << id)) == 0)
+                ValidatePcm(id);
+            Debug.Log(
+                $"[Resonance HUD] clip preview={preview} cue={files[id]} firstBlockPeak={peak:F5}"
+            );
+        }
+        catch (Exception error)
+        {
+            Debug.LogWarning("[Resonance HUD] clip probe unavailable: " + error.Message);
+        }
+    }
+
+    internal static void UpdateAudio()
     {
         int deferred = -1;
         bool deferSelf = false;
@@ -114,20 +260,27 @@ static class Feedback
                 reload = false;
                 ResetFiles();
             }
+            if (pendingProbe >= 0)
+            {
+                CheckOutput();
+            }
             if (!Enabled)
             {
                 audition = -1;
-                if (source && source.isPlaying)
+                if (!stopped && source)
                 {
                     source.Stop();
                 }
+                stopped = true;
                 return;
             }
+            stopped = false;
             int volume = Plugin.volume.Value;
             if (
                 !failed
                 && next >= clips.Length
                 && warm == clips.Length
+                && repairMask == 0
                 && !own
                 && pending < 0
                 && audition < 0
@@ -136,16 +289,7 @@ static class Feedback
             {
                 return;
             }
-            if (!source)
-            {
-                appliedVolume = -1;
-                source = owner.gameObject.AddComponent<AudioSource>();
-                source.playOnAwake = false;
-                source.spatialBlend = 0;
-                source.loop = false;
-                source.priority = 32;
-                source.ignoreListenerPause = true;
-            }
+            EnsureSource();
             if (!source.enabled)
             {
                 source.enabled = true;
@@ -154,11 +298,11 @@ static class Feedback
             {
                 source.mute = false;
             }
-            if (volume != appliedVolume || Math.Abs(source.volume - volume * .01f) > .001f)
+            if (Math.Abs(source.volume - 1f) > .001f)
             {
-                source.volume = volume * .01f;
-                appliedVolume = volume;
+                source.volume = 1f;
             }
+            appliedVolume = volume;
             if (next < 5)
             {
                 LoadNextSound();
@@ -166,13 +310,17 @@ static class Feedback
             else if (warm < clips.Length && !own && pending < 0 && audition < 0)
             {
                 EnsureClip(warm);
-                warm++;
+                ValidatePcm(warm++);
+            }
+            else if (repairMask != 0 && !own && pending < 0 && audition < 0)
+            {
+                RepairOne();
             }
             // Merge duplicate damage callbacks within this update only. Do not suppress
             // the next update's hit when callbacks arrive less than 34 ms apart.
             if (audition >= 0 && next > audition)
             {
-                if (TryPlaySound(audition))
+                if (TryPlaySound(audition, true))
                 {
                     audition = -1;
                 }
@@ -196,17 +344,12 @@ static class Feedback
                 warnAt = Time.unscaledTime + 10;
                 Debug.LogWarning("[Resonance HUD] audio retry: " + e.Message);
             }
-            if (source)
-            {
-                UnityEngine.Object.Destroy(source);
-            }
+            DestroyAudioRoot();
             if (Time.unscaledTime >= recoverAfter)
             {
                 reload = true;
                 recoverAfter = Time.unscaledTime + 10;
             }
-            source = null;
-            appliedVolume = -1;
         }
         finally
         {
@@ -223,6 +366,14 @@ static class Feedback
 
     static void ResetFiles()
     {
+        refreshAfterRaid = false;
+        repairMask = 0;
+        Array.Clear(attempts, 0, attempts.Length);
+        Array.Clear(wavePaths, 0, wavePaths.Length);
+        Array.Clear(backup, 0, backup.Length);
+        Array.Clear(nextRestore, 0, nextRestore.Length);
+        reportedCues = 0;
+        pendingProbe = -1;
         Array.Clear(waiting, 0, waiting.Length);
         Array.Clear(local, 0, local.Length);
         if (request != null)
@@ -234,9 +385,7 @@ static class Feedback
         if (source)
         {
             source.Stop();
-            UnityEngine.Object.Destroy(source);
         }
-        source = null;
         appliedVolume = -1;
         next = loaded = warm = 0;
         for (int i = 0; i < clips.Length; i++)
@@ -246,6 +395,190 @@ static class Feedback
                 UnityEngine.Object.Destroy(clips[i]);
             }
             clips[i] = null;
+        }
+    }
+
+    internal static float[] DecodeWave(byte[] bytes, out int rate, out int channels)
+    {
+        using var input = new MemoryStream(bytes);
+        using var reader = new BinaryReader(input);
+        if (reader.ReadUInt32() != 0x46464952)
+            throw new InvalidDataException("Missing RIFF");
+        long end = 8L + reader.ReadUInt32();
+        if (end > bytes.Length || reader.ReadUInt32() != 0x45564157)
+            throw new InvalidDataException("Invalid WAVE");
+        rate = channels = 0;
+        int start = 0,
+            size = 0,
+            bits = 0,
+            format = 0;
+        while (input.Position + 8 <= end)
+        {
+            uint tag = reader.ReadUInt32();
+            int length = reader.ReadInt32();
+            long limit = input.Position + length;
+            if (length < 0 || limit > end)
+                throw new InvalidDataException("Invalid chunk size");
+            if (tag == 0x20746D66 && length >= 16)
+            {
+                format = reader.ReadUInt16();
+                channels = reader.ReadUInt16();
+                rate = reader.ReadInt32();
+                reader.ReadUInt32();
+                int alignment = reader.ReadUInt16();
+                bits = reader.ReadUInt16();
+                if (alignment != channels * bits / 8)
+                    throw new InvalidDataException("Invalid alignment");
+            }
+            if (tag == 0x61746164)
+            {
+                start = (int)input.Position;
+                size = length;
+            }
+            input.Position = limit + (length & 1);
+        }
+        if (!(format == 1 && bits is 8 or 16 or 24 or 32 || format == 3 && bits == 32))
+            throw new InvalidDataException("Unsupported WAV encoding");
+        int stride = channels * bits / 8;
+        if (
+            channels is < 1 or > 2
+            || rate is < 8000 or > 192000
+            || size <= 0
+            || size % stride != 0
+            || size / stride > rate * 5
+        )
+            throw new InvalidDataException("Invalid WAV dimensions");
+        input.Position = start;
+        var data = new float[size / (bits / 8)];
+        for (int i = 0; i < data.Length; ++i)
+        {
+            float sample = bits switch
+            {
+                8 => (reader.ReadByte() - 128) / 128f,
+                16 => reader.ReadInt16() / 32768f,
+                24 => (reader.ReadUInt16() | (reader.ReadSByte() << 16)) / 8388608f,
+                _ => format == 3 ? reader.ReadSingle() : reader.ReadInt32() / 2147483648f,
+            };
+            if (!float.IsFinite(sample))
+                throw new InvalidDataException("Invalid sample");
+            data[i] = Math.Clamp(sample, -1f, 1f);
+        }
+        return data;
+    }
+
+    static readonly (float[] data, int channels, int rate)[] backup = new (float[], int, int)[5];
+    static readonly float[] nextRestore = new float[5];
+    static Il2CppStructArray<float> playbackProbe;
+
+    static void LoadWave(string path, int id)
+    {
+        var data = DecodeWave(File.ReadAllBytes(path), out int rate, out int channels);
+        InstallPcm(id, data, channels, rate);
+        wavePaths[id] = path;
+        if (!local[id])
+            loaded++;
+        local[id] = true;
+        Debug.Log(
+            $"[Resonance HUD] PCM {files[id]} frames={data.Length / channels} rate={rate} channels={channels} state={clips[id].loadState}"
+        );
+    }
+
+    static void InstallPcm(int id, float[] data, int channels, int rate)
+    {
+        var clip = AudioClip.Create("HUD PCM " + id, data.Length / channels, channels, rate, false);
+        try
+        {
+            clip.hideFlags |= HideFlags.DontUnloadUnusedAsset;
+            if (!clip.SetData((Il2CppStructArray<float>)data, 0))
+                throw new InvalidOperationException("PCM SetData failed");
+        }
+        catch
+        {
+            UnityEngine.Object.Destroy(clip);
+            throw;
+        }
+        if (clips[id])
+            UnityEngine.Object.Destroy(clips[id]);
+        clips[id] = clip;
+        backup[id] = (data, channels, rate);
+    }
+
+    // The engine can drop sample data after warm-up without changing loadState.
+    static void CheckBeforePlayback(int id)
+    {
+        var saved = backup[id];
+        if (saved.data == null || Time.unscaledTime < nextRestore[id])
+            return;
+        playbackProbe ??= new Il2CppStructArray<float>(16);
+        var clip = clips[id];
+        if (clip && clip.loadState == AudioDataLoadState.Loading)
+            return;
+        if (clip && clip.loadState == AudioDataLoadState.Loaded && clip.GetData(playbackProbe, 0))
+            return;
+        nextRestore[id] = Time.unscaledTime + 1f;
+        InstallPcm(id, saved.data, saved.channels, saved.rate);
+        repairMask &= ~(1 << id);
+        reportedCues &= ~(1 << id);
+        Debug.Log(
+            $"[Resonance HUD] restored before playback {files[id]} readable={clips[id].GetData(playbackProbe, 0)}"
+        );
+    }
+
+    static void ValidatePcm(int id)
+    {
+        // Compressed OGG clips may play without supporting PCM readback.
+        if (local[id] && wavePaths[id] == null)
+            return;
+        try
+        {
+            probe ??= new Il2CppStructArray<float>(1024);
+            if (clips[id] && clips[id].GetData(probe, 0))
+            {
+                Debug.Log(
+                    $"[Resonance HUD] PCM verified {files[id]} peak={ReadPeak():F5} retries={attempts[id]}"
+                );
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning("[Resonance HUD] PCM check " + ex.Message);
+        }
+        Debug.LogWarning($"[Resonance HUD] PCM unreadable {files[id]} retries={attempts[id]}");
+        if (attempts[id] >= 2)
+            return;
+        due[id] = Time.unscaledTime + (attempts[id] == 0 ? .5f : 2f);
+        repairMask |= 1 << id;
+    }
+
+    static void RepairOne()
+    {
+        for (int id = 0; id < clips.Length; id++)
+        {
+            if ((repairMask & (1 << id)) == 0 || Time.unscaledTime < due[id])
+                continue;
+            repairMask &= ~(1 << id);
+            attempts[id]++;
+            try
+            {
+                if (wavePaths[id] != null)
+                {
+                    LoadWave(wavePaths[id], id);
+                }
+                else
+                {
+                    if (clips[id])
+                        UnityEngine.Object.Destroy(clips[id]);
+                    clips[id] = null;
+                    EnsureClip(id);
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[Resonance HUD] PCM repair " + files[id] + " " + ex.Message);
+            }
+            ValidatePcm(id);
+            return;
         }
     }
 
@@ -261,11 +594,15 @@ static class Feedback
                     next++;
                     return;
                 }
+                if (path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+                {
+                    LoadWave(path, next);
+                    next++;
+                    return;
+                }
                 request = UnityWebRequestMultimedia.GetAudioClip(
                     new Uri(path).AbsoluteUri,
-                    path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)
-                        ? AudioType.WAV
-                        : AudioType.OGGVORBIS
+                    AudioType.OGGVORBIS
                 );
                 request.timeout = 5;
                 request.SendWebRequest();
@@ -291,6 +628,7 @@ static class Feedback
                     }
                     clip.hideFlags |= HideFlags.DontUnloadUnusedAsset;
                     clips[next] = clip;
+                    backup[next] = default;
                     local[next] = true;
                     loaded++;
                 }
@@ -308,7 +646,7 @@ static class Feedback
         }
         catch (Exception e)
         {
-            Debug.LogWarning("[Resonance HUD] audio file " + e.Message);
+            Debug.LogWarning("[Resonance HUD] audio file " + files[next] + " " + e.Message);
         }
         request?.Dispose();
         request = null;
@@ -354,11 +692,8 @@ static class Feedback
             {
                 local[id] = false;
                 loaded--;
-                if (Time.unscaledTime >= recoverAfter)
-                {
-                    recoverAfter = Time.unscaledTime + 10;
-                    reload = true;
-                }
+                // Keep the other clips and the playing source intact until the raid ends.
+                refreshAfterRaid = true;
                 Debug.LogWarning(
                     "[Resonance HUD] invalid local clip " + files[id] + "; using built-in"
                 );
@@ -420,19 +755,13 @@ static class Feedback
             {
                 data[n] *= .86f / peak;
             }
-            var clip = AudioClip.Create("HUD feedback " + id, data.Length, 1, rate, false);
-            if (!clip.SetData((Il2CppStructArray<float>)data, 0))
-            {
-                UnityEngine.Object.Destroy(clip);
-                throw new InvalidOperationException("AudioClip.SetData failed");
-            }
-            clip.hideFlags |= HideFlags.DontUnloadUnusedAsset;
-            clips[id] = clip;
+            InstallPcm(id, data, 1, rate);
         }
     }
 
-    static bool TryPlaySound(int id)
+    static bool TryPlaySound(int id, bool preview = false)
     {
+        CheckBeforePlayback(id);
         EnsureClip(id);
         if (clips[id].loadState == AudioDataLoadState.Loading)
         {
@@ -448,7 +777,10 @@ static class Feedback
                 {
                     player.PlaySound(clips[id], false, true, Plugin.volume.Value * .01f);
                     ui = true;
-                    native++;
+                    if (!preview)
+                    {
+                        native++;
+                    }
                 }
             }
             catch (Exception ex)
@@ -462,19 +794,31 @@ static class Feedback
         }
         if (!ui)
         {
-            source.PlayOneShot(clips[id], 1f);
+            source.PlayOneShot(clips[id], Plugin.volume.Value * .01f);
         }
-        if (id == 3 && audition != id)
+        if (id == 3 && !preview)
         {
             kills++;
         }
-        if (audition == id || played == 0)
+
+        if (preview || (reportedCues & (1 << id)) == 0)
         {
+            if (!preview)
+            {
+                reportedCues |= 1 << id;
+            }
+            if (!ui)
+            {
+                BeginProbe(id, preview);
+            }
             Debug.Log(
-                $"[Resonance HUD] audio submit {files[id]} ui={ui} preview={audition == id} local={local[id]} state={clips[id].loadState} volume={source.volume}"
+                $"[Resonance HUD] audio submit {files[id]} ui={ui} preview={preview} local={local[id]} state={clips[id].loadState} gain={Plugin.volume.Value * .01f}"
             );
         }
-        played++;
+        if (!preview)
+        {
+            played++;
+        }
         return true;
     }
 
@@ -482,10 +826,7 @@ static class Feedback
     {
         request?.Dispose();
         request = null;
-        if (source)
-        {
-            UnityEngine.Object.Destroy(source);
-        }
+        DestroyAudioRoot();
         foreach (var clip in clips)
         {
             if (clip)

@@ -131,6 +131,35 @@ public static partial class HudRules
 
     // The weapon fields, icon and spare strip already retain their last sample.
     // Only bridge empty hands briefly while EFT swaps hands controllers.
+    public struct HandFade
+    {
+        float from,
+            start,
+            duration;
+        bool hidden;
+
+        public float Alpha(float time)
+        {
+            if (duration <= 0)
+                return 1;
+            float t = EaseTurn((time - start) / duration);
+            return from + ((hidden ? 0 : 1) - from) * t;
+        }
+
+        public float Sample(float time, bool stowed, bool idle)
+        {
+            bool target = stowed || idle;
+            if (target != hidden)
+            {
+                from = Alpha(time);
+                start = time;
+                duration = target ? (stowed ? .22f : .35f) : .09f;
+                hidden = target;
+            }
+            return Alpha(time);
+        }
+    }
+
     public struct GrenadeCarry
     {
         string label;

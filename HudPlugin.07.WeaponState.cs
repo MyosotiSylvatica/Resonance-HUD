@@ -51,6 +51,8 @@ static partial class Hud
 
     static void TriggerEdge(Player.FirearmController __instance, bool __0)
     {
+        if (__instance.Pointer == gunController && __0)
+            WakeWeapon();
         if (__instance.Pointer == gunController && !inGL)
         {
             if (__0)
@@ -126,6 +128,8 @@ static partial class Hud
 
     static void ResetWeaponAnimation()
     {
+        mountedKey = glCounterKey = IntPtr.Zero;
+        glRoundAt = -10;
         reportedRange = 0;
         cycle = default;
         bonusDisplay = default;
@@ -146,6 +150,8 @@ static partial class Hud
 
     static void SampleAmmoCount(int n, bool same)
     {
+        if (n != rounds)
+            WakeWeapon();
         if (same && n > rounds && CellRow)
         {
             MarkFill(HudRules.Cells(n) & ~HudRules.Cells(rounds));
@@ -219,6 +225,7 @@ static partial class Hud
         if (!same)
         {
             ResetWeaponAnimation();
+            WakeWeapon();
             activeGun = item.Pointer;
         }
         bool gl = false;
@@ -266,10 +273,18 @@ static partial class Hud
                     inserts = default;
                 }
             }
+            if (same && fc != null && feed is Feed.Barrel or Feed.Cylinder)
+                loading = fc.IsInReloadOperation();
             if (fc != null && fc.IsInLauncherMode() && fc.UnderbarrelWeapon is { } launcher)
             {
                 var shell = launcher.Chamber?.ContainedItem?.TryCast<Ammo>();
-                glLoaded = shell != null && !shell.IsUsed;
+                bool liveShell = shell != null && !shell.IsUsed;
+                if (!inGL || glCounterKey != launcher.Pointer || liveShell)
+                    glRoundAt = -10;
+                else if (glLoaded)
+                    glRoundAt = now;
+                glCounterKey = launcher.Pointer;
+                glLoaded = liveShell;
                 var key = shell?.Pointer ?? IntPtr.Zero;
                 if (
                     !inGL
@@ -301,6 +316,7 @@ static partial class Hud
                 : gl ? 1
                 : 0;
             launcherAt = now;
+            WakeWeapon();
             inGL = gl;
             roundAt = -10;
         }
@@ -327,6 +343,7 @@ static partial class Hud
         {
             return;
         }
+        WakeWeapon();
         zeroDir = HudRules.ZeroDirection(zeroMeters, meters, same);
         oldZeroText = zeroText;
         zeroText = meters + " m";
@@ -345,6 +362,8 @@ static partial class Hud
         {
             return;
         }
+        if (n != zoom10)
+            WakeWeapon();
         zoomDirection = HudRules.ZoomStep(zoom10, n, smooth, same);
         priorZoom = zoomLabel;
         zoom10 = n;
@@ -493,26 +512,36 @@ static partial class Hud
         return glLoaded ? shellMask : shellOutline;
     }
 
-    static void DrawAmmoDigits(float right, float y, int value, int tint, float opacity, bool demo)
+    static IntPtr glCounterKey;
+    static float glRoundAt = -10;
+
+    static void DrawAmmoDigits(
+        float right,
+        float y,
+        int value,
+        int tint,
+        float opacity,
+        bool demo,
+        bool gl = false
+    )
     {
-        float t = demo ? 1 : Mathf.Clamp01((Time.unscaledTime - roundAt) / .068f);
-        string digits = value < 0 ? "—" : HudRules.CountText(value, true);
+        float t = demo
+            ? 1
+            : Mathf.Clamp01((Time.unscaledTime - (gl ? glRoundAt : roundAt)) / .068f);
+        int width = gl ? 58 : 77,
+            size = gl ? 35 : 40;
+        float left = gl ? right - 65 : right - 139;
+        var alignment = gl ? TextAnchor.MiddleCenter : TextAnchor.MiddleRight;
+        string digits =
+            gl ? (value == 1 ? "×1" : "×0")
+            : value < 0 ? "—"
+            : HudRules.CountText(value, true);
         if (t >= 1)
         {
-            DrawReadout(
-                right - 139,
-                y,
-                77,
-                digits,
-                40,
-                tint,
-                opacity,
-                true,
-                TextAnchor.MiddleRight
-            );
+            DrawReadout(left, y, width, digits, size, tint, opacity, true, alignment);
             return;
         }
-        BattleUI.BeginGroup(new Rect(right - 139, y, 78, 46));
+        BattleUI.BeginGroup(new Rect(left, y, width + 1, 46));
         try
         {
             float q = t * (2 - t),
@@ -528,41 +557,41 @@ static partial class Hud
                     DrawReadout(
                         0,
                         pos - 2.4f,
-                        77,
+                        width,
                         label,
-                        40,
+                        size,
                         tint,
                         a * .15f * blur,
                         true,
-                        TextAnchor.MiddleRight,
+                        alignment,
                         false
                     );
                     DrawReadout(
                         0,
                         pos + 2.4f,
-                        77,
+                        width,
                         label,
-                        40,
+                        size,
                         tint,
                         a * .15f * blur,
                         true,
-                        TextAnchor.MiddleRight,
+                        alignment,
                         false
                     );
                 }
                 DrawReadout(
                     0,
                     pos,
-                    77,
+                    width,
                     label,
-                    40,
+                    size,
                     tint,
                     a * (1 - .25f * blur),
                     true,
-                    TextAnchor.MiddleRight
+                    alignment
                 );
             }
-            Row(HudRules.CountText(priorRounds, true), 32 * q, (1 - q) * opacity);
+            Row(gl ? "×1" : HudRules.CountText(priorRounds, true), 32 * q, (1 - q) * opacity);
             Row(digits, -32 * (1 - q), q * opacity);
         }
         finally
@@ -644,17 +673,7 @@ static partial class Hud
                 BattleUI.matrix = matrix;
                 BattleUI.color = old;
             }
-            DrawReadout(
-                right - 65 + dx,
-                baseY - 49,
-                58,
-                glLoaded ? "×1" : "×0",
-                35,
-                c,
-                a,
-                true,
-                TextAnchor.MiddleCenter
-            );
+            DrawAmmoDigits(right + dx, baseY - 49, glLoaded ? 1 : 0, c, a, demo, true);
         }
         float fill = Mathf.Lerp(ratio, glLoaded ? 1 : 0, mix);
         if (fill > 0)

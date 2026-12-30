@@ -1916,6 +1916,14 @@ static partial class Hud
     static bool IsAimingDownSights() => me.ProceduralWeaponAnimation?.IsAiming == true;
 
     static bool badgeWarning;
+    static int lensFrame = -1;
+    static IntPtr lensIdentity,
+        cameraIdentity;
+    static float previousFov,
+        lensX,
+        lensY,
+        lensSize;
+    static int priorLensZoom;
     static Texture2D badgeMask;
 
     static Texture2D BadgeMask()
@@ -1966,7 +1974,12 @@ static partial class Hud
                 }
                 optic = manager.Camera;
                 var lens = manager.CurrentOpticSight?.LensRenderer;
-                if (!optic || !lens || !lens.gameObject.activeInHierarchy)
+                if (
+                    !optic
+                    || !lens
+                    || !lens.gameObject.activeInHierarchy
+                    || optic.Pointer == cam.Pointer
+                )
                 {
                     return;
                 } // Estimate the projected lens radius from its three local half axes.
@@ -1997,9 +2010,32 @@ static partial class Hud
                     r = Math.Max(r, Mathf.Sqrt(dx * dx + dy * dy));
                 }
                 if (!(r > 18 && r < height * .8f))
-                {
                     return;
-                }
+
+                // Filter small lens jitter only. Never smooth world-space camera turns.
+                int tick = Time.frameCount;
+                float fov = optic.fieldOfView;
+                bool continuous =
+                    lensFrame == tick - 1
+                    && lensIdentity == lens.Pointer
+                    && priorLensZoom == zoom10
+                    && cameraIdentity == optic.Pointer
+                    && Math.Abs(previousFov - fov) < .25f
+                    && Math.Abs(r - lensSize) < r * .06f;
+                float blendLens = HudRules.LensBlend(
+                    cx - lensX,
+                    cy - lensY,
+                    Time.unscaledDeltaTime,
+                    continuous
+                );
+                lensX = cx = Mathf.Lerp(lensX, cx, blendLens);
+                lensY = cy = Mathf.Lerp(lensY, cy, blendLens);
+                lensSize = r = Mathf.Lerp(lensSize, r, blendLens);
+                lensFrame = tick;
+                lensIdentity = lens.Pointer;
+                cameraIdentity = optic.Pointer;
+                previousFov = fov;
+                priorLensZoom = zoom10;
             }
             var tint = Ink(Shade.Outline, new Color(.35f, 1, .86f, .94f));
             foreach (var teammate in friends)
@@ -2036,29 +2072,63 @@ static partial class Hud
                     teammate.badgeFrame = frame;
                     pos = root + teammate.headOffset;
                 }
-                pos += Vector3.up * .19f;
-                var point = (optic ? optic : cam).WorldToViewportPoint(pos);
-                if (
-                    !HudRules.BadgePoint(
-                        point.x,
-                        point.y,
-                        point.z,
-                        width,
-                        height,
-                        cx,
-                        cy,
-                        r,
-                        out var x,
-                        out var y
-                    )
-                )
+                // Position the tip just above the projected head. A fixed world
+                // offset becomes excessive at high magnification.
+                if (!ads)
+                    pos += Vector3.up * .19f;
+                float x = 0,
+                    y = 0,
+                    alpha = 0;
+                if (optic)
                 {
-                    continue;
+                    var inside = optic.WorldToViewportPoint(pos);
+                    if (
+                        HudRules.BadgePoint(
+                            inside.x,
+                            inside.y,
+                            inside.z,
+                            width,
+                            height,
+                            cx,
+                            cy,
+                            r,
+                            out x,
+                            out y
+                        )
+                    )
+                    {
+                        y -= 11;
+                        alpha = HudRules.LensAlpha(x - cx, y - cy, r, true);
+                    }
                 }
-                BattleUI.color = new Color(.01f, .04f, .06f, .9f);
+                if (alpha <= 0)
+                {
+                    var outside = cam.WorldToViewportPoint(pos);
+                    if (
+                        !HudRules.BadgePoint(
+                            outside.x,
+                            outside.y,
+                            outside.z,
+                            width,
+                            height,
+                            0,
+                            0,
+                            0,
+                            out x,
+                            out y
+                        )
+                    )
+                        continue;
+                    if (ads)
+                        y -= 11;
+                    alpha = optic ? HudRules.LensAlpha(x - cx, y - cy, r, false) : 1;
+                }
+                if (alpha <= 0 || y < 9)
+                    continue;
+                BattleUI.color = new Color(.01f, .04f, .06f, .9f * alpha);
                 var mask = BadgeMask();
                 BattleUI.DrawTexture(new Rect(x - 8, y - 9, 16, 9), mask);
-                BattleUI.color = tint;
+                BattleUI.color = new Color(tint.r, tint.g, tint.b, tint.a * alpha);
                 BattleUI.DrawTexture(new Rect(x - 5, y - 8, 10, 6), mask);
             }
         }
@@ -2161,6 +2231,20 @@ public static partial class HudRules
 
     public static float SprintVisibility(float value, bool sprint, float dt) =>
         Math.Clamp(value + Math.Max(0, dt) * (sprint ? -1f / .24f : 1f / .16f), 0, 1);
+
+    public static float LensBlend(float dx, float dy, float dt, bool continuous)
+    {
+        if (!continuous || dx * dx + dy * dy > 144)
+            return 1;
+        return 1 - MathF.Exp(-32 * Math.Max(0, dt));
+    }
+
+    public static float LensAlpha(float dx, float dy, float radius, bool inside)
+    {
+        float distance = MathF.Sqrt(dx * dx + dy * dy);
+        float margin = inside ? radius - distance - 12 : distance - radius - 15;
+        return EaseTurn(margin / Math.Clamp(radius * .08f, 6, 18));
+    }
 
     public static float BadgeBlend(float deltaSq, float dt, bool continuous)
     {

@@ -96,11 +96,18 @@ static class BattleUI
             }
         }
     }
+    internal static float PanelOpacity = 1f;
+    static Color panelColor;
     internal static Color color
     {
-        get => Active ? tint : GUI.color;
+        get =>
+            PanelOpacity < 1 ? panelColor
+            : Active ? tint
+            : GUI.color;
         set
         {
+            panelColor = value;
+            value.a *= PanelOpacity;
             if (Active)
             {
                 tint = value;

@@ -571,10 +571,15 @@ static partial class Hud
             {
                 continue;
             }
+            float opacity = !demo && (i == 3 || i == 5) ? HandOpacity : 1;
+            if (opacity <= 0)
+                continue;
             var prior = BattleUI.matrix;
             var color = BattleUI.color;
             try
             {
+                BattleUI.PanelOpacity = opacity;
+                BattleUI.color = color;
                 BattleUI.matrix =
                     prior
                     * Matrix4x4.TRS(
@@ -661,6 +666,7 @@ static partial class Hud
             }
             finally
             {
+                BattleUI.PanelOpacity = 1;
                 BattleUI.matrix = prior;
                 BattleUI.color = color;
             }
