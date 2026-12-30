@@ -1,5 +1,7 @@
 ## Resonance HUD 1.4.3
 
+SPT Core dependency · 核心依赖范围 `~5.0.0` (5.0.x)
+
 ### English
 
 - **Optional hit details.** In F12 → Hit Feedback, enable damage numbers, per-target accumulation or target health. All three start off. Single hits crossfade. Totals roll upward and separate health damage from armor damage. Ammo silhouettes match the inventory.
