@@ -83,16 +83,16 @@ The chamber indicator is separate from magazine capacity. Spare magazines and lo
 
 ### Layout and feedback · 布局与反馈
 
-Adjust 14 elements, including vitals, stamina, weight, the compass and hit feedback. The weapon panel moves as a unit. Tune hit marker opacity, gap, outline, motion and sounds in F12.
+Adjust vitals, stamina, weight, the compass and hit feedback. The weapon panel moves as a unit. Tune hit marker opacity, gap, outline, motion and sounds in F12.
 
-可调整 14 个元素，包括生命、体力、负重、罗盘和命中反馈。武器栏整体移动。F12 可调整命中标记透明度、间距、描边、动画和音效。
+可调整生命、体力、负重、罗盘和命中反馈。武器栏整体移动。F12 可调整命中标记透明度、间距、描边、动画和音效。
 
 [Layout preview · 布局示意](media/HUD-layout-group.png) · [Hit markers · 命中示意](media/clear-sight.gif) · [Vitals · 状态栏](media/vitals.png)
 
 ### Testing and feedback · 测试反馈
 
-The animations are offline previews. Live Fika extraction, scope alignment and performance still need testing. Please include your versions, map, host or client role and steps to reproduce.
+The damage and magazine clips show gameplay. Earlier diagrams are offline previews. Live Fika extraction, scope alignment and performance still need testing. Please include your versions, map, host or client role and steps to reproduce.
 
-动图为离线示意。Fika 撤离、倍镜定位及性能仍需实测。欢迎附上版本、地图、主客机身份和复现步骤。
+伤害与弹匣换弹为实战录像，旧版示意图为离线预览。Fika 撤离、倍镜定位及性能仍需实测。欢迎附上版本、地图、主客机身份和复现步骤。
 
 [Full changelog · 完整更新记录](CHANGELOG.md) · [All releases · 历史版本](https://github.com/MyosotiSylvatica/Resonance-HUD/releases)
