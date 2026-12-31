@@ -2,6 +2,8 @@
 
 [Download · 下载](https://github.com/MyosotiSylvatica/Resonance-HUD/releases/latest) · [SPT Forge](https://sp-mod.com/mod/3793/resonance-hud)
 
+[![Audio Presets](https://img.shields.io/badge/Audio_Presets-Offline_Mixer-95dcff?style=flat-square)](audio-presets/README.md)  Local WAV mixer · 离线混音工具 · HUD 1.4.5+
+
 ## Resonance HUD
 
 [1.4.4 changes · 更新日志](CHANGELOG.md)
