@@ -4,7 +4,6 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using BepInEx;
 using BepInEx.Configuration;
-using BepInEx.Unity.IL2CPP;
 using Comfort.Common;
 using EFT;
 using EFT.Ballistics;
@@ -153,7 +152,7 @@ static partial class Hud
             long stamp = System.Diagnostics.Stopwatch.GetTimestamp();
             var stats = me.Profile.EftStats;
             __state = new KillSample { stamp = stamp, victims = stats.Victims.Count };
-            __state.weapon = DisplayName(__0?.Weapon, "");
+            __state.weapon = DisplayName(__0.Weapon, "");
             __state.points = KillPoints(me);
             __state.total = stats.SessionCounters.Get(PredefinedCounters.ExpKill);
         }
@@ -169,9 +168,7 @@ static partial class Hud
         bool isPmc = victim.Side is EPlayerSide.Bear or EPlayerSide.Usec;
         try
         {
-            string key = isPmc
-                ? EFT.UI.SessionEnd.KillListVictim.PMC
-                : WildSpawnTypeExtension.GetScavRoleKey(victim.Role);
+            string key = isPmc ? "PMC" : WildSpawnTypeExtension.GetScavRoleKey(victim.Role);
             string label = string.IsNullOrWhiteSpace(key) ? null : key.Localized();
             return HudRules.FactionLabel(isPmc, key, label);
         }

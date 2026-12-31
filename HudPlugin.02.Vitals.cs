@@ -4,7 +4,6 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using BepInEx;
 using BepInEx.Configuration;
-using BepInEx.Unity.IL2CPP;
 using Comfort.Common;
 using EFT;
 using EFT.Ballistics;
@@ -100,7 +99,7 @@ static partial class Hud
                 loading = true;
             }
         }
-        return cycle.Read(liveRound?.Pointer ?? IntPtr.Zero, loading, manual);
+        return cycle.Read(liveRound?.HudId() ?? IntPtr.Zero, loading, manual);
     }
 
     static int hp,

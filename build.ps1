@@ -3,14 +3,12 @@
 param(
     [Parameter(Mandatory)] [string] $Root,
     [Parameter(Mandatory)] [string] $Compiler,
-    [Parameter(Mandatory)] [string] $Analyzer,
     [switch] $Test
 )
 
 $ErrorActionPreference = 'Stop'
 $Root = (Resolve-Path -LiteralPath $Root).Path
 $Compiler = (Resolve-Path -LiteralPath $Compiler).Path
-$Analyzer = (Resolve-Path -LiteralPath $Analyzer).Path
 
 function Test-BuildTool([string] $Path, [string] $ExpectedHash) {
     if ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ne $ExpectedHash) {
@@ -19,23 +17,18 @@ function Test-BuildTool([string] $Path, [string] $ExpectedHash) {
 }
 
 Test-BuildTool $Compiler 'A0A03D13496C6461CFD8D84B587B7E60E8EE226F5D17F3C66968CD775D4727D0'
-Test-BuildTool $Analyzer 'B603EEA76947CA431B516B2AEB97CC1362D42D9F4B227F19336EEC6C58346941'
 
 Push-Location -LiteralPath $PSScriptRoot
 try {
     $null = New-Item -ItemType Directory -Path bin -Force
-    $runtime = Get-ChildItem -LiteralPath "$Root/dotnet" -Filter '*.dll' -File | Where-Object {
-        $_.Name -match '^(Microsoft\.Win32\.Registry|System|netstandard|mscorlib)' -and
-            $_.Name -notmatch 'Native'
+    $folders = @(
+        'bepinex.baselib/lib/netstandard2.0', 'escapefromtushonka.gamelibs/ref/netstandard2.0',
+        'harmonyx/lib/netstandard2.0', 'netstandard.library.ref/ref/netstandard2.1',
+        'sptushonka.modules/lib/netstandard2.1', 'unityengine.modules/lib/netstandard2.0'
+    )
+    [string[]] $libraries = foreach ($folder in $folders) {
+        (Get-ChildItem -LiteralPath (Join-Path $Root $folder) -Filter '*.dll' -File).FullName
     }
-    $core = Get-ChildItem -LiteralPath "$Root/BepInEx/core" -Filter '*.dll' -File | Where-Object {
-        $_.Name -match '^(BepInEx.*|Il2CppInterop\.Runtime|0Harmony)\.dll$'
-    }
-    $interop = Get-ChildItem -LiteralPath "$Root/BepInEx/interop" -Filter '*.dll' -File | Where-Object {
-        $_.Name -match '^(Assembly-CSharp|PlayerEnums|Comfort|CoreServices|Il2Cppmscorlib|Il2CppSystem|Diz\.Binding|UnityEngine.*|Unity\.TextMeshPro|Sirenix\.Serialization)\.dll$'
-    }
-    $patcher = Get-Item -LiteralPath "$Root/BepInEx/plugins/sptushonka/SPTushonka.Reflection.dll"
-    [string[]] $libraries = @($runtime; $core; $interop; $patcher).FullName
     [Array]::Sort($libraries, [StringComparer]::Ordinal)
     $references = $libraries | ForEach-Object { '/reference:"' + $_ + '"' }
 
@@ -52,7 +45,6 @@ try {
         '/target:library', '/nologo', '/nostdlib', '/optimize+', '/deterministic+', '/debug-'
         '/out:bin/ResonanceHUD.dll'
         '/pathmap:"' + $PSScriptRoot + '=/_/ResonanceHUD"'
-        '/analyzer:"' + $Analyzer + '"'
         '/warnaserror:CS8032,CS8034,CS9057,AD0001'
     )
     $resourceOptions = $resources | ForEach-Object { "/resource:$_,$_" }

@@ -4,7 +4,6 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using BepInEx;
 using BepInEx.Configuration;
-using BepInEx.Unity.IL2CPP;
 using Comfort.Common;
 using EFT;
 using EFT.Ballistics;
@@ -60,9 +59,9 @@ public enum HudMode
     Vanilla,
 }
 
-[BepInDependency("com.sptushonka.core", "~5.0.0")]
+[BepInDependency("com.SPT.core", "4.1.6")]
 [BepInPlugin("resonance.standalone.hud", "Echo-ResonanceHUD", "1.4.4")]
-public sealed partial class Plugin : BasePlugin
+public sealed partial class Plugin : BaseUnityPlugin
 {
     internal static ConfigEntry<Reticle> reticle;
     internal static ConfigEntry<HitStyle> hitStyle;
@@ -240,7 +239,7 @@ public sealed partial class Plugin : BasePlugin
         }
     }
 
-    public override void Load()
+    private void Awake()
     {
         mainId = Environment.CurrentManagedThreadId;
         try
@@ -766,13 +765,13 @@ public sealed partial class Plugin : BasePlugin
                 new ConfigurationManagerAttributes { Browsable = false }
             )
         );
-        gui = AddComponent<OverlayGui>();
+        gui = gameObject.AddComponent<OverlayGui>();
         gui.enabled = false;
-        AddComponent<Overlay>();
+        gameObject.AddComponent<Overlay>();
     }
 }
 
-public sealed class Overlay(IntPtr ptr) : MonoBehaviour(ptr)
+public sealed class Overlay : MonoBehaviour
 {
     public void Update()
     {
@@ -836,7 +835,7 @@ public sealed class Overlay(IntPtr ptr) : MonoBehaviour(ptr)
     }
 }
 
-public sealed class OverlayGui(IntPtr ptr) : MonoBehaviour(ptr)
+public sealed class OverlayGui : MonoBehaviour
 {
     public void OnGUI()
     {
@@ -875,4 +874,21 @@ public sealed class OverlayGui(IntPtr ptr) : MonoBehaviour(ptr)
             Plugin.Warn(e);
         }
     }
+}
+
+static class ManagedIdentity
+{
+    sealed class Id
+    {
+        public readonly IntPtr Value = new IntPtr(System.Threading.Interlocked.Increment(ref next));
+    }
+
+    static long next;
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, Id> ids = new();
+
+    public static IntPtr HudId(this object item) =>
+        item == null ? IntPtr.Zero : ids.GetValue(item, _ => new Id()).Value;
+
+    public static T TryCast<T>(this object value)
+        where T : class => value as T;
 }

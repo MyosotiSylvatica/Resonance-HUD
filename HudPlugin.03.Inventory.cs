@@ -4,7 +4,6 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using BepInEx;
 using BepInEx.Configuration;
-using BepInEx.Unity.IL2CPP;
 using Comfort.Common;
 using EFT;
 using EFT.Ballistics;
@@ -40,8 +39,7 @@ static partial class Hud
         selectorFailed;
     static float emptySince = -1;
 
-    static int NativeCompare(Magazine a, Magazine b) =>
-        FirearmHandsInputTranslator.__c.__9._ReloadExternalMagazine_b__31_1(a, b);
+    static int NativeCompare(Magazine a, Magazine b) => b.Count.CompareTo(a.Count);
 
     static void TrackInventory(bool reload)
     {
@@ -105,11 +103,11 @@ static partial class Hud
     static void RefreshReserveMagazines(Player p, Weapon weapon, Magazine mag)
     {
         string active = mag?.Id.ToString();
-        if (lastWeapon == weapon.Pointer && inserted == active && now < nextInventory)
+        if (lastWeapon == weapon.HudId() && inserted == active && now < nextInventory)
         {
             return;
         }
-        bool sameWeapon = lastWeapon == weapon.Pointer;
+        bool sameWeapon = lastWeapon == weapon.HudId();
         if (!sameWeapon)
         {
             reserves.Clear();
@@ -135,7 +133,7 @@ static partial class Hud
             emptySince = -1;
         }
         bool reload = sameWeapon && active != null && inserted != active;
-        lastWeapon = weapon.Pointer;
+        lastWeapon = weapon.HudId();
         nextInventory = now + .4f;
         found.Clear();
         quickIds.Clear();

@@ -595,7 +595,7 @@ static partial class Hud
 
     static void RequestIcon(EFT.InventoryLogic.Weapon item)
     {
-        if (iconWeapon == item.Pointer && iconMag == inserted && now < checkIcon)
+        if (iconWeapon == item.HudId() && iconMag == inserted && now < checkIcon)
         {
             return;
         }
@@ -609,12 +609,12 @@ static partial class Hud
             IconError(e);
         }
         checkIcon = now + .7f;
-        if (iconWeapon == item.Pointer && hash == iconHash && iconMag == inserted)
+        if (iconWeapon == item.HudId() && hash == iconHash && iconMag == inserted)
         {
             return;
         }
         iconMag = inserted;
-        iconWeapon = item.Pointer;
+        iconWeapon = item.HudId();
         iconHash = hash;
         gunItem = item;
         gunView = new NativePicture();
@@ -684,9 +684,7 @@ static partial class Hud
             slots.Clear();
             int key = 0;
             // A skin's LODs represent alternative poses of the same garment/body part.
-            void Skin(
-                Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<Diz.Skinning.AbstractSkin> levels
-            )
+            void Skin(Diz.Skinning.AbstractSkin[] levels)
             {
                 if (levels == null || levels.Length < 2)
                 {
@@ -1254,7 +1252,7 @@ static partial class Hud
         }
         else if (now >= retryOutline && outlineCallback == null)
         {
-            Camera.CameraCallback cb = (Action<Camera>)RenderFriends;
+            Camera.CameraCallback cb = RenderFriends;
             Camera.onPostRender += cb;
             outlineCallback = cb;
         }
@@ -1572,7 +1570,7 @@ static partial class Hud
                 return;
             }
 
-            anchor = FollowMuzzle(firearm.Pointer, new Vector2(x, y), currentTime, width, height);
+            anchor = FollowMuzzle(firearm.HudId(), new Vector2(x, y), currentTime, width, height);
             float opacity =
                 Plugin.hits.Value && Plugin.clearSight.Value && Plugin.dimReticle.Value
                     ? HudRules.AimOpacity(
@@ -1978,7 +1976,7 @@ static partial class Hud
                 cy = 0,
                 r = 0;
             var scope = ads ? me.ProceduralWeaponAnimation?.CurrentScope : null;
-            if (scope?.IsOptic == true || scope?.UsesOpticCamera == true)
+            if (scope?.IsOptic == true)
             {
                 var manager = EFT.CameraControl.CameraManager.Instance?.OpticCameraManager;
                 if (manager == null)
@@ -1991,7 +1989,7 @@ static partial class Hud
                     !optic
                     || !lens
                     || !lens.gameObject.activeInHierarchy
-                    || optic.Pointer == cam.Pointer
+                    || optic.HudId() == cam.HudId()
                 )
                 {
                     return;
@@ -2030,9 +2028,9 @@ static partial class Hud
                 float fov = optic.fieldOfView;
                 bool continuous =
                     lensFrame == tick - 1
-                    && lensIdentity == lens.Pointer
+                    && lensIdentity == lens.HudId()
                     && priorLensZoom == zoom10
-                    && cameraIdentity == optic.Pointer
+                    && cameraIdentity == optic.HudId()
                     && Math.Abs(previousFov - fov) < .25f
                     && Math.Abs(r - lensSize) < r * .06f;
                 float blendLens = HudRules.LensBlend(
@@ -2058,8 +2056,8 @@ static partial class Hud
                 lensY = cy;
                 lensSize = r = Mathf.Lerp(lensSize, r, blendLens);
                 lensFrame = tick;
-                lensIdentity = lens.Pointer;
-                cameraIdentity = optic.Pointer;
+                lensIdentity = lens.HudId();
+                cameraIdentity = optic.HudId();
                 previousFov = fov;
                 priorLensZoom = zoom10;
             }
@@ -2522,7 +2520,6 @@ static partial class Hud
         if (
             !me
             || !p
-            || info == null
             || !Plugin.compass.Value
             || info.DamageType != EDamageType.Bullet
             || !(info.Damage > 0 || info.DidArmorDamage > 0)
@@ -2721,7 +2718,7 @@ static partial class Hud
             {
                 for (int i = 0; i < humanPlayers.Count; i++)
                 {
-                    if (humanPlayers[i] is Player q && q && q.Pointer == p.Pointer)
+                    if (humanPlayers[i] is Player q && q && q.HudId() == p.HudId())
                     {
                         return (int?)networkId.GetValue(q);
                     }

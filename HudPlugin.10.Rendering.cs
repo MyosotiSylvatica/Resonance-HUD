@@ -4,7 +4,6 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using BepInEx;
 using BepInEx.Configuration;
-using BepInEx.Unity.IL2CPP;
 using Comfort.Common;
 using EFT;
 using EFT.Ballistics;

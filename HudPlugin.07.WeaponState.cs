@@ -4,7 +4,6 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using BepInEx;
 using BepInEx.Configuration;
-using BepInEx.Unity.IL2CPP;
 using Comfort.Common;
 using EFT;
 using EFT.Ballistics;
@@ -51,9 +50,9 @@ static partial class Hud
 
     static void TriggerEdge(Player.FirearmController __instance, bool __0)
     {
-        if (__instance.Pointer == gunController && __0)
+        if (__instance.HudId() == gunController && __0)
             WakeWeapon();
-        if (__instance.Pointer == gunController && !inGL)
+        if (__instance.HudId() == gunController && !inGL)
         {
             if (__0)
             {
@@ -221,18 +220,18 @@ static partial class Hud
     )
     {
         loading = false;
-        bool same = activeGun == item.Pointer;
+        bool same = activeGun == item.HudId();
         if (!same)
         {
             ResetWeaponAnimation();
             WakeWeapon();
-            activeGun = item.Pointer;
+            activeGun = item.HudId();
         }
         bool gl = false;
         try
         {
             var fc = player.HandsController?.TryCast<Player.FirearmController>();
-            var controller = fc?.Pointer ?? IntPtr.Zero;
+            var controller = fc?.HudId() ?? IntPtr.Zero;
             if (controller != gunController)
             {
                 cycle = default;
@@ -248,7 +247,7 @@ static partial class Hud
             if (
                 same
                 && mag != null
-                && feedMag == mag.Pointer
+                && feedMag == mag.HudId()
                 && (feed == Feed.Fixed || looseAction || magSwap)
                 && fc != null
             )
@@ -279,16 +278,16 @@ static partial class Hud
             {
                 var shell = launcher.Chamber?.ContainedItem?.TryCast<Ammo>();
                 bool liveShell = shell != null && !shell.IsUsed;
-                if (!inGL || glCounterKey != launcher.Pointer || liveShell)
+                if (!inGL || glCounterKey != launcher.HudId() || liveShell)
                     glRoundAt = -10;
                 else if (glLoaded)
                     glRoundAt = now;
-                glCounterKey = launcher.Pointer;
+                glCounterKey = launcher.HudId();
                 glLoaded = liveShell;
-                var key = shell?.Pointer ?? IntPtr.Zero;
+                var key = shell?.HudId() ?? IntPtr.Zero;
                 if (
                     !inGL
-                    || zeroSight != launcher.Pointer
+                    || zeroSight != launcher.HudId()
                     || key != lastShell
                     || lastLoaded != glLoaded
                 )
@@ -301,7 +300,7 @@ static partial class Hud
                 }
 
                 int meters = (int)launcher.RangeValue;
-                SetZero(launcher.Pointer, item.Pointer, -2, meters);
+                SetZero(launcher.HudId(), item.HudId(), -2, meters);
                 gl = true;
             }
         }
@@ -320,7 +319,7 @@ static partial class Hud
             inGL = gl;
             roundAt = -10;
         }
-        sameMagazine = same && mag != null && liveMagazine?.Pointer == mag.Pointer;
+        sameMagazine = same && mag != null && liveMagazine?.HudId() == mag.HudId();
         liveMagazine = mag;
         lastFast = now;
         if (gl)
@@ -712,16 +711,16 @@ static partial class Hud
             var scope = animation?.CurrentScope;
             var sight = scope?.Mod ?? animation?.CurrentAimingMod;
             int slot = sight?.SelectedScopeIndex ?? -1;
-            var ptr = sight?.Pointer ?? IntPtr.Zero;
+            var ptr = sight?.HudId() ?? IntPtr.Zero;
             bool valid = slot >= 0 && slot < sight.ScopesCount;
-            bool same = activeGun == item.Pointer && zoomSight == ptr && slot == zoomSlot;
+            bool same = activeGun == item.HudId() && zoomSight == ptr && slot == zoomSlot;
             if (!same)
             {
                 eventZoom = false;
                 zoomSight = ptr;
                 zoomSlot = slot;
             }
-            if (zeroWeapon != item.Pointer || zeroSight != ptr || zeroSlot != slot)
+            if (zeroWeapon != item.HudId() || zeroSight != ptr || zeroSlot != slot)
             {
                 reportedRange = 0;
             }
@@ -760,11 +759,11 @@ static partial class Hud
                     WarnMotion(e);
                 }
             }
-            bool iron = scope?.IsOptic != true && scope?.UsesOpticCamera != true;
+            bool iron = scope?.IsOptic != true;
             int baseline = iron && meters <= 0 && selected <= 0 ? item.Template.IronSightRange : 0;
             SetZero(
                 ptr,
-                item.Pointer,
+                item.HudId(),
                 slot,
                 HudRules.ZeroRange(meters, selected, reportedRange, baseline, iron)
             );
@@ -796,9 +795,9 @@ static partial class Hud
         }
         catch (Exception e)
         {
-            if (zeroWeapon != item.Pointer)
+            if (zeroWeapon != item.HudId())
             {
-                SetZero(IntPtr.Zero, item.Pointer, -1, 0);
+                SetZero(IntPtr.Zero, item.HudId(), -1, 0);
             }
             if (!zeroWarn)
             {
@@ -855,7 +854,7 @@ static partial class Hud
                 meters > 0
                 && !inGL
                 && activeGun != IntPtr.Zero
-                && owner.HandsController?.Item?.Pointer == activeGun
+                && owner.HandsController?.Item?.HudId() == activeGun
                 && zeroWeapon == activeGun
             )
             {

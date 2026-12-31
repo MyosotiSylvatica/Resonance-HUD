@@ -13,7 +13,7 @@ try {
     if (!(Test-Path -LiteralPath bin/ResonanceHUD.dll)) {
         throw 'Build with ./build.ps1 -Test first.'
     }
-    $references = Get-ChildItem -LiteralPath "$Root/dotnet" -File -Filter '*.dll' |
+    $references = Get-ChildItem -LiteralPath (Join-Path (Split-Path (Get-Command dotnet).Source) "shared/Microsoft.NETCore.App/10.0.12") -File -Filter '*.dll' |
         Where-Object { $_.Name -match '^(System|mscorlib|netstandard)' -and $_.Name -notmatch 'Native' } |
         ForEach-Object { '/reference:"' + $_.FullName + '"' }
 

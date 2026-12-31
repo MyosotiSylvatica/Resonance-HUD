@@ -266,7 +266,7 @@ static partial class Hud
 
     static Feed DetectFeed(Weapon w, Magazine m)
     {
-        if (activeGun == w.Pointer && feedMag == (m?.Pointer ?? IntPtr.Zero) && classified)
+        if (activeGun == w.HudId() && feedMag == (m?.HudId() ?? IntPtr.Zero) && classified)
         {
             return feed;
         }
@@ -330,7 +330,7 @@ static partial class Hud
 
         public void Set(Ammo a)
         {
-            if (source?.Pointer == a?.Pointer)
+            if (source?.HudId() == a?.HudId())
             {
                 return;
             }
@@ -571,7 +571,7 @@ static partial class Hud
         Ammo rightRound = null;
         bool pair = feed == Feed.Barrel && count == 2 && HudRules.ShotShell(caliber);
         var cylinder = mag?.TryCast<CylinderMagazine>();
-        var ptr = mag?.Pointer ?? item.Pointer;
+        var ptr = mag?.HudId() ?? item.HudId();
         bool sameDrum = drum == ptr && camora >= 0 && tubes == count;
         if (count < 1 || count > 6)
         {

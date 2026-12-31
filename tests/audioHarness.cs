@@ -1,23 +1,5 @@
 using System;
-using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using UnityEngine;
-
-namespace Il2CppInterop.Runtime.InteropTypes.Arrays
-{
-    class Il2CppStructArray<T>
-    {
-        public T[] values;
-        public int Length => values.Length;
-        public T this[int index] => values[index];
-
-        public Il2CppStructArray(int n)
-        {
-            values = new T[n];
-        }
-
-        public static explicit operator Il2CppStructArray<T>(T[] v) => new(v.Length) { values = v };
-    }
-}
 
 namespace UnityEngine
 {
@@ -94,10 +76,10 @@ namespace UnityEngine
             unreadable;
         int index;
 
-        public bool SetData(Il2CppStructArray<float> a, int b)
+        public bool SetData(float[] a, int b)
         {
             builds++;
-            pcm = (float[])a.values.Clone();
+            pcm = (float[])a.Clone();
             double energy = 0;
             float peak = 0;
             foreach (float sample in pcm)
@@ -140,7 +122,7 @@ namespace UnityEngine
             return true;
         }
 
-        public bool GetData(Il2CppStructArray<float> data, int offset)
+        public bool GetData(float[] data, int offset)
         {
             if (index == 3 && unreadable > 0)
             {
@@ -151,7 +133,7 @@ namespace UnityEngine
             {
                 return false;
             }
-            Array.Copy(pcm, data.values, data.Length);
+            Array.Copy(pcm, data, data.Length);
             return true;
         }
 
@@ -188,7 +170,7 @@ namespace UnityEngine
         public static float gain;
         public bool isVirtual => false;
 
-        public void GetOutputData(Il2CppStructArray<float> a, int b) { }
+        public void GetOutputData(float[] a, int b) { }
 
         public static AudioClip last;
         public static AudioSource src;

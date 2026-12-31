@@ -6,7 +6,7 @@ using EFT.Ballistics;
 using EFT.InventoryLogic;
 using EFT.UI;
 using HarmonyLib;
-using SPTushonka.Reflection.Patching;
+using SPT.Reflection.Patching;
 using UnityEngine;
 
 namespace ResonanceHUD;
@@ -124,7 +124,7 @@ static partial class Hud
     static void InstallHooks()
     {
         patched = true;
-        foreach (var info in BepInEx.Unity.IL2CPP.IL2CPPChainloader.Instance.Plugins.Values)
+        foreach (var info in BepInEx.Bootstrap.Chainloader.PluginInfos.Values)
         {
             var type = info.Instance?.GetType();
             if (type?.FullName != "ConfigurationManager.ConfigurationManager")
@@ -188,7 +188,7 @@ static partial class Hud
         try
         {
             if (
-                fc.Pointer != gunController
+                fc.HudId() != gunController
                 || inGL
                 || feed is not (Feed.Hybrid or Feed.Fixed or Feed.Magazine)
             )
@@ -259,7 +259,7 @@ static partial class Hud
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(
                 typeof(Player.FirearmController),
-                "AddAmmoToMag",
+                "IEventsConsumerOnAddAmmoInMag",
                 Type.EmptyTypes
             );
 
@@ -272,7 +272,7 @@ static partial class Hud
             }
             try
             {
-                if (__instance.Pointer != gunController || inGL)
+                if (__instance.HudId() != gunController || inGL)
                 {
                     return;
                 }
@@ -316,18 +316,18 @@ static partial class Hud
                     Plugin.damageNumbers.Value
                     && __1 != null
                     && (
-                        __instance.Pointer == gunController
-                        || me && me.HandsController?.Pointer == __instance.Pointer
+                        __instance.HudId() == gunController
+                        || me && me.HandsController?.HudId() == __instance.HudId()
                     )
                 )
                     RememberAmmo(__1);
-                if (__instance.Pointer == gunController && !inGL && Plugin.aim.Value)
+                if (__instance.HudId() == gunController && !inGL && Plugin.aim.Value)
                 {
                     reticleShotAt = Time.unscaledTime;
-                    reticleShotController = __instance.Pointer;
+                    reticleShotController = __instance.HudId();
                 }
                 if (
-                    __instance.Pointer != gunController
+                    __instance.HudId() != gunController
                     || inGL
                     || !hasChamber
                     || __1 == null
@@ -337,7 +337,7 @@ static partial class Hud
                     return;
                 }
                 bonusDisplay.Shot(chamberBonus, Time.unscaledTime);
-                cycle.Fire(__1.Pointer);
+                cycle.Fire(__1.HudId());
                 chamberBonus = false;
                 if (CellRow)
                 {
@@ -357,7 +357,7 @@ static partial class Hud
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(
                 typeof(Player.FirearmController),
-                "OnShellEjectEvent",
+                "IEventsConsumerOnShellEject",
                 Type.EmptyTypes
             );
 
@@ -370,7 +370,7 @@ static partial class Hud
             }
             try
             {
-                if (__instance.Pointer == gunController && !inGL)
+                if (__instance.HudId() == gunController && !inGL)
                 {
                     cycle.Eject();
                 }
@@ -387,7 +387,7 @@ static partial class Hud
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(
                 typeof(Player.FirearmController),
-                "OnAddAmmoInChamber",
+                "IEventsConsumerOnAddAmmoInChamber",
                 Type.EmptyTypes
             );
 
@@ -400,7 +400,7 @@ static partial class Hud
             }
             try
             {
-                if (__instance.Pointer != gunController || inGL)
+                if (__instance.HudId() != gunController || inGL)
                 {
                     return;
                 }
@@ -679,7 +679,7 @@ static partial class Hud
                     if (
                         teammate.present
                         && teammate.actor
-                        && teammate.actor.HandsController?.Pointer == __instance.Pointer
+                        && teammate.actor.HandsController?.HudId() == __instance.HudId()
                     )
                     {
                         TrackEvent(teammate.actor, true);

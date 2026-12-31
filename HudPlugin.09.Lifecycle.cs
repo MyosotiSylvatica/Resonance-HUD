@@ -4,7 +4,6 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using BepInEx;
 using BepInEx.Configuration;
-using BepInEx.Unity.IL2CPP;
 using Comfort.Common;
 using EFT;
 using EFT.Ballistics;
@@ -261,7 +260,7 @@ static partial class Hud
             grenadeWarning = true;
         }
         if (Plugin.compass.Value || Plugin.team.Value)
-            bearing = (int)player.transform.eulerAngles.y;
+            bearing = (int)player.Transform.eulerAngles.y;
         if (Plugin.mode.Value != HudMode.Full)
         {
             stance = stanceHead = feetBar = handsBar = null;
@@ -307,7 +306,7 @@ static partial class Hud
             mount?.Item?.TryCast<Weapon>()
             ?? (heldWeapon?.IsStationaryWeapon == true ? heldWeapon : null);
         bool ads = IsAimingDownSights();
-        var handId = hands?.Pointer ?? IntPtr.Zero;
+        var handId = hands?.HudId() ?? IntPtr.Zero;
         bool occupied =
             !mount
             && stationary == null
@@ -364,7 +363,7 @@ static partial class Hud
             {
                 RefreshReserveMagazines(player, item, magazine);
             }
-            else if (lastWeapon != item.Pointer || mode != feed)
+            else if (lastWeapon != item.HudId() || mode != feed)
             {
                 inserted = null;
                 reserves.Clear();
@@ -382,7 +381,7 @@ static partial class Hud
                 out bool sameMag,
                 out bool loading
             );
-            if (mode != feed || feedMag != (magazine?.Pointer ?? IntPtr.Zero))
+            if (mode != feed || feedMag != (magazine?.HudId() ?? IntPtr.Zero))
             {
                 ForgetLauncher();
             }
@@ -392,7 +391,7 @@ static partial class Hud
             }
             classified = true;
             feed = mode;
-            feedMag = magazine?.Pointer ?? IntPtr.Zero;
+            feedMag = magazine?.HudId() ?? IntPtr.Zero;
             capacity = magazine?.MaxCount ?? (detachable ? 0 : (item.Chambers?.Length ?? 0));
             gun = DisplayName(item, "—");
             caliber = HudRules.Caliber(item.AmmoCaliber);
@@ -715,7 +714,7 @@ static partial class Hud
 
     static void ReadMountedWeapon(Weapon item, EFT.Interactive.StationaryWeapon mount)
     {
-        var key = item?.Pointer ?? mount?.Pointer ?? IntPtr.Zero;
+        var key = item?.HudId() ?? mount?.HudId() ?? IntPtr.Zero;
         bool continuing = key != IntPtr.Zero && key == mountedKey;
         if (!continuing)
         {
@@ -738,7 +737,7 @@ static partial class Hud
         ammo = "—";
         caliber = "";
         emptyAmmo = false;
-        if (item == null || iconWeapon != item.Pointer)
+        if (item == null || iconWeapon != item.HudId())
         {
             gunItem = null;
             gunView = null;
@@ -788,7 +787,7 @@ static partial class Hud
                     .MountedAmmo(observed, -1, item.GetMaxMagazineCount(), 0)
                     .capacity;
             }
-            var belt = mag?.Pointer ?? IntPtr.Zero;
+            var belt = mag?.HudId() ?? IntPtr.Zero;
             SampleAmmoCount(observed, continuing && belt == mountedBelt);
             mountedBelt = belt;
             RequestIcon(item);
@@ -800,8 +799,8 @@ static partial class Hud
             emptyAmmo = HudRules.EmptyAmmo(rounds, live, capacity > 0);
             ammo = DisplayName(live ? round : mag?.Cartridges?.Last, "—");
             chamberBonus = mountedIndicator.Sample(
-                item.Pointer,
-                mag?.Pointer ?? IntPtr.Zero,
+                item.HudId(),
+                mag?.HudId() ?? IntPtr.Zero,
                 rounds,
                 beltCount,
                 slots,

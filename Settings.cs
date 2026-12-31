@@ -1,7 +1,6 @@
 // Edit module settings in the configuration window. Preview actions do not inject combat events.
 using System;
 using BepInEx.Configuration;
-using BepInEx.Unity.IL2CPP;
 using UnityEngine;
 
 namespace ResonanceHUD;
@@ -64,7 +63,7 @@ public sealed partial class Plugin
         {
             return;
         }
-        foreach (var info in IL2CPPChainloader.Instance.Plugins.Values)
+        foreach (var info in BepInEx.Bootstrap.Chainloader.PluginInfos.Values)
         {
             var instance = info.Instance;
             if (instance?.GetType().FullName != "ConfigurationManager.ConfigurationManager")
@@ -78,7 +77,7 @@ public sealed partial class Plugin
             }
         }
 
-        renderPanel ??= (Action<int>)Studio;
+        renderPanel ??= Studio;
         OpenStudio();
     }
 

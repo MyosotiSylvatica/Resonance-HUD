@@ -57,7 +57,6 @@ static partial class Hud
         {
             if (
                 !__state
-                || __0 == null
                 || __0.DamageType != EDamageType.Bullet
                 || !(__instance.IsDestroyed || __instance.Repairable?.Durability <= 0)
             )

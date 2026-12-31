@@ -188,7 +188,7 @@ static partial class Hud
             if (
                 shot
                 && damageNumbers.Value
-                && !HudRules.NewImpact(damageEvents, shotId?._ammoId, Time.frameCount, d.FireIndex)
+                && !HudRules.NewImpact(damageEvents, shotId._ammoId, Time.frameCount, d.FireIndex)
             )
                 return;
 

@@ -1,7 +1,6 @@
 // Coalesce hit callbacks in Update. The UI audio path falls back to a dedicated local source.
 using System;
 using System.IO;
-using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -165,7 +164,7 @@ static class Feedback
     }
 
     // Diagnostics run only on first submissions and explicit previews, never on idle frames.
-    static Il2CppStructArray<float> probe;
+    static float[] probe;
     static float probeStart,
         nextProbe,
         outputPeak;
@@ -222,7 +221,7 @@ static class Feedback
     {
         try
         {
-            probe ??= new Il2CppStructArray<float>(1024);
+            probe ??= new float[1024];
             if (pendingProbe < 0 || (!preview && (probePreview || id == 3)))
             {
                 probePreview = preview;
@@ -470,7 +469,7 @@ static class Feedback
 
     static readonly (float[] data, int channels, int rate)[] backup = new (float[], int, int)[5];
     static readonly float[] nextRestore = new float[5];
-    static Il2CppStructArray<float> playbackProbe;
+    static float[] playbackProbe;
 
     static void LoadWave(string path, int id)
     {
@@ -491,7 +490,7 @@ static class Feedback
         try
         {
             clip.hideFlags |= HideFlags.DontUnloadUnusedAsset;
-            if (!clip.SetData((Il2CppStructArray<float>)data, 0))
+            if (!clip.SetData((float[])data, 0))
                 throw new InvalidOperationException("PCM SetData failed");
         }
         catch
@@ -511,7 +510,7 @@ static class Feedback
         var saved = backup[id];
         if (saved.data == null || Time.unscaledTime < nextRestore[id])
             return;
-        playbackProbe ??= new Il2CppStructArray<float>(16);
+        playbackProbe ??= new float[16];
         var clip = clips[id];
         if (clip && clip.loadState == AudioDataLoadState.Loading)
             return;
@@ -533,7 +532,7 @@ static class Feedback
             return;
         try
         {
-            probe ??= new Il2CppStructArray<float>(1024);
+            probe ??= new float[1024];
             if (clips[id] && clips[id].GetData(probe, 0))
             {
                 Debug.Log(

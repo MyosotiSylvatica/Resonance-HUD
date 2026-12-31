@@ -4,7 +4,6 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using BepInEx;
 using BepInEx.Configuration;
-using BepInEx.Unity.IL2CPP;
 using Comfort.Common;
 using EFT;
 using EFT.Ballistics;
@@ -385,7 +384,7 @@ static partial class Hud
         DamageInfo d,
         EBodyPart part,
         PlayerHitInfo result,
-        ShotId shotId = null
+        ShotId shotId = default
     )
     {
         try
@@ -400,9 +399,7 @@ static partial class Hud
                     && !Feedback.Enabled
                     && !Plugin.damageNumbers.Value
                     && !Plugin.targetVitals.Value
-                )
-                || d == null
-                || !target
+                ) || !target
             )
             {
                 return;
@@ -436,11 +433,11 @@ static partial class Hud
                 loggedObservedHit = true;
                 Debug.Log("[Resonance HUD] Fika remote AI hit accepted");
             }
-            bool deflected = d.DeflectedBy?.HasValue == true;
+            bool deflected = d.DeflectedBy.HasValue == true;
             bool armored =
-                result?.HitArmorID?.HasValue == true
+                result?.HitArmorID.HasValue == true
                 || d.DidArmorDamage > 0
-                || d.BlockedBy?.HasValue == true
+                || d.BlockedBy.HasValue == true
                 || deflected;
             bool brokenNow = cracked && armorTime == Time.unscaledTime;
             if (Plugin.hits.Value)

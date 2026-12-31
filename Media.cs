@@ -186,39 +186,6 @@ public sealed partial class Plugin
             {
                 Warn(ex);
             }
-            if (installed.Count == 0)
-            {
-                foreach (
-                    var root in new[]
-                    {
-                        Microsoft.Win32.Registry.LocalMachine,
-                        Microsoft.Win32.Registry.CurrentUser,
-                    }
-                )
-                {
-                    try
-                    {
-                        using var key = root.OpenSubKey(
-                            @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts"
-                        );
-                        if (key != null)
-                        {
-                            foreach (string name in key.GetValueNames())
-                            {
-                                string n = name.Split('(')[0].Trim();
-                                if (n.Length > 0 && !n.StartsWith("@"))
-                                {
-                                    installed.Add(n);
-                                }
-                            }
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        Warn(ex);
-                    }
-                }
-            }
             fonts.AddRange(installed);
             fonts.Insert(0, "");
             FilterLayoutFonts();
