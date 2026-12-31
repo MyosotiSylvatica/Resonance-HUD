@@ -4,17 +4,19 @@
 
 ## Resonance HUD
 
-[1.4.3 changes · 更新日志](CHANGELOG.md)
+[1.4.4 changes · 更新日志](CHANGELOG.md)
+
+Use the SPT416 ZIP only on 4.1.6. All other 1.4.4 client downloads target SPT 5.0.x. 旧版请选择 SPT416 专用包，两个安装包不可混装。
 
 Keep Defaults next to the DLL. Use F12 → Panels for stow and idle fade settings.
 
 请保留 DLL 旁的 Defaults 文件夹。收枪渐隐和空闲隐藏可在 F12 的显示面板调整。
 
-**1.4.3** · [Build, test and verify](BUILD.md) · [MIT license](LICENSE)
+**1.4.4** · [Build, test and verify](BUILD.md) · [MIT license](LICENSE)
 
-**1.4.3** · [构建与验证](BUILD.md) · [MIT 许可证](LICENSE)
+**1.4.4** · [构建与验证](BUILD.md) · [MIT 许可证](LICENSE)
 
-**SPT 5.0.x · Client only · English / 中文 / Русский**
+**SPT 5.0.x / SPT 4.1.6 experimental · Client only · English / 中文 / Русский**
 
 Track your chamber, reload options and squad at a glance. Move the information you need into view and clear the center for aiming.
 

@@ -419,6 +419,34 @@ class Test
                 throw new System.Exception("tube width");
             }
         }
+        if (PairCenter(0) != 185 || PairCenter(1) != 207 || PairCenter(1) + 6.5f >= 222)
+            throw new System.Exception("Double barrel layout");
+        for (int count = 16; count <= 43; count++)
+        for (int total = 18; total <= 46; total++)
+        {
+            float width = PairNameWidth(100, total, count);
+            if (width < 11 || 344 - total - count - 16 - width < 228)
+                throw new System.Exception("Double barrel reserve overlap");
+        }
+        for (int left = 0; left < 3; left++)
+        for (int rightState = 0; rightState < 3; rightState++)
+        {
+            int loadedMask = (left == 1 ? 1 : 0) | (rightState == 1 ? 2 : 0);
+            int spentMask = (left == 2 ? 1 : 0) | (rightState == 2 ? 2 : 0);
+            if (
+                TubeState(loadedMask, spentMask, 0) != left
+                || TubeState(loadedMask, spentMask, 1) != rightState
+            )
+                throw new System.Exception("Double barrel side");
+        }
+        if (
+            PairAmmo(null, "7mm") != "7mm"
+            || PairAmmo("7mm", null) != "7mm"
+            || PairAmmo(null, null) != "EMPTY"
+            || PairAmmo("7mm", "7mm") != "7mm"
+            || PairAmmo("7mm", "AP") != "7mm / AP"
+        )
+            throw new System.Exception("Double barrel ammo");
         int cases = 0;
         for (int live = 0; live < 64; live++)
         {

@@ -293,11 +293,6 @@ static partial class Hud
         {
             DrawReadout(0, 111, 156, caliber, 16, Tint(Shade.Ammo, White));
         }
-        else if (!demo && !inGL && feed == Feed.Barrel && tubes == 2)
-        {
-            DrawReadout(0, 107, 156, leftBarrel, 13, BarrelTint(0));
-            DrawReadout(0, 124, 156, rightBarrel, 13, BarrelTint(1));
-        }
         else
         {
             float ammoX = 0;

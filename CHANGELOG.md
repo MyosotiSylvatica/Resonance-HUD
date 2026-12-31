@@ -1,3 +1,25 @@
+## Resonance HUD 1.4.4
+
+**Choose one ZIP for your SPT version. Install only one copy of ResonanceHUD.dll.**  
+**请按 SPT 版本二选一，只保留一份 ResonanceHUD.dll。**
+
+- **SPT 5.0.x** — Echo-ResonanceHUD-1.4.4.zip
+- **SPT 4.1.6 · experimental / 实验版** — Echo-ResonanceHUD-1.4.4-SPT416.zip
+
+### English
+
+- **Double barrels.** On the full-length and sawed-off MP-43, both shells now sit beside reserve ammo. L and R sit directly underneath. A fired shell turns into a red outline with a matching red letter. An empty chamber is gray.
+- **Mixed loads.** Two different rounds display in left-to-right order. After either side fires, the remaining round keeps its ammo name. The reserve row no longer repeats the shell icon.
+- **SPT 4.1.6 preview.** A separate Mono build targets client 0.16.9.5.40743. It uses the older reload events, managed audio buffers and scope API. Spare magazine ordering may differ. Offline tests only. In-game behavior and Fika on 4.1.6 are unverified.
+- **Install.** Close the game and extract the matching BepInEx folder to the client root. Keep Defaults beside the DLL. Preserve your own Sounds and Fonts.
+
+### 简体中文
+
+- **双管排版**　长管和锯短版 MP-43 的两枚弹壳移到备弹名称旁，L、R 分别居中放在弹壳下方。击发后对应弹壳变为红色空心，字母同步变红，退壳后空膛显示灰色。
+- **混装识别**　左右膛弹种不同时按左右顺序显示。任一侧先击发，仍会显示另一侧的弹种。备弹栏去掉重复弹壳图标。
+- **SPT 4.1.6 实验版**　独立 Mono 构建，目标客户端 0.16.9.5.40743。适配旧版换弹事件、音频缓冲和瞄具接口。备弹匣排序可能不同。仅通过离线验证，旧版实机和 Fika 联机尚未验证。
+- **安装**　退出游戏，选择对应版本，将 BepInEx 解压至客户端根目录。保留 DLL 旁的 Defaults 文件夹和自定义 Sounds、Fonts。
+
 ## Resonance HUD 1.4.3
 
 SPT Core dependency · 核心依赖范围 `~5.0.0` (5.0.x)

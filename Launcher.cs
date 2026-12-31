@@ -175,6 +175,18 @@ public static partial class HudRules
         return n;
     }
 
+    public static string PairAmmo(string left, string right)
+    {
+        if (left == null)
+            return right ?? "EMPTY";
+        return right == null || right == left ? left : left + " / " + right;
+    }
+
+    public static float PairCenter(int index) => 185 + index * 22;
+
+    public static float PairNameWidth(float measured, float total, float count) =>
+        Math.Min(measured, 100 - total - count);
+
     public static int TubeState(int live, int used, int index) =>
         ((live >> index) & 1) != 0 ? 1
         : ((used >> index) & 1) != 0 ? 2
@@ -251,8 +263,6 @@ static partial class Hud
         || HudRules.ShotShell(caliber);
     static readonly List<Ammo> samples = new();
     static IntPtr feedMag;
-    static string leftBarrel,
-        rightBarrel;
 
     static Feed DetectFeed(Weapon w, Magazine m)
     {
@@ -355,7 +365,6 @@ static partial class Hud
         classified = false;
         feed = Feed.Magazine;
         feedMag = IntPtr.Zero;
-        leftBarrel = rightBarrel = null;
         tubes = liveBits = usedBits = 0;
         camora = -1;
         drum = IntPtr.Zero;
@@ -559,6 +568,8 @@ static partial class Hud
             spent = 0,
             index = 0;
         Ammo current = null;
+        Ammo rightRound = null;
+        bool pair = feed == Feed.Barrel && count == 2 && HudRules.ShotShell(caliber);
         var cylinder = mag?.TryCast<CylinderMagazine>();
         var ptr = mag?.Pointer ?? item.Pointer;
         bool sameDrum = drum == ptr && camora >= 0 && tubes == count;
@@ -604,17 +615,9 @@ static partial class Hud
                 {
                     current = shell;
                 }
-            }
-            if (count == 2 && cylinder == null)
-            {
-                var label = used ? "SPENT" : DisplayName(shell, "EMPTY");
-                if (i == 0)
+                else if (pair && i == 1)
                 {
-                    leftBarrel = "L   " + label;
-                }
-                else
-                {
-                    rightBarrel = "R   " + label;
+                    rightRound = shell;
                 }
             }
         }
@@ -653,7 +656,12 @@ static partial class Hud
         liveMagazine = null;
         chamberBonus = false;
         emptyAmmo = rounds == 0 || GrenadeStock && current == null;
-        ammo = DisplayName(current, emptyAmmo ? "EMPTY" : "—");
+        ammo = pair
+            ? HudRules.PairAmmo(
+                current == null ? null : DisplayName(current, "—"),
+                rightRound == null ? null : DisplayName(rightRound, "—")
+            )
+            : DisplayName(current, emptyAmmo ? "EMPTY" : "—");
         if (feed != Feed.Disposable && !reserveProgress.Active && now >= nextShells)
         {
             ScanShells(p, item);
@@ -831,6 +839,7 @@ static partial class Hud
                     DrawRectangle(x + dx, y - 6, 1, 12, 0xff6252, fade);
                 }
             }
+            bool pair = feed == Feed.Barrel && tubes == 2 && HudRules.ShotShell(caliber);
             bool line = CellRow;
             if (line)
             {
@@ -903,12 +912,9 @@ static partial class Hud
                     {
                         continue;
                     }
-                    var cell = new Rect(
-                        tubes == 1 ? 197 : 190 + i * 18,
-                        26,
-                        tubes == 1 ? 21 : 15,
-                        35
-                    );
+                    var cell = pair
+                        ? new Rect(HudRules.PairCenter(i) - 6.5f, 87, 13, 30)
+                        : new Rect(tubes == 1 ? 197 : 190 + i * 18, 26, tubes == 1 ? 21 : 15, 35);
                     bool fired = (flashed & (1 << i)) != 0;
                     if (grenade && state != 1)
                     {
@@ -918,6 +924,21 @@ static partial class Hud
                     if (fired && wave < 1)
                     {
                         Pulse(cell);
+                    }
+                    if (pair)
+                    {
+                        BattleUI.color = saved;
+                        DrawReadout(
+                            cell.center.x - 10,
+                            120,
+                            20,
+                            i == 0 ? "L" : "R",
+                            12,
+                            state == 1 ? Tint(Shade.Rounds, White) : BarrelTint(i),
+                            1,
+                            true,
+                            TextAnchor.MiddleCenter
+                        );
                     }
                     if (grenade && state != 1 && (fired || state == 2))
                     {
@@ -1106,10 +1127,18 @@ static partial class Hud
                 }
                 float split = 344 - reserveTotalWidth - 6,
                     qty = split - 5 - reserveCountWidth;
-                float name = qty - 5 - reserveNameWidth,
+                float labelWidth = pair
+                    ? HudRules.PairNameWidth(reserveNameWidth, reserveTotalWidth, reserveCountWidth)
+                    : reserveNameWidth;
+                float name = qty - 5 - labelWidth,
                     x = name - 23;
                 BattleUI.color = Ink(Shade.Mag, Color.white);
-                if (GrenadeStock)
+                if (pair)
+                {
+                    BattleUI.color = saved;
+                    DrawRectangle(222, 93, 1, 36, White, .52f);
+                }
+                else if (GrenadeStock)
                 {
                     DrawRound(new Rect(x + 3, y - 1, 14, 21), false);
                 }
@@ -1120,7 +1149,7 @@ static partial class Hud
                 DrawReadout(
                     name,
                     y,
-                    reserveNameWidth,
+                    labelWidth,
                     choice.label,
                     13,
                     Tint(Shade.Mag, White),
