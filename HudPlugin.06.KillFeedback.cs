@@ -26,6 +26,7 @@ static partial class Hud
         killDetail = "";
     static int chain;
     static bool killHead;
+    static string victimDisplay;
     static bool killWarning;
 
     static double KillPoints(Player player)
@@ -224,6 +225,7 @@ static partial class Hud
                     $"[Resonance HUD] Kill part event={__state.part} stats={victim.BodyPart} synced={matched} final={fatal}"
                 );
             killTitle = RecordedFaction(victim);
+            victimDisplay = victim.Name?.Replace("<","").Replace(">","").Replace("\n"," ").Replace("\r"," ");
             string weapon = __state.weapon;
             if (
                 string.IsNullOrWhiteSpace(weapon)
@@ -431,6 +433,15 @@ static partial class Hud
         {
             return;
         }
+        int badge=Kit(3), feed=Kit(4);
+        if(badge==3 && feed==3)return;
+        if(Kit(7)==0){
+            int xp=killDetail.IndexOf("   /   +", StringComparison.Ordinal);
+            if(xp>=0){
+                int end=killDetail.IndexOf(" XP",xp,StringComparison.Ordinal);
+                if(end>=0) killDetail=killDetail.Remove(xp,end+3-xp);
+            }
+        }
         PrepareKill();
         float Open(float t) => HudRules.Open(t);
         var (x, y, alpha) = HudRules.BannerFrame(age);
@@ -454,14 +465,14 @@ static partial class Hud
                 )
                 * Matrix4x4.Translate(-origin - new Vector3(ox, oy, 0));
             BattleUI.color = new Color(1, 1, 1, alpha);
-            if (x * y > 0)
+            if (feed!=3 && x * y > 0)
             {
                 BattleUI.DrawTexture(
                     new Rect(ox - 183 * x, oy - 38 * y, 366 * x, 76 * y),
                     killShade
                 );
             }
-            for (int dx = -1; dx <= 1; dx += 2)
+            if(feed==0) for (int dx = -1; dx <= 1; dx += 2)
             {
                 for (int dy = -1; dy <= 1; dy += 2)
                 {
@@ -499,6 +510,7 @@ static partial class Hud
             var ink = killHead
                 ? new Color(1, .796f, .447f, alpha)
                 : new Color(.925f, .98f, 1, alpha);
+            if(badge==0){
             BattleUI.color = new Color(0, 0, 0, .8f * alpha);
             BattleUI.DrawTexture(
                 new Rect(ox - size / 2 - 1, oy - 31 * y - size / 2, size + 2, size + 2),
@@ -510,7 +522,26 @@ static partial class Hud
                 new Rect(ox - size / 2, oy - 31 * y - size / 2, size, size),
                 skull
             );
-            if (y <= 0 || x <= 0)
+            } else if(badge!=3){
+                BattleUI.color=Color.white;
+                float mid=oy-31*y;
+                for(int j=-12;j<=12;j++){
+                    if(badge==1){
+                        float z=Mathf.Sqrt(144-j*j);
+                        DrawRectangle(ox+j,mid-z,1.3f,2,tint,alpha);
+                        DrawRectangle(ox+j,mid+z,1.3f,2,tint,alpha);
+                    }else{
+                        float z=Mathf.Abs(j)*.65f;
+                        DrawRectangle(ox+j,mid-10+z,1.2f,4,tint,alpha);
+                        DrawRectangle(ox+j,mid+z,1.2f,4,tint,alpha);
+                    }
+                }
+                if(badge==1)for(int j=-1;j<=1;j+=2){
+                    DrawRectangle(ox+10*j-6,mid-1,12,2,tint,alpha);
+                    DrawRectangle(ox-1,mid+10*j-6,2,12,tint,alpha);
+                }
+            }
+            if (feed==3 || y <= 0 || x <= 0)
             {
                 return;
             }
@@ -546,6 +577,14 @@ static partial class Hud
                     BattleUI.color = fg;
                     BattleUI.Label(r, value, caption);
                 }
+                if(feed==1 || feed==2){
+                    string who=preview || killTitle!=Hud.killTitle?"Operator":victimDisplay;
+                    string title=feed==1 ? (string.IsNullOrWhiteSpace(who)?killTitle:who+" #"+killTitle)
+                        : Plugin.Localize("ELIMINATED","已淘汰","УСТРАНЁН")+"  "+killTitle;
+                    if(title.Length>26) title=title.Substring(0,25)+"…";
+                    DrawRectangle(145*x-126*x,17*y+9,252*x,2,feed==2?0xff5649:tint,alpha);
+                    Text(title,-145,-17,290,title.Length>19?15:19,TextAnchor.MiddleCenter,feed==2?new Color(1,.42f,.33f):ink);
+                } else {
                 float gap = 12 + 36 * (1 - x);
                 Text(
                     preview
@@ -574,6 +613,7 @@ static partial class Hud
                     Color.white
                 );
                 DrawRectangle(145 * x - 1, 17 * y - 10, 2, 17, 0xffffff, .63f * alpha * y);
+                }
                 Text(
                     killDetail,
                     -145,

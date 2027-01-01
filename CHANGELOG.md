@@ -1,3 +1,42 @@
+## Resonance HUD 1.4.6 · Kill feedback / 击杀反馈
+
+**SPT 5.0.x · Client only / 仅客户端**  
+**F12 → Resonance HUD → Hit Feedback → Kill styles & mixing**  
+**F12 → Resonance HUD → 命中反馈 → 击杀样式与混搭**
+
+### 01 · Pick a style / 选择样式
+
+![Default, Battlefield 6, Warzone and Apex](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.4.6/media/feedback-1.png)
+
+Keep **Default** for the original confirmation. **Battlefield 6** adds double strokes, **Warzone** shows the name and role, and **Apex** pairs an elimination caption with cumulative damage.
+
+保留**默认**样式，或选**战地 6** 的双线四角、**战区**的名字与类别、**Apex** 的淘汰文字与累计伤害。
+
+### 02 · Mix or simplify / 混搭与精简
+
+![Mix 01, Mix 02, Icon only and Damage only](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.4.6/media/feedback-2.png)
+
+**Mix 01** shows single hits on the right. **Mix 02** adds up hits per target and uses a medal. **Icon only** drops the caption. **Damage only** keeps the total above the reticle.
+
+**混搭 01** 在右侧显示单发伤害，**混搭 02** 按目标累计并搭配勋章。**极简 · 纯图标** 隐藏击杀文字，**仅伤害** 在准星上方显示累计值。
+
+*Offline illustrations with sample values. Spacing is compressed for comparison. / 离线示意图使用模拟数值，为便于比较缩短了间距。*
+
+### 03 · Fine-tune / 单独混搭
+
+- Customize hit strokes, armor, kill strokes, badge, caption, damage mode, number placement and XP. Try Kill, Headshot or Triple in the preview.
+- 可分别调整命中四角、护甲、击杀四角、图标、文字、伤害模式、数字位置和经验显示。点击「击杀」「爆头击杀」或「三连杀」试听并预览。
+- Changing number placement can reset manual damage offsets. Save your layout first. Check that Hit marker is enabled for live feedback.
+- 切换数字位置可能重置伤害栏的手动偏移，建议先另存布局。实战请确认「实战命中反馈」已开启。
+
+### Installation / 安装
+
+Close the game and merge **BepInEx** from **Echo-ResonanceHUD-1.4.6.zip** into the game folder. Keep one ResonanceHUD.dll with its Defaults folder. Offline checks passed. Live gameplay and Fika feedback welcome.
+
+退出游戏，将安装包中的 **BepInEx** 合并到游戏根目录，保留一份 ResonanceHUD.dll 和随附的 Defaults。已通过离线检查，欢迎反馈实战及 Fika 联机表现。
+
+[Source and checksums / 源码与校验](https://github.com/MyosotiSylvatica/Resonance-HUD/releases/tag/v1.4.6) · [SPT 4.1.6 users should keep the 1.4.4 SPT416 build / 4.1.6 请继续使用旧版专用包](https://github.com/MyosotiSylvatica/Resonance-HUD/releases/tag/v1.4.4)
+
 ## Resonance HUD 1.4.5 · Build your own layout / 自由布局
 
 **SPT 5.0.x · Client only / 仅客户端**  
@@ -456,4 +495,5 @@ Fika compatibility is unverified. Please share feedback and bug reports in the c
 Fika 联机兼容性待验证。欢迎在评论区提出建议或反馈问题。
 
 </details>
+
 

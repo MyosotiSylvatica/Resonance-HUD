@@ -1513,6 +1513,7 @@ public sealed partial class Plugin
                 CommitTint();
                 heading = title;
                 page = n;
+                if(n==1 && edit>=7) edit=0;
                 sample = -1;
                 soundMode = sectionTab == 3;
                 if (n == 8)
@@ -1526,6 +1527,12 @@ public sealed partial class Plugin
         {
             Page(1, Localize("Hit and kill feedback", "命中与击杀反馈", "Попадания и убийства"));
             Page(4, Localize("Reticle", "准星样式", "Прицел"));
+            if (DrawButton(new Rect(65,347,420,40),Localize("Kill styles & mixing","击杀样式与混搭","Стили убийств"),page==1 && edit>=7,19))
+            {
+                page=1;
+                edit=7;
+                Replay(6);
+            }
             if (UiSwitch(393, Localize("Damage numbers", "伤害数字", "Урон"), damageNumbers.Value))
                 damageNumbers.Value = !damageNumbers.Value;
             if (

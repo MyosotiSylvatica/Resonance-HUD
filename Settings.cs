@@ -305,13 +305,13 @@ public sealed partial class Plugin
         if (
             DetailButton(
                 new Rect(29, 123, 215, 28),
-                edit >= 4
+                edit >= 4 && edit < 7
                     ? Localize("‹ Back to basics", "‹ 返回基础设置", "‹ Назад")
                     : Localize("Effects & presets ›", "效果、分类与预设 ›", "Эффекты и профили ›")
             )
         )
         {
-            edit = edit >= 4 ? 0 : 4;
+            edit = edit >= 4 && edit < 7 ? 0 : 4;
             sample = -1;
         }
         if (
@@ -325,8 +325,8 @@ public sealed partial class Plugin
         }
         void Editor(int i, string label)
         {
-            float x = i < 4 ? 404 + i * 91 : 404 + (i - 4) * 121;
-            float w = i < 4 ? 87 : 117;
+            float x = i < 4 ? 404 + i * 73 : 404 + (i - 4) * 121;
+            float w = i < 4 ? 69 : 117;
             if (DetailButton(new Rect(x, 118, w, 32), label))
             {
                 edit = i;
@@ -337,7 +337,7 @@ public sealed partial class Plugin
                 DrawSettingFill(x, 147, w, 3, Ice);
             }
         }
-        if (edit >= 4)
+        if (edit >= 4 && edit < 7)
         {
             Editor(4, Localize("Effects", "效果", "Эффекты"));
             Editor(5, Localize("Categories", "分类", "Категории"));
@@ -349,8 +349,11 @@ public sealed partial class Plugin
             Editor(1, Localize("Hit", "命中", "Попадание"));
             Editor(3, Localize("Strokes", "线条", "Линии"));
             Editor(2, Localize("Kill", "击杀", "Убийство"));
+            if (DetailButton(new Rect(696,118,69,32),Localize("Styles","击杀样式","Стили"))) { edit=7; Replay(6); }
+            if (edit>=7) DrawSettingFill(696,147,69,3,Ice);
         }
-        if (edit == 4)
+        if (edit >= 7) FeedbackKitPage();
+        else if (edit == 4)
         {
             void Edge(int x, ConfigEntry<int> v, string label, int max)
             {

@@ -71,6 +71,9 @@ static partial class Hud
         {
             return; // Skip inactive pulses before reading per-style settings.
         }
+        int shape=Kit(kill?2:0);
+        if(shape==(kill?4:3)) return;
+        bool custom=shape<(kill?4:3);
         var line = Plugin.stroke;
         float p = age / HudRules.StrokeLife(k, alt, clear, burst, line.duration.Value);
         if (p < 0 || p >= 1)
@@ -172,7 +175,29 @@ static partial class Hud
             float shadow = alpha * (clear ? .44f : .72f) * (kill ? 1 : line.rimAlpha.Value * .01f);
             for (int i = 0; i < 4; i++)
             {
-                Rotate(45 + 90 * i);
+                Rotate(45 + 90 * i + (!kill && shape==1 ? 16*(1-p):0));
+                if(custom){
+                    float d=inner, l=length;
+                    if(kill && shape==0){
+                        DrawRectangle(pivot+d,pivot-2.6f,l,1.8f,col,alpha);
+                        DrawRectangle(pivot+d,pivot+.8f,l,1.8f,col,alpha);
+                        continue;
+                    }
+                    if(shape==(kill?3:2)){
+                        for(int j=0;j<6;j++){
+                            float t=thick*(.25f+j*.19f);
+                            DrawRectangle(pivot+d+j*l/4,pivot-t/2,l/4+.15f,t,col,alpha);
+                        }
+                        continue;
+                    }
+                    if(kill){
+                        d+=shape==1?12*p:12*(1-p);
+                        col=Tint(Shade.Kill,0xff5146);
+                    }else if(shape==0)l*=.68f;
+                    if(rim>0) DrawRectangle(pivot+d-rim,pivot-thick/2-rim,l+2*rim,thick+2*rim,0,shadow);
+                    DrawRectangle(pivot+d,pivot-thick/2,l,thick,col,alpha);
+                    continue;
+                }
                 float start = inner + (alt && k == 4 && i % 2 == 1 ? 5 : 0);
                 if (rim > 0 && shadow > 0)
                 {
@@ -198,7 +223,7 @@ static partial class Hud
                     );
                 }
             }
-            if (!clear && alt && (kill || k == 3 && line.motion.Value == 0))
+            if (!custom && !clear && alt && (kill || k == 3 && line.motion.Value == 0))
             {
                 for (int i = 0; i < 10; i++)
                 {
@@ -219,8 +244,10 @@ static partial class Hud
     // Preview uses the same painters, without modifying combat timers, counters or diagnostics.
     internal static void PreviewFeedback(int sample, float elapsed, ref int played, int edit)
     {
+        bool kitPreview=edit>=7;
         bool category = edit == 5,
-            strokes = edit >= 3;
+            strokes = edit >= 3 && !kitPreview;
+        if(kitPreview) edit=2;
         if (strokes)
         {
             edit = 1;
@@ -311,6 +338,10 @@ static partial class Hud
             {
                 zoom *= Mathf.Min(1, (102 - Mathf.Abs(at.y - center.y)) / extent);
             }
+        }
+        if(kitPreview && Kit(5)!=0 && kind!=8){
+            int side=Kit(6);
+            GUI.Label(new Rect(center.x+(side==0?-8:side==1?50:-80),center.y-(side==0?50:10),70,25),Kit(5)==2?"128":"42");
         }
         if (kind != 8)
         {

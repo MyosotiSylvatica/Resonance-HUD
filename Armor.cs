@@ -19,7 +19,7 @@ static partial class Hud
     const int ShieldBlue = 0x70d6ff,
         ShieldAmber = 0xffbf54,
         ShieldRed = 0xff6059;
-    static readonly Texture2D[] shields = new Texture2D[2];
+    static readonly Texture2D[] shields = new Texture2D[6];
 
     static void ArmorBefore(ArmorComponent __instance, out bool __state)
     {
@@ -114,7 +114,8 @@ static partial class Hud
 
     static Texture2D Shield(bool broken)
     {
-        int index = broken ? 1 : 0;
+        int style = Kit(1);
+        int index = (style is 1 or 2 ? style*2 : 0) + (broken ? 1 : 0);
         if (shields[index])
         {
             return shields[index];
@@ -136,6 +137,8 @@ static partial class Hud
                     v - .125f * edge,
                     Mathf.Min((1 - edge) * .46f, 1 - v - .2f * edge - .38f * edge * edge * edge)
                 );
+                if(style==1) margin=Mathf.Min(Mathf.Min(v,1-v),.46f*(1-edge));
+                if(style==2) margin=Mathf.Min(Mathf.Min(v,1-v),.46f*(1-edge)-.8f*Mathf.Abs(v-.5f)+.16f);
                 bool rim = margin < .086f || broken && Math.Abs(u - cut) < .17f;
                 tex.SetPixel(
                     x,
@@ -221,6 +224,7 @@ static partial class Hud
             {
                 return;
             }
+            if(Kit(1)==3) return;
             var image = Shield(split);
             BattleUI.color = new Color(0, 0, 0, .84f * a);
             BattleUI.DrawTexture(

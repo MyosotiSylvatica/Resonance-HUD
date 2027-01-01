@@ -14,8 +14,8 @@ using EFT.UI;
 using HarmonyLib;
 using UnityEngine;
 
-[assembly: System.Reflection.AssemblyVersion("1.4.5.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.5.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.6.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.6.0")]
 
 namespace ResonanceHUD;
 
@@ -61,7 +61,7 @@ public enum HudMode
 }
 
 [BepInDependency("com.sptushonka.core", "~5.0.0")]
-[BepInPlugin("resonance.standalone.hud", "Echo-ResonanceHUD", "1.4.5")]
+[BepInPlugin("resonance.standalone.hud", "Echo-ResonanceHUD", "1.4.6")]
 public sealed partial class Plugin : BasePlugin
 {
     internal static ConfigEntry<Reticle> reticle;
@@ -502,6 +502,7 @@ public sealed partial class Plugin : BasePlugin
                 new ConfigurationManagerAttributes { Browsable = false }
             )
         );
+        BindFeedbackKit();
         hitStyle = Config.Bind(
             "02 Modules",
             "Hit marker style",

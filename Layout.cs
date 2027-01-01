@@ -84,9 +84,11 @@ static partial class Hud
             cs *= RetroCompassScale;
         Place(6, cx, H - (compassDesign.Value == 4 ? 131 : 55) * cs, 600, 110);
         Place(7, sq.x + Plugin.EdgeInset(W, H), sq.y, 248, 244, false);
-        Place(14, cx + 157, cy, 210, 46);
-        Place(16, cx + 157, cy - 29, 210, 24);
-        Place(17, cx + 157, cy + 30, 210, 28);
+        int side = Kit(6);
+        float ax = cx + (side==0 ? 0 : side==2 ? -157 : 157), ay = cy - (side==0 ? 104 : 0);
+        Place(14, ax, ay, 210, 46);
+        Place(16, ax, ay - 29, 210, 24);
+        Place(17, ax, ay + 30, 210, 28);
         Place(15, cx - 161, cy, 214, 176);
         Place(9, cx, cy, 42, 42);
         Place(10, cx, cy, 90, 90);
