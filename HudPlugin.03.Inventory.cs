@@ -267,7 +267,9 @@ static partial class Hud
     {
         if (icons[id])
         {
-            return icons[id];
+            return id == 1 && Plugin.sharpBolt.Value ? BoltTwo()
+                : id < 3 ? PickIcon(id, icons[id])
+                : icons[id];
         }
         const int n = 128;
         var tex = new Texture2D(n, n, TextureFormat.RGBA32, true);
@@ -340,7 +342,11 @@ static partial class Hud
         tex.SetPixels(ink);
         tex.Apply(true, true);
         icons[id] = tex;
-        return tex;
+        if (id < 3)
+            BuildVariants(id, ink, n);
+        return id == 1 && Plugin.sharpBolt.Value ? BoltTwo()
+            : id < 3 ? PickIcon(id, tex)
+            : tex;
     }
 
     static void DrawGauge(
@@ -401,7 +407,7 @@ static partial class Hud
             padding = new RectOffset(0, 0, 0, 0),
             alignment = align,
             fontSize = size,
-            fontStyle = bold ? FontStyle.Bold : FontStyle.Normal,
+            fontStyle = Plugin.FaceStyle(textGroup, bold),
         };
         style.normal.textColor = Color.white;
         if (key.Item4 >= 0)
@@ -442,6 +448,12 @@ static partial class Hud
         if (string.IsNullOrEmpty(text) || alpha <= 0)
         {
             return;
+        }
+        if (Plugin.UseDialFace(textGroup))
+        {
+            BattleUI.color = Plugin.RgbColor(color, alpha);
+            if (DialText(new Rect(x, y, width, size + 6), text, size, align, textGroup))
+                return;
         }
         var style = ReadoutStyle(size, bold, align);
         var slot = slots[slotIndex++ % slots.Length] ??= new ReadoutSlot();
@@ -518,14 +530,20 @@ static partial class Hud
 
     static void DrawWeaponStatusLine(float right, float y)
     {
-        if (zeroMeters <= 0)
+        if (!Plugin.gunZero.Value || zeroMeters <= 0)
         {
-            DrawFireMode(right, y);
+            if (Plugin.gunMode.Value)
+                using (new PieceScope(3)) DrawFireMode(right, y);
             return;
         }
         float split = right - 80;
-        DrawFireMode(split, y);
-        DrawRectangle(split, y + 3, 1, 16, White, .78f);
+        if (Plugin.gunMode.Value)
+        {
+            using var modePiece=new PieceScope(3);
+            DrawFireMode(split, y);
+            DrawRectangle(split, y + 3, 1, 16, White, .78f);
+        }
+        using var zeroPiece=new PieceScope(4);
         var glyph = SightGlyph();
         BattleUI.color = new Color(0, 0, 0, .85f);
         BattleUI.DrawTexture(new Rect(split + 9, y + 3, 18, 18), glyph);

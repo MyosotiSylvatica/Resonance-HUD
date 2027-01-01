@@ -60,7 +60,9 @@ public sealed partial class Plugin
 
     static void DrawConfigurationEntry(ConfigEntryBase entry)
     {
-        if (!GUILayout.Button(Localize("Open HUD settings", "打开 HUD 设置", "Настройки HUD")))
+        bool openHud = GUILayout.Button(Localize("Open HUD settings", "打开 HUD 设置", "Настройки HUD"));
+        bool extension = HudHost.Registered && GUILayout.Button(HudHost.Title);
+        if (!openHud && !extension)
         {
             return;
         }
@@ -74,16 +76,19 @@ public sealed partial class Plugin
             var getter = instance.GetType().GetProperty("DisplayingWindow")?.GetGetMethod();
             if (getter != null)
             {
+                displayManager = instance.GetType().GetProperty("DisplayingWindow")?.GetSetMethod(true)?.CreateDelegate(typeof(Action<bool>),instance) as Action<bool>;
                 managerVisible = (Func<bool>)getter.CreateDelegate(typeof(Func<bool>), instance);
             }
         }
 
         renderPanel ??= (Action<int>)Studio;
         OpenStudio();
+        dropdown = extension ? 6 : 0;
     }
 
     internal static void Settings()
     {
+        if (tryingLayout) return;
         if (!expanded)
         {
             CommitTint();
@@ -125,6 +130,11 @@ public sealed partial class Plugin
 
     static void DrawSettingsPage()
     {
+        if (page == 11)
+        {
+            ThemePage();
+            return;
+        }
         if (page == 8)
         {
             DrawMediaSettingsPage();
@@ -689,27 +699,50 @@ public sealed partial class Plugin
         Sample(7, 9, Localize("Triple", "三连杀", "Тройное"));
     }
 
+    internal static ConfigEntry<bool> gunZoom, gunArt, gunTitle, gunAmmo, gunMode, gunZero,
+        gunCount, gunReserve, gunRule;
+    internal static ConfigEntry<int> wideInset;
+    internal static ConfigEntry<bool> autoWide;
+
+    internal static float EdgeInset(float w, float h,bool rightSide=false) =>
+        HudRules.WideInset(w,h,SafePercent(w,h,rightSide));
+
+    internal static bool GrenadesEnabled => weapon.Value && grenades.Value;
+
     static void DrawWeaponSettingsPage()
     {
-        DrawSettingToggle(
-            1,
-            hollowMag,
-            Localize(
-                "Hollow magazines · show remaining fill",
-                "空心弹匣 · 按余弹比例填充",
-                "Контуры магазинов · заполнение по остатку"
-            )
-        );
-        DrawSettingToggle(0, weapon, Localize("Weapon", "武器", "Оружие"));
-        DrawSettingToggle(
-            2,
-            hideNativeAmmo,
-            Localize(
-                "Hide native zoom, zeroing, ammo and mode",
-                "隐藏原版倍率、归零、查弹和射击模式",
-                "Скрыть подсказки кратности, пристрелки, патронов и режима огня"
-            )
-        );
+        void Switch(int col, int row, ConfigEntry<bool> flag, string label)
+        {
+            var rect = new Rect(24 + col * 372, 108 + row * 43, 362, 38);
+            if (DrawButton(rect, label + (flag.Value ? "   ✓" : "   –"), flag.Value, 13))
+                flag.Value = !flag.Value;
+        }
+        Switch(0, 0, weapon, Localize("Weapon panel", "武器栏总开关", "Панель оружия"));
+        Switch(1, 0, hideNativeAmmo, Localize("Hide native weapon hints", "隐藏原版武器提示", "Скрыть подсказки игры"));
+        Switch(0, 1, gunArt, Localize("Weapon silhouette", "武器剪影", "Силуэт оружия"));
+        Switch(1, 1, gunTitle, Localize("Weapon name", "武器名称", "Название оружия"));
+        Switch(0, 2, gunAmmo, Localize("Caliber and ammo", "口径与弹种", "Калибр и патрон"));
+        Switch(1, 2, gunCount, Localize("Rounds and chamber", "弹量与膛内弹", "Патроны и патронник"));
+        Switch(0, 3, gunMode, Localize("Fire mode", "射击模式", "Режим огня"));
+        Switch(1, 3, gunZero, Localize("Zeroing", "归零距离", "Пристрелка"));
+        Switch(0, 4, gunReserve, Localize("Reserves and shells", "备弹与装填示意", "Запас и заряжание"));
+        Switch(1, 4, hollowMag, Localize("Magazine fill", "空心弹匣余量", "Заполнение магазинов"));
+        Switch(0, 5, gunRule, Localize("Divider", "分隔线", "Разделитель"));
+        Switch(1, 5, grenades, Localize("Grenade and count", "手雷与数量", "Граната и количество"));
+        if (DrawButton(new Rect(24, 367, 360, 38), Localize("Ammo only", "仅弹量", "Боезапас"), false, 13))
+            SetWeaponParts(false);
+        if (DrawButton(new Rect(396, 367, 362, 38), Localize("Show all", "显示全部", "Показать всё"), false, 13))
+            SetWeaponParts(true);
+        Switch(0,7,gunZoom,PartName(8));
+        if (DrawButton(new Rect(396, 412, 362, 38), Localize("Preview layout ›", "查看布局预览 ›", "Просмотр ›")))
+            NavigateToSection(1);
+    }
+
+    static void SetWeaponParts(bool all)
+    {
+        weapon.Value = gunCount.Value = true;
+        gunArt.Value = gunTitle.Value = gunAmmo.Value = gunMode.Value =
+            gunZero.Value = gunReserve.Value = gunRule.Value = gunZoom.Value = grenades.Value = all;
     }
 
     static void DrawNavigationSettingsPage()
@@ -729,7 +762,7 @@ public sealed partial class Plugin
             void StyleChoice(int n, string title)
             {
                 bool on = compassDesign.Value == n;
-                var r = new Rect(24 + n * 186, 111, 180, 46);
+                var r = new Rect(24 + n * 148, 111, 143, 46);
                 if (DrawButton(r, title, on, 13))
                 {
                     compassDesign.Value = n;
@@ -739,8 +772,9 @@ public sealed partial class Plugin
                     DrawSettingFill(r.x, r.yMax - 3, r.width, 3, Ice);
                 }
             }
+            StyleChoice(4, Localize("E   Retro", "E   复古弧盘", "E   Ретро"));
             StyleChoice(0, Localize("A   Segmented", "A   分段刻度", "A   Секции"));
-            StyleChoice(1, Localize("B   Curved dial", "B   弧形航向盘", "B   Дуга"));
+            StyleChoice(1, Localize("B   Arc", "B   弧形航向盘", "B   Дуга"));
             StyleChoice(2, Localize("C   Amber", "C   琥珀仪表", "C   Янтарь"));
             StyleChoice(3, Localize("D   Minimal", "D   极简细轨", "D   Минимализм"));
             DrawSettingToggle(
@@ -946,6 +980,20 @@ public sealed partial class Plugin
         );
         DrawSettingSlider(266, 30, left, Localize("Left", "左边距", "Отступ слева"), 0, 300);
         DrawSettingSlider(340, 30, bottom, Localize("Bottom", "下边距", "Отступ снизу"), 0, 160);
+        int detected = HudRules.AutoInset(Screen.width, Screen.height);
+        string title = Localize("Ultrawide inset", "超宽屏内收", "Отступ");
+        if (autoWide.Value)
+            DetailLabel(new Rect(30, 414, 420, 44),
+                $"{title}   {Screen.width} × {Screen.height}   {detected}%");
+        else
+            DetailLabel(new Rect(30,414,420,44),title+"   "+wideInset.Value+"% / "+SafePercent(Screen.width,Screen.height,true)+"%");
+        if (DrawButton(new Rect(460, 421, 140, 38), Localize("Auto", "自动识别", "Авто"), autoWide.Value, 13))
+            autoWide.Value = true;
+        if (DrawButton(new Rect(610, 421, 140, 38), Localize("Manual", "手动调整", "Вручную"), !autoWide.Value, 13))
+        {
+            ManualScreen();
+            NavigateToSection(1); editorTab=7; editingFont=false;
+        }
     }
 
     internal sealed class Place
@@ -1038,14 +1086,25 @@ public sealed partial class Plugin
             ] = 100;
     }
 
+    static Rect EditorBasis(int i)
+    {
+        var b=Hud.defaults[i];
+        if(i==6 && compassDesign.Value==4){
+            b.width*=HudRules.DialFactor;
+            b.height*=HudRules.DialFactor;
+        }
+        return b;
+    }
+
     static void EditorInput(Rect stage, Vector2 point, float W, float H, float k, float screenScale)
     {
         var e = Event.current;
         var mouse = (point - stage.position) / k;
         void Move(int i, float x, float y, int size)
         {
+            if(size != draftSize[i] || Math.Abs(x-Hud.placed[i].x)>.1f || Math.Abs(y-Hud.placed[i].y)>.1f) ManualScreen();
             draftSize[i] = Math.Clamp(size, 50, 200);
-            var basis = Hud.defaults[i];
+            var basis = EditorBasis(i);
             float scale = draftSize[i] * .01f;
             if (i == 10 || i == 11)
             {
@@ -1095,7 +1154,7 @@ public sealed partial class Plugin
         void Zoom(int i, int delta)
         {
             var r = Hud.placed[i];
-            var b = Hud.defaults[i];
+            var b = EditorBasis(i);
             int size = Math.Clamp(draftSize[i] + delta, 50, 200);
             Move(
                 i,
@@ -1135,7 +1194,7 @@ public sealed partial class Plugin
             var d = mouse - origin;
             if (resizing)
             {
-                var b = Hud.defaults[drag];
+                var b = EditorBasis(drag);
                 float ratio =
                     ((initial.width + d.x) * b.width + (initial.height + d.y) * b.height)
                     / (b.width * b.width + b.height * b.height);
@@ -1157,14 +1216,14 @@ public sealed partial class Plugin
             && (e.type == EventType.ScrollWheel || e.type == EventType.MouseDown && e.button == 0)
         )
         {
-            int i = Hud.placed[selected].Contains(mouse) && !e.shift ? selected : -1;
+            int i = InPreview(selected) && EditorBounds(selected,Hud.placed[selected]).Contains(mouse) && !e.shift ? selected : -1;
             if (i < 0)
             {
                 float best = float.MaxValue;
                 for (int j = 0; j < places.Length; j++)
                 {
-                    var r = Hud.placed[j];
-                    if (!r.Contains(mouse))
+                    var r = EditorBounds(j,Hud.placed[j]);
+                    if (!InPreview(j) || !r.Contains(mouse))
                     {
                         continue;
                     }
@@ -1204,7 +1263,8 @@ public sealed partial class Plugin
                     drag = i;
                     initial = Hud.placed[i];
                     origin = mouse;
-                    resizing = initial.xMax - mouse.x <= 16 && initial.yMax - mouse.y <= 16;
+                    var handle=EditorBounds(i,initial);
+                    resizing = handle.xMax - mouse.x <= 10/k && handle.yMax - mouse.y <= 10/k;
                 }
                 e.Use();
                 return;
@@ -1355,6 +1415,7 @@ public sealed partial class Plugin
 
     internal static int Tint(Shade key, int original)
     {
+        if(pieceInk>=0 && key is Shade.Gun or Shade.Ammo or Shade.Rounds or Shade.Fire or Shade.Zero or Shade.Mag) return pieceInk;
         int v = overrides[(int)key]?.Value ?? -1;
         return v < 0 ? original : v;
     }
@@ -1365,7 +1426,7 @@ public sealed partial class Plugin
         return v < 0 ? original : RgbColor(v, original.a);
     }
 
-    static Color RgbColor(int v, float a = 1) =>
+    internal static Color RgbColor(int v, float a = 1) =>
         new Color((v >> 16) / 255f, (v >> 8 & 255) / 255f, (v & 255) / 255f, a);
 
     static readonly int[] preset =

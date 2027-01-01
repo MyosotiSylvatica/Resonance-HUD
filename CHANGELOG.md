@@ -1,3 +1,57 @@
+## Resonance HUD 1.4.5 · Build your own layout / 自由布局
+
+**SPT 5.0.x · Client only / 仅客户端**  
+Playing on SPT 4.1.6? Keep the [1.4.4 SPT416 build](https://github.com/MyosotiSylvatica/Resonance-HUD/releases/tag/v1.4.4). 4.1.6 玩家请继续使用上个版本的 SPT416 专用包。
+
+### Start with the layout / 先选布局
+
+![Retro row with standard colors](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.4.5/media/retro-row.png)
+
+*In game · Retro row with standard colors. 原版姿态与耐力条，搭配复古横排和标准配色。*
+
+Open **F12 → Resonance HUD → Layout**. Pick a preset, try the retro row or column, then use **Save as** to name your own version. Adjust each status icon, switch between two lightning bolts and tune glow strength and radius. Retro readouts flash red on loss and brighten on recovery.
+
+进入 **F12 → Resonance HUD → 布局编辑**。选复古横排或竖排，调整每个状态图标、闪电样式、配色与荧光强度，再用「另存为」保存命名预设。复古数值下降时短暂变红，恢复时亮起。姿态和双耐力条沿用游戏原版。
+
+![Retro loss and recovery animation](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.4.5/media/retro-vitals.webp)
+
+*Simulated loss and recovery / 数值变化动效模拟*
+
+### Keep only what you need / 武器栏按需组合
+
+- **Weapon → Edit parts** lets you move, resize, recolor and fade the silhouette, name, caliber and ammo line, fire mode, zeroing, round counter, reserves and divider individually. Move the group to keep their offsets. **Ammo only** also hides grenades and magnification.
+- **武器 → 单独排版与配色** 可分别拖动、缩放和调整八个组件的颜色及不透明度。剪影、名称、口径与弹种、射击模式、归零、弹量、备弹和分隔线都能单独调整，也能整组移动。「仅弹量」会一并隐藏手雷与倍率。
+- **Hold F8** in the layout editor to try the draft in play. Release to return. Save Layout commits group positions. Component adjustments save automatically.
+- 编辑时**按住 F8** 临时回到游戏，松开返回。整组位置请点「保存布局」，组件微调自动保存。全屏工具窗可拖动，调整元素时会淡出。窗口与全屏预览修正了罗盘度数、恢复数值和负重上限的裁剪。
+
+### Ultrawide / 超宽屏安全区
+
+![16 by 9, 21 by 9 and 32 by 9 layout comparison](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.4.5/media/wide-compare.jpg)
+
+*Offline comparison / 离线排版对比*
+
+**Screen** offers automatic placement, screen edges, a centered 16:9 area and custom left and right margins. Moving or resizing switches to manual mode. The image compares layouts at three aspect ratios. Actual offsets depend on your settings.
+
+「屏幕」可选自动识别、贴屏幕两侧、居中 16:9 或自定义左右内收。拖动或缩放后切换为手动模式。上图展示不同屏幕比例下的布局，实际边距以设置为准。
+
+### Installation / 安装
+
+Close the game. Extract **Echo-ResonanceHUD-1.4.5.zip** to the game root. Keep one ResonanceHUD.dll and its Defaults folder. Keep your own Sounds, Fonts and presets. Offline checks passed. F8 input handoff, physical ultrawide displays and Fika sessions still need player feedback.
+
+退出游戏，将 **Echo-ResonanceHUD-1.4.5.zip** 中的 BepInEx 合并到游戏根目录。只保留一份 ResonanceHUD.dll 和随附的 Defaults，保留自定义声音、字体与预设。已通过离线检查，欢迎反馈 F8 操作、超宽屏实机及 Fika 联机体验。
+
+
+### Preview · Suit Assistant / 防护服助手预告
+
+![Suit Assistant subtitle concept](https://raw.githubusercontent.com/MyosotiSylvatica/Resonance-HUD/v1.4.5/media/suit-preview.png)
+
+*Work in progress · Optional add-on / 开发中的可选扩展，字幕效果示意*
+
+Resonance HUD now includes an extension interface for an upcoming optional Suit Assistant. The add-on will be released separately. We’re testing spoken alerts for bleeding, critical health and recovery, with optional subtitles that follow your HUD layout. This HUD update includes the interface only. Which alerts would you want to hear, and which would you prefer as text only?
+
+本次 Resonance HUD 更新已预留扩展接口。我们正在测试独立发布的可选「防护服助手」，计划通过语音提醒失血、生命危急和止血等状态，并可搭配跟随 HUD 布局的字幕。本次 HUD 更新仅包含接口。你最希望听到哪些提醒？哪些只显示文字就够了？
+
+
 ## Resonance HUD 1.4.4
 
 **Choose one ZIP for your SPT version. Install only one copy of ResonanceHUD.dll.**  
@@ -402,3 +456,4 @@ Fika compatibility is unverified. Please share feedback and bug reports in the c
 Fika 联机兼容性待验证。欢迎在评论区提出建议或反馈问题。
 
 </details>
+

@@ -1609,6 +1609,28 @@ public static partial class HudRules
         }
     }
 
+    // Only automatic edge anchors move. Manual positions use the full screen.
+    public const float DialFactor = 378f * 1440f / (1672f * 540f);
+    public static float DisplayScale(float w,float h) => Math.Min(w/1440f,h/810f);
+    public static float FitScale(float w,float h,float boxW,float boxH) => Math.Min(boxW/w,boxH/h);
+    public static float KeepInside(float start,float size,float span) =>
+        Math.Clamp(start,-span/2,span/2-size);
+
+    public static float SafeClamp(float x,float width,float size,float left,float right) =>
+        Math.Clamp(x,left,Math.Max(left,width-size-right));
+
+    public static int AutoInset(float width, float height)
+    {
+        if (height <= 0 || width <= height * (16f / 9f))
+            return 0;
+        // Ease from 50% at 3440:1440 to 25% at 5120:1440.
+        float blend = Math.Clamp((width / height * 1440f - 3440) / 1680f, 0, 1);
+        return (int)Math.Round(50 - 25 * blend);
+    }
+
+    public static float WideInset(float width, float height, int percent) =>
+        Math.Max(0, width - height * (16f / 9f)) * .5f * (Math.Clamp(percent, 0, 100) / 100f);
+
     public static int EncodeAxis(float pos, float available) =>
         available <= 0 ? 0 : (int)Math.Round(Math.Clamp(pos / available, 0, 1) * 10000);
 

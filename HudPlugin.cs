@@ -14,8 +14,8 @@ using EFT.UI;
 using HarmonyLib;
 using UnityEngine;
 
-[assembly: System.Reflection.AssemblyVersion("1.4.4.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.4.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.5.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.5.0")]
 
 namespace ResonanceHUD;
 
@@ -61,7 +61,7 @@ public enum HudMode
 }
 
 [BepInDependency("com.sptushonka.core", "~5.0.0")]
-[BepInPlugin("resonance.standalone.hud", "Echo-ResonanceHUD", "1.4.4")]
+[BepInPlugin("resonance.standalone.hud", "Echo-ResonanceHUD", "1.4.5")]
 public sealed partial class Plugin : BasePlugin
 {
     internal static ConfigEntry<Reticle> reticle;
@@ -629,6 +629,28 @@ public sealed partial class Plugin : BasePlugin
                     new ConfigurationManagerAttributes { Browsable = false }
                 )
             );
+        gunZoom = Panel("Weapon magnification");
+        gunArt = Panel("Weapon silhouette");
+        gunTitle = Panel("Weapon name");
+        gunAmmo = Panel("Weapon caliber and ammo");
+        gunMode = Panel("Weapon fire mode");
+        gunZero = Panel("Weapon zeroing");
+        gunCount = Panel("Weapon round counter");
+        gunReserve = Panel("Weapon reserves");
+        gunRule = Panel("Weapon divider");
+        autoWide = Config.Bind("11 Display", "Automatic ultrawide inset", true,
+            new ConfigDescription("Adapt edge panels to the game aspect ratio", null,
+                new ConfigurationManagerAttributes { Browsable = false }));
+        wideInset = Config.Bind(
+            "11 Display",
+            "Ultrawide inset percent",
+            50,
+            new ConfigDescription(
+                "0: screen edges, 100: centered 16:9 safe area",
+                new AcceptableValueRange<int>(0, 100),
+                new ConfigurationManagerAttributes { Browsable = false }
+            )
+        );
         showHealth = Panel("Show health");
         showEnergy = Panel("Show energy");
         showWater = Panel("Show hydration");
@@ -681,8 +703,8 @@ public sealed partial class Plugin : BasePlugin
             "Compass design",
             0,
             new ConfigDescription(
-                "Compass A-D",
-                new AcceptableValueRange<int>(0, 3),
+                "Compass A-E",
+                new AcceptableValueRange<int>(0, 4),
                 new ConfigurationManagerAttributes { Browsable = false }
             )
         );
@@ -739,7 +761,7 @@ public sealed partial class Plugin : BasePlugin
         aim = Config.Bind(
             "03 Tactical",
             "Muzzle dot",
-            true,
+            false,
             new ConfigDescription(
                 "枪口指向准星，开镜隐藏 / Muzzle ray while hip firing",
                 null,
@@ -766,6 +788,7 @@ public sealed partial class Plugin : BasePlugin
                 new ConfigurationManagerAttributes { Browsable = false }
             )
         );
+        BindThemes();
         gui = AddComponent<OverlayGui>();
         gui.enabled = false;
         AddComponent<Overlay>();
@@ -778,6 +801,7 @@ public sealed class Overlay(IntPtr ptr) : MonoBehaviour(ptr)
     {
         try
         {
+            Plugin.TrialTick();
             Plugin.MediaTick();
         }
         catch (Exception e)
@@ -802,6 +826,8 @@ public sealed class Overlay(IntPtr ptr) : MonoBehaviour(ptr)
         }
         try
         {
+            if (HudHost.Registered)
+                HudHost.SetVisible(Hud.ExtensionVisible);
             bool show = Hud.HasVisuals || Plugin.NeedsGui || Hud.WarmPending;
             if (Plugin.gui.enabled != show)
             {
@@ -823,6 +849,7 @@ public sealed class Overlay(IntPtr ptr) : MonoBehaviour(ptr)
     {
         try
         {
+            HudHost.Shutdown();
             Hud.ReleaseResources();
         }
         catch (Exception e)
@@ -865,6 +892,8 @@ public sealed class OverlayGui(IntPtr ptr) : MonoBehaviour(ptr)
         }
         try
         {
+            if (HudHost.Registered && Event.current.type == EventType.Repaint)
+                Hud.PaintExtension();
             if (Plugin.NeedsGui)
             {
                 Plugin.Settings();

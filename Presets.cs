@@ -88,7 +88,7 @@ public static partial class HudRules
 
 public sealed partial class Plugin
 {
-    static readonly List<(string name, int[] values, string path)> layouts = new();
+    static readonly List<(string name, int[] values, string path, string theme)> layouts = new();
     static string LayoutFolder => Path.Combine(mediaRoot, "Layouts");
     static int presetIndex = -1,
         dropdown,
@@ -229,6 +229,10 @@ public sealed partial class Plugin
             vitalX.Value = adjustX;
             vitalY.Value = adjustY;
             grenadeLeft.Value = dockLeft;
+            lastProfile.Value =
+                presetIndex >= 3 && presetIndex < layouts.Count + 3
+                    ? layouts[presetIndex - 3].name
+                    : "";
             settingsFile.Save();
             savedLayout = CaptureLayoutDraft();
             previousLayout = null;
@@ -262,7 +266,57 @@ public sealed partial class Plugin
         }
         else if (n >= 3)
         {
-            RestoreLayoutDraft(layouts[n - 3].values);
+            var selectedFile = layouts[n - 3];
+            if (selectedFile.theme.Length > 0)
+            {
+                editorStyle = true;
+                try
+                {
+                    switch (selectedFile.theme)
+                    {
+                        case "standard":
+                            ChooseTheme(0);
+                            break;
+                        case "amber-row":
+                            ChooseTheme(1, 0);
+                            break;
+                        case "amber-column":
+                            ChooseTheme(1, 0, vertical: true);
+                            break;
+                        case "neon-red":
+                        case "neon-green":
+                        case "neon-blue":
+                            ChooseTheme(1, selectedFile.theme == "neon-red" ? 1 :
+                                selectedFile.theme == "neon-green" ? 2 : 3);
+                            break;
+                        case "retro-standard":
+                            ChooseTheme(1, StandardHue);
+                            break;
+                        case "orange":
+                            ChooseTheme(1, 4);
+                            break;
+                        default:
+                            ChooseTheme(2, -1, selectedFile.theme);
+                            break;
+                    }
+                    if (
+                        selectedFile.theme
+                        is "standard"
+                            or "amber-row"
+                            or "amber-column"
+                            or "retro-standard"
+                            or "neon-red" or "neon-green" or "neon-blue"
+                            or "orange"
+                    )
+                        foreach (var icon in iconModes)
+                            icon.Value = selectedFile.theme == "orange" ? 1 : 0;
+                }
+                finally
+                {
+                    editorStyle = false;
+                }
+            }
+            RestoreLayoutDraft(selectedFile.values);
         }
         else
         {
@@ -303,8 +357,94 @@ public sealed partial class Plugin
             0 => Localize("Default", "默认布局", "По умолчанию"),
             1 => Localize("Top compass", "顶部罗盘", "Компас сверху"),
             2 => Localize("Compact", "紧凑布局", "Компактная"),
-            _ => n >= 3 && n < layouts.Count + 3 ? layouts[n - 3].name : "",
+            _ => n >= 3 && n < layouts.Count + 3
+                ? layouts[n - 3].theme switch
+                {
+                    "standard" => Localize("Standard", "标准版", "Стандарт"),
+                    "amber-row" => Localize(
+                        "Retro · Row",
+                        "复古 · 横排",
+                        "Ретро · ряд"
+                    ),
+                    "amber-column" => Localize(
+                        "Retro · Column",
+                        "复古 · 竖排",
+                        "Ретро · столбец"
+                    ),
+                    "retro-standard" => Localize(
+                        "Retro · Standard",
+                        "复古 · 标准配色",
+                        "Ретро · Стандарт"
+                    ),
+                    "neon-red" => Localize("Retro · Neon red", "复古 · 荧光红", "Ретро · Красный"),
+                    "neon-green" => Localize("Retro · Neon green", "复古 · 荧光绿", "Ретро · Зелёный"),
+                    "neon-blue" => Localize("Retro · Neon blue", "复古 · 荧光蓝", "Ретро · Синий"),
+                    "orange" => Localize("Orange glass", "经典橙 · 半透明", "Оранжевый"),
+                    _ => layouts[n - 3].name,
+                }
+                : "",
         };
+
+    static void SeedLayouts()
+    {
+        int[] defaults = new int[65];
+        for (int i = 0; i < 18; i++)
+        {
+            int p = 3 * i + (i >= 14 ? 8 : 0);
+            defaults[p] = defaults[p + 1] = i is 10 or 11 ? 0 : -1;
+            defaults[p + 2] = HudRules.LayoutScale(i);
+        }
+        defaults[42] = defaults[49] = 1;
+        defaults[44] = 20;
+        defaults[45] = 18;
+        defaults[62] = defaults[63] = defaults[64] = 100;
+        void Add(string name, string theme, int[] layout)
+        {
+            var path = Path.Combine(LayoutFolder, name + ".rhud");
+            if (File.Exists(path))
+                return;
+            using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+            using var writer = new StreamWriter(stream);
+            writer.Write(HudRules.WriteLayout(layout) + "\n" + theme);
+        }
+        Add("01 Standard", "standard", defaults);
+        Add("02 Amber Horizontal", "amber-row", defaults);
+        Add("03 Amber Vertical", "amber-column", defaults);
+        Add("04 Orange Glass", "orange", defaults);
+        Add("05 Retro Standard", "retro-standard", defaults);
+        Add("06 Neon Red", "neon-red", defaults);
+        Add("07 Neon Green", "neon-green", defaults);
+        Add("08 Neon Blue", "neon-blue", defaults);
+        for (int i = 0; i < templates.Length; i++)
+        {
+            if (templates[i].Value.Length == 0)
+                continue;
+            string name = "Legacy " + (i + 1);
+            if (
+                File.Exists(Path.Combine(LayoutFolder, name + ".rhud"))
+                || Directory.EnumerateFiles(LayoutFolder, name + ".rhud.*.bak").Any()
+            )
+                continue;
+            var prior = Snapshot();
+            bool auto = settingsFile.SaveOnConfigSet;
+            try
+            {
+                switchingTheme = true;
+                settingsFile.SaveOnConfigSet = false;
+                RestoreTheme(templates[i].Value);
+                LoadLayoutDraft();
+                Add(name, templates[i].Value, CaptureLayoutDraft());
+            }
+            finally
+            {
+                RestoreTheme(prior);
+                LoadLayoutDraft();
+                switchingTheme = false;
+                settingsFile.SaveOnConfigSet = auto;
+                apply = true;
+            }
+        }
+    }
 
     static void ReloadLayouts()
     {
@@ -313,6 +453,7 @@ public sealed partial class Plugin
         try
         {
             Directory.CreateDirectory(LayoutFolder);
+            SeedLayouts();
             foreach (
                 var file in Directory
                     .EnumerateFiles(LayoutFolder, "*.rhud")
@@ -322,18 +463,30 @@ public sealed partial class Plugin
                 try
                 {
                     var info = new FileInfo(file);
-                    if (info.Length > 1024 || (info.Attributes & FileAttributes.ReparsePoint) != 0)
+                    if (
+                        info.Length > 131072
+                        || (info.Attributes & FileAttributes.ReparsePoint) != 0
+                    )
                     {
                         continue;
                     }
-                    var v = HudRules.ReadLayout(File.ReadAllText(file));
+                    var lines = File.ReadAllLines(file);
+                    if (lines.Length is < 1 or > 2)
+                        continue;
+                    string theme = lines.Length == 2 ? lines[1] : "";
+                    var v = HudRules.ReadLayout(lines[0]);
                     if (v != null)
                     {
-                        layouts.Add((Path.GetFileNameWithoutExtension(file), v, file));
+                        layouts.Add((Path.GetFileNameWithoutExtension(file), v, file, theme));
                     }
                 }
                 catch (IOException) { }
             }
+            var match = layouts.FindIndex(a =>
+                a.name == lastProfile.Value && a.values.SequenceEqual(CaptureLayoutDraft())
+            );
+            if (match >= 0)
+                presetIndex = match + 3;
         }
         catch (Exception e)
         {
@@ -369,7 +522,8 @@ public sealed partial class Plugin
         try
         {
             Directory.CreateDirectory(LayoutFolder);
-            var text = HudRules.WriteLayout(CaptureLayoutDraft());
+            CommitTint();
+            var text = HudRules.WriteLayout(CaptureLayoutDraft()) + "\n" + Snapshot();
             using (
                 var stream = new FileStream(
                     Path.Combine(LayoutFolder, name + ".rhud"),
@@ -380,7 +534,12 @@ public sealed partial class Plugin
             using (var output = new StreamWriter(stream))
                 output.Write(text);
             ReloadLayouts();
-            presetIndex = layouts.FindIndex(v => v.name == name) + 3;
+            int found = layouts.FindIndex(v => v.name == name);
+            if (found < 0)
+                throw new IOException("Cannot read saved preset");
+            presetIndex = found + 3;
+            if (CaptureLayoutDraft().SequenceEqual(savedLayout))
+                lastProfile.Value = name;
             dropdown = 0;
             ShowSettingsNotice(
                 Localize(
@@ -399,9 +558,16 @@ public sealed partial class Plugin
         }
     }
 
+    static bool CanRemovePreset =>
+        presetIndex >= 3
+        && presetIndex < layouts.Count + 3
+        && layouts[presetIndex - 3].theme
+            is not ("standard" or "amber-row" or "amber-column" or "retro-standard" or "orange"
+                or "neon-red" or "neon-green" or "neon-blue");
+
     static void RemoveNamed()
     {
-        if (presetIndex < 3 || presetIndex >= 3 + layouts.Count)
+        if (!CanRemovePreset)
         {
             return;
         }

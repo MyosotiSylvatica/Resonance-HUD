@@ -16,8 +16,10 @@ static class Feedback
         "breakarmorr",
         "newkillmarker",
         "breakarmorself",
+        "headkill",
+        "armorhit",
     };
-    static readonly AudioClip[] clips = new AudioClip[5];
+    static readonly AudioClip[] clips = new AudioClip[files.Length];
     static UnityWebRequest request;
     static AudioSource source;
     static GameObject audioRoot;
@@ -72,12 +74,12 @@ static class Feedback
     static int pendingProbe = -1;
     static int queuedKills;
     static float recoverAfter;
-    static readonly float[] waiting = new float[5];
+    static readonly float[] waiting = new float[files.Length];
 
     // Keep the source, but rebuild menu clips after the local player becomes available.
-    static readonly string[] wavePaths = new string[5];
-    static readonly int[] attempts = new int[5];
-    static readonly float[] due = new float[5];
+    static readonly string[] wavePaths = new string[files.Length];
+    static readonly int[] attempts = new int[files.Length];
+    static readonly float[] due = new float[files.Length];
     static int repairMask;
 
     internal static void RaidStarted()
@@ -112,7 +114,7 @@ static class Feedback
         routeWarning = false;
     }
 
-    static readonly bool[] local = new bool[5];
+    static readonly bool[] local = new bool[files.Length];
     static int audition = -1;
 
     internal static void Preview(int id)
@@ -133,9 +135,9 @@ static class Feedback
     internal static bool Enabled => Plugin.hitAudio.Value && Plugin.volume.Value > 0;
     internal static string Status =>
         failed ? Plugin.Localize("Unavailable", "不可用", "Недоступно")
-        : next < 5 ? Plugin.Localize("Loading", "加载中", "Загрузка")
+        : next < clips.Length ? Plugin.Localize("Loading", "加载中", "Загрузка")
         : loaded == 0 ? Plugin.Localize("Built-in", "内置", "Встроенные")
-        : Plugin.Localize("Local audio", "本地音效", "Свои звуки") + $" {loaded}/5";
+        : Plugin.Localize("Local audio", "本地音效", "Свои звуки") + $" {loaded}/{clips.Length}";
 
     internal static void QueueSound(int kind)
     {
@@ -144,7 +146,7 @@ static class Feedback
             return;
         }
         queued++;
-        if (kind == 3)
+        if (kind is 3 or 5)
         {
             queuedKills++;
         }
@@ -154,7 +156,16 @@ static class Feedback
         }
         else
         {
-            pending = Math.Max(pending, kind);
+            static int Priority(int cue) =>
+                cue switch
+                {
+                    6 => 1,
+                    0 => 0,
+                    -1 => -1,
+                    _ => cue + 1,
+                };
+            if (Priority(kind) > Priority(pending))
+                pending = kind;
         }
     }
 
@@ -305,7 +316,7 @@ static class Feedback
                 source.volume = 1f;
             }
             appliedVolume = volume;
-            if (next < 5)
+            if (next < clips.Length)
             {
                 LoadNextSound();
             }
@@ -468,8 +479,10 @@ static class Feedback
         return data;
     }
 
-    static readonly (float[] data, int channels, int rate)[] backup = new (float[], int, int)[5];
-    static readonly float[] nextRestore = new float[5];
+    static readonly (float[] data, int channels, int rate)[] backup = new (float[], int, int)[
+        files.Length
+    ];
+    static readonly float[] nextRestore = new float[files.Length];
     static Il2CppStructArray<float> playbackProbe;
 
     static void LoadWave(string path, int id)
@@ -798,7 +811,7 @@ static class Feedback
         {
             source.PlayOneShot(clips[id], Plugin.volume.Value * .01f);
         }
-        if (id == 3 && !preview)
+        if ((id is 3 or 5) && !preview)
         {
             kills++;
         }

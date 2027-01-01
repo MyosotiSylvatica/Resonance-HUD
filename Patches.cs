@@ -87,6 +87,8 @@ static partial class Hud
             Plugin.targetVitals.Value,
             Plugin.damageNumbers.Value
         );
+        if (HudHost.CombatEnabled)
+            mask |= 8;
         if (mask == feedbackMask)
             return;
         feedbackMask = mask;
@@ -94,7 +96,8 @@ static partial class Hud
             shots = (mask & 2) != 0,
             pins = (mask & 4) != 0;
         SetHook<KillHook>(events);
-        SetHook<ArmorHook>(events);
+        SetHook<ArmorHook>(events || HudHost.CombatEnabled);
+        shots |= HudHost.CombatEnabled;
         SetHook<BaseShot>(shots);
         SetHook<BaseDamage>(shots);
         SetHook<TeamFire>(pins);

@@ -115,7 +115,13 @@ namespace UnityEngine
                 System.IO.Directory.CreateDirectory("bin/Defaults");
                 using var writer = new System.IO.BinaryWriter(
                     System.IO.File.Create(
-                        "bin/Defaults/" + ResonanceHUD.Feedback.files[index] + ".wav"
+                        "bin/Defaults/"
+                            + ResonanceHUD.Feedback.files[
+                                index == 5 ? 3
+                                : index == 6 ? 0
+                                : index
+                            ]
+                            + ".wav"
                     )
                 );
                 writer.Write("RIFF"u8);
@@ -277,7 +283,14 @@ namespace ResonanceHUD
         static bool useWaves;
 
         public static string SoundPath(int n) =>
-            useWaves ? "bin/Defaults/" + Feedback.files[n] + ".wav"
+            useWaves
+                ? "bin/Defaults/"
+                    + Feedback.files[
+                        n == 5 ? 3
+                        : n == 6 ? 0
+                        : n
+                    ]
+                    + ".wav"
             : n == 3 ? System.IO.Path.GetFullPath("Feedback.cs")
             : null;
 
@@ -303,7 +316,7 @@ namespace ResonanceHUD
             for (int r = 0; r < 4; r++)
             {
                 Tick(14);
-                for (int i = 0; i < 5; i++)
+                for (int i = 0; i < Feedback.files.Length; i++)
                 {
                     Feedback.Preview(i);
                     Tick();
@@ -365,7 +378,7 @@ namespace ResonanceHUD
             {
                 Feedback.RaidEnded();
                 Tick(16);
-                for (int cue = 0; cue < 5; cue++)
+                for (int cue = 0; cue < Feedback.files.Length; cue++)
                 {
                     Feedback.QueueSound(cue);
                     Tick();
@@ -447,11 +460,11 @@ namespace ResonanceHUD
             Console.WriteLine(
                 "Raid clip refresh, explicit reload and destroyed source recovery passed"
             );
-            if (AudioClip.checkedCues != 31)
+            if (AudioClip.checkedCues != (1 << Feedback.files.Length) - 1)
             {
                 throw new Exception("Missing cue");
             }
-            foreach (string cue in Feedback.files)
+            foreach (string cue in Feedback.files[..5])
             {
                 var wavBytes = System.IO.File.ReadAllBytes("bin/Defaults/" + cue + ".wav");
                 var pcm = Feedback.DecodeWave(wavBytes, out int rate, out int channels);
@@ -475,20 +488,26 @@ namespace ResonanceHUD
             int baseline = AudioClip.builds;
             AudioClip.unreadable = 1;
             Feedback.RaidStarted();
-            for (int frame = 1; frame <= 5; frame++)
+            for (int frame = 1; frame <= Feedback.files.Length; frame++)
             {
                 Tick();
                 if (AudioClip.builds != baseline + frame)
                     throw new Exception("Expected one WAV per update");
             }
             Tick(200);
-            if (AudioClip.builds != baseline + 6 || AudioClip.unreadable != 0)
+            if (
+                AudioClip.builds != baseline + Feedback.files.Length + 1
+                || AudioClip.unreadable != 0
+            )
                 throw new Exception("Transient repair failed");
             baseline = AudioClip.builds;
             AudioClip.unreadable = 50;
             Feedback.RaidStarted();
             Tick(400);
-            if (AudioClip.builds != baseline + 7 || AudioClip.unreadable != 47)
+            if (
+                AudioClip.builds != baseline + Feedback.files.Length + 2
+                || AudioClip.unreadable != 47
+            )
                 throw new Exception("Repair limit failed");
             Console.WriteLine("WAV staging, transient repair and persistent failure cap passed");
             AudioClip.unreadable = 0;

@@ -528,6 +528,7 @@ static partial class Hud
                 )
                 {
                     var selectedFace = Typeface(11) ? Typeface(11) : killFont;
+                    caption.fontStyle = Plugin.FaceStyle(11, true);
                     if (caption.font != selectedFace)
                     {
                         caption.font = selectedFace;

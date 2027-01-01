@@ -29,7 +29,7 @@ static partial class Hud
             __state =
                 local != null
                 && (
-                    Feedback.Enabled
+                    HudHost.CombatEnabled || Feedback.Enabled
                     || Plugin.hits.Value
                         && (Plugin.armor.Value || Plugin.hitStyle.Value == HitStyle.Alternative)
                 )
@@ -71,6 +71,8 @@ static partial class Hud
             }
             if (target.ProfileId == local)
             {
+                if (HudHost.CombatEnabled && !inRange)
+                    LastArmorBreak = Time.unscaledTime;
                 Feedback.QueueSound(4);
                 selfTime = Time.unscaledTime;
                 return;

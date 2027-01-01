@@ -340,11 +340,28 @@ static class BattleUI
         return node;
     }
 
+    // IMGUI clips negative local coordinates before applying the panel transform.
+    // Rebase the draw call without changing its destination or the Overlay path.
+    static Matrix4x4 RebaseLocal(ref Rect r)
+    {
+        var saved=GUI.matrix;
+        GUI.matrix=saved*Matrix4x4.Translate(new Vector3(r.x-32,r.y-32,0));
+        r.x=32;
+        r.y=32;
+        return saved;
+    }
+
     internal static void DrawTexture(Rect r, Texture t)
     {
         if (!Active)
         {
-            GUI.DrawTexture(r, t);
+            if(r.y>=0 && r.x>=0) GUI.DrawTexture(r, t);
+            else
+            {
+                var saved=RebaseLocal(ref r);
+                try { GUI.DrawTexture(r, t); }
+                finally { GUI.matrix=saved; }
+            }
             return;
         }
         DrawTextureWithTexCoords(r, t, new Rect(0, 0, 1, 1));
@@ -354,7 +371,13 @@ static class BattleUI
     {
         if (!Active)
         {
-            GUI.DrawTextureWithTexCoords(r, t, uv);
+            if(r.y>=0 && r.x>=0) GUI.DrawTextureWithTexCoords(r, t, uv);
+            else
+            {
+                var saved=RebaseLocal(ref r);
+                try { GUI.DrawTextureWithTexCoords(r, t, uv); }
+                finally { GUI.matrix=saved; }
+            }
             return;
         }
         if (
@@ -371,11 +394,130 @@ static class BattleUI
         AcquireRenderNode(false).Quad(r, t, uv, tint, transform);
     }
 
+    // Split only labels that need a fallback. Reuse glyph checks and measured runs across frames.
+    sealed class FontCoverage
+    {
+        internal readonly Dictionary<(bool, FontStyle), GUIStyle> parts = new();
+        internal readonly Dictionary<char, bool> glyphs = new();
+        internal readonly Dictionary<(string, int, FontStyle), TextRun[]> labels = new();
+    }
+
+    sealed class TextRun
+    {
+        internal string value;
+        internal GUIStyle style;
+        internal float width;
+    }
+
+    static readonly Dictionary<Font, FontCoverage> coverage = new();
+
+    internal static void ResetFaceCache() => coverage.Clear();
+
+    internal static void TrackFace(Font font) => coverage[font] = new FontCoverage();
+
+    static bool RenderFallback(Rect box, string value, GUIStyle style)
+    {
+        if (coverage.Count == 0 || string.IsNullOrEmpty(value) || value.Length > 160)
+            return false;
+        var font = style.font;
+        if (!font || !coverage.TryGetValue(font, out var cache))
+            return false;
+        bool Supports(char c)
+        {
+            if (char.IsWhiteSpace(c))
+                return true;
+            if (!cache.glyphs.TryGetValue(c, out bool exists))
+            {
+                exists = font.HasCharacter(c);
+                if (cache.glyphs.Count < 1024)
+                    cache.glyphs[c] = exists;
+            }
+            return exists;
+        }
+        var key = (value, style.fontSize, style.fontStyle);
+        if (!cache.labels.TryGetValue(key, out var runs))
+        {
+            bool complete = true;
+            foreach (char c in value)
+                if (!Supports(c))
+                {
+                    complete = false;
+                    break;
+                }
+            if (complete)
+                runs = Array.Empty<TextRun>();
+            else
+            {
+                var list = new List<TextRun>();
+                int left = 0;
+                while (left < value.Length)
+                {
+                    bool primary = Supports(value[left]);
+                    int end = left + 1;
+                    while (end < value.Length && Supports(value[end]) == primary)
+                        end++;
+                    var partKey = (primary, style.fontStyle);
+                    if (!cache.parts.TryGetValue(partKey, out var part))
+                    {
+                        part = new GUIStyle(style)
+                        {
+                            alignment = TextAnchor.MiddleLeft,
+                            padding = new RectOffset(0, 0, 0, 0),
+                        };
+                        if (!primary)
+                            part.font = Template.font;
+                        cache.parts[partKey] = part;
+                    }
+                    part.fontSize = style.fontSize;
+                    string str = value.Substring(left, end - left);
+                    list.Add(
+                        new TextRun
+                        {
+                            value = str,
+                            style = part,
+                            width = part.CalcSize(new GUIContent(str)).x,
+                        }
+                    );
+                    left = end;
+                }
+                runs = list.ToArray();
+            }
+            if (cache.labels.Count >= 256)
+                cache.labels.Clear();
+            cache.labels[key] = runs;
+        }
+        if (runs.Length == 0)
+            return false;
+        float total = 0;
+        foreach (var run in runs)
+            total += run.width;
+        float fitting = Mathf.Min(1, box.width / Mathf.Max(1, total));
+        float x = box.x + (box.width - total * fitting) * ((int)style.alignment % 3) * .5f;
+        foreach (var run in runs)
+        {
+            run.style.fontSize = Math.Max(1, (int)(style.fontSize * fitting));
+            LabelCore(
+                new Rect(x, box.y, run.width * fitting + 1, box.height),
+                run.value,
+                run.style
+            );
+            x += run.width * fitting;
+        }
+        return true;
+    }
+
     internal static void Label(Rect r, GUIContent content, GUIStyle style)
     {
         if (!Active)
         {
-            GUI.Label(r, content, style);
+            if (RenderFallback(r, content.text, style)) return;
+            if(r.y>=0 && r.x>=0) GUI.Label(r, content, style);
+            else
+            {
+                var saved=RebaseLocal(ref r);
+                try { GUI.Label(r, content, style); }
+                finally { GUI.matrix=saved; }
+            }
             return;
         }
         Label(r, content.text, style);
@@ -383,9 +525,21 @@ static class BattleUI
 
     internal static void Label(Rect r, string value, GUIStyle style)
     {
+        if (!RenderFallback(r, value, style))
+            LabelCore(r, value, style);
+    }
+
+    static void LabelCore(Rect r, string value, GUIStyle style)
+    {
         if (!Active)
         {
-            GUI.Label(r, value, style);
+            if(r.y>=0 && r.x>=0) GUI.Label(r, value, style);
+            else
+            {
+                var saved=RebaseLocal(ref r);
+                try { GUI.Label(r, value, style); }
+                finally { GUI.matrix=saved; }
+            }
             return;
         }
         if (string.IsNullOrEmpty(value) || tint.a <= 0 || clip.width <= 0 || clip.height <= 0)

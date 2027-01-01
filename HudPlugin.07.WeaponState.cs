@@ -536,6 +536,9 @@ static partial class Hud
             gl ? (value == 1 ? "×1" : "×0")
             : value < 0 ? "—"
             : HudRules.CountText(value, true);
+        float span = Mathf.Min(width, digits.Length * 23);
+        Halo(gl ? left + width * .5f : left + width - span * .5f, y + 23,
+            span, size, tint, opacity * (.55f + .35f * (1 - t)));
         if (t >= 1)
         {
             DrawReadout(left, y, width, digits, size, tint, opacity, true, alignment);
@@ -676,7 +679,7 @@ static partial class Hud
             DrawAmmoDigits(right + dx, baseY - 49, glLoaded ? 1 : 0, c, a, demo, true);
         }
         float fill = Mathf.Lerp(ratio, glLoaded ? 1 : 0, mix);
-        if (fill > 0)
+        if (Plugin.gunRule.Value && fill > 0)
         {
             DrawRectangle(
                 right - 139,

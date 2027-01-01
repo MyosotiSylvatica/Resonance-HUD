@@ -32,7 +32,7 @@ public sealed partial class Plugin
         "Armor damage",
     };
     static readonly ConfigEntry<string>[] typePrefs = new ConfigEntry<string>[18],
-        soundPrefs = new ConfigEntry<string>[5];
+        soundPrefs = new ConfigEntry<string>[Feedback.files.Length];
     static readonly List<string> fonts = new(),
         audio = new();
     static readonly string mediaRoot = Path.GetDirectoryName(typeof(Plugin).Assembly.Location);
@@ -52,12 +52,159 @@ public sealed partial class Plugin
     static readonly List<string> matches = new();
     static readonly string[] applied = new string[18];
 
+    const string DigitSet = "0123456789",
+        UpperSet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+        LowerSet = "abcdefghijklmnopqrstuvwxyz";
+    static readonly Dictionary<string, int> faceKinds = new(StringComparer.OrdinalIgnoreCase);
+    static int fontKind = 3,
+        probeIndex,
+        probeFrame = -1;
+
+    static readonly FontStyle[] selectedStyles = new FontStyle[18];
+
+    internal static FontStyle FaceStyle(int id, bool bold) =>
+        active[id] && selectedStyles[id] != FontStyle.Normal
+            ? selectedStyles[id]
+            : bold ? FontStyle.Bold : FontStyle.Normal;
+
+    static string FamilyName(string key, out FontStyle style)
+    {
+        style = FontStyle.Normal;
+        if (!key.StartsWith("file:", StringComparison.Ordinal))
+        {
+            foreach (string suffix in new[] { " Bold Italic", " Bold", " Italic", " Regular" })
+            {
+                if (!key.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                style = suffix switch
+                {
+                    " Bold Italic" => FontStyle.BoldAndItalic,
+                    " Bold" => FontStyle.Bold,
+                    " Italic" => FontStyle.Italic,
+                    _ => FontStyle.Normal,
+                };
+                return key.Substring(0, key.Length - suffix.Length);
+            }
+        }
+        return key;
+    }
+
+    static Font LoadFace(string key)
+    {
+        Font font;
+        if (key.StartsWith("file:", StringComparison.Ordinal))
+        {
+            string file = key.Substring(5);
+            if (!HudRules.MediaName(file, true))
+            {
+                throw new IOException("Invalid font name");
+            }
+            string path = Path.Combine(typeDir, file);
+            if (!File.Exists(path))
+            {
+                throw new FileNotFoundException(file);
+            }
+            font = new Font(path);
+        }
+        else
+        {
+            font = Font.CreateDynamicFontFromOSFont(FamilyName(key, out _), 24);
+        }
+
+        return font;
+    }
+
+    static int InspectFace(Font font)
+    {
+        bool Covers(string chars)
+        {
+            foreach (char c in chars)
+                if (!font.HasCharacter(c))
+                    return false;
+            return true;
+        }
+        return (Covers(DigitSet) ? 1 : 0) | (Covers(UpperSet) || Covers(LowerSet) ? 2 : 0);
+    }
+
+    static bool MatchesKind(string name) =>
+        name.Length == 0
+        || (
+            faceKinds.TryGetValue(name, out int kind)
+            && kind != 0
+            && (fontKind == 0 || fontKind == kind)
+        );
+
+    static string FontKindName(int kind) =>
+        kind switch
+        {
+            1 => Localize("Digits only", "仅数字", "Цифры"),
+            2 => Localize("Letters only", "仅字母", "Буквы"),
+            3 => Localize("Both", "数字+字母", "Оба"),
+            _ => Localize("All", "全部", "Все"),
+        };
+
+    static void SelectKind(int kind)
+    {
+        fontKind = kind;
+        FilterLayoutFonts();
+        FilterMediaList();
+    }
+
+    static string ProbeStatus() =>
+        probeIndex < fonts.Count
+            ? Localize("Checking ", "检测中 ", "Проверка ")
+                + Math.Max(0, probeIndex - 1)
+                + " / "
+                + (fonts.Count - 1)
+            : notice;
+
+    static void ProbeVisibleFonts()
+    {
+        if (
+            probeIndex >= fonts.Count
+            || Event.current.type != EventType.Repaint
+            || probeFrame == Time.frameCount
+        )
+            return;
+        probeFrame = Time.frameCount;
+        float start = Time.realtimeSinceStartup;
+        for (int j = 0; j < 3 && probeIndex < fonts.Count; j++)
+        {
+            string name = fonts[probeIndex++];
+            Font temp = null;
+            try
+            {
+                temp = LoadFace(name);
+                faceKinds[name] = temp ? InspectFace(temp) : 0;
+            }
+            catch (Exception)
+            {
+                faceKinds[name] = 0;
+            }
+            finally
+            {
+                if (temp)
+                    UnityEngine.Object.Destroy(temp);
+            }
+            if (Time.realtimeSinceStartup - start >= .0015f)
+                break;
+        }
+        int a = fontPage,
+            b = listPage;
+        FilterLayoutFonts();
+        FilterMediaList();
+        fontPage = a;
+        listPage = b;
+    }
+
     static void FilterMediaList()
     {
         matches.Clear();
         listPage = 0;
         foreach (string file in soundMode ? audio : fonts)
         {
+            if (!soundMode && !MatchesKind(file))
+                continue;
             if (
                 filter.Length == 0
                 || file == ""
@@ -88,7 +235,7 @@ public sealed partial class Plugin
             typePrefs[id] = Bind("Font " + regionKeys[id]);
             apply |= typePrefs[id].Value.Length > 0;
         }
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < soundPrefs.Length; i++)
         {
             soundPrefs[i] = Bind("Sound " + Feedback.files[i]);
         }
@@ -105,8 +252,15 @@ public sealed partial class Plugin
         }
     }
 
+    internal static int SoundCue(int kind) =>
+        kind == 7 && soundPrefs[5].Value != "" ? 5
+        : (kind is 1 or 2 or 4) && soundPrefs[6].Value != "" ? 6
+        : HudRules.Cue(kind);
+
     internal static string SoundPath(int id)
     {
+        if (id >= 5 && soundPrefs[id].Value == "")
+            id = id == 5 ? 3 : 0;
         string name = soundPrefs[id].Value;
         if (name == "-")
         {
@@ -156,6 +310,7 @@ public sealed partial class Plugin
                 UnityEngine.Object.Destroy(font);
             }
         }
+        BattleUI.ResetFaceCache();
         Array.Clear(active, 0, active.Length);
         Array.Clear(applied, 0, applied.Length);
     }
@@ -221,6 +376,8 @@ public sealed partial class Plugin
             }
             fonts.AddRange(installed);
             fonts.Insert(0, "");
+            faceKinds.Clear();
+            probeIndex = 1;
             FilterLayoutFonts();
             if (!libraryReady)
             {
@@ -237,6 +394,7 @@ public sealed partial class Plugin
             return;
         }
         apply = false;
+        BattleUI.ResetFaceCache();
         notice = "";
         Hud.ResetText();
         example = null;
@@ -260,33 +418,16 @@ public sealed partial class Plugin
             Font font = null;
             try
             {
-                if (key.StartsWith("file:", StringComparison.Ordinal))
-                {
-                    string file = key.Substring(5);
-                    if (!HudRules.MediaName(file, true))
-                    {
-                        throw new IOException("Invalid font name");
-                    }
-                    string path = Path.Combine(typeDir, file);
-                    if (!File.Exists(path))
-                    {
-                        throw new FileNotFoundException(file);
-                    }
-                    font = new Font(path);
-                }
-                else
-                {
-                    font = Font.CreateDynamicFontFromOSFont(key, 24);
-                }
-                if (!font || !font.HasCharacter('0'))
-                {
-                    throw new IOException("Missing numerals");
-                }
+                font = LoadFace(key);
+                if (!font || InspectFace(font) == 0)
+                    throw new IOException("Missing complete digit or letter set");
+
                 font.hideFlags |= HideFlags.DontUnloadUnusedAsset;
+                FamilyName(key, out selectedStyles[id]);
                 font.RequestCharactersInTexture(
                     "0123456789+−/×.° ABCDEFGHIJKLMNOPQRSTUVWXYZ",
                     24,
-                    FontStyle.Bold
+                    selectedStyles[id]
                 );
                 active[id] = font;
             }
@@ -303,6 +444,9 @@ public sealed partial class Plugin
                 Warn(ex);
             }
         }
+        foreach (var f in active)
+            if (f)
+                BattleUI.TrackFace(f);
     }
 
     static string SoundName(int id) =>
@@ -312,6 +456,8 @@ public sealed partial class Plugin
             1 => Localize("Head hit", "头部命中", "Голова"),
             2 => Localize("Armor break", "击破护甲", "Пробитие"),
             3 => Localize("Kill", "击杀", "Убийство"),
+            5 => Localize("HS kill", "爆头击杀", "Хедшот"),
+            6 => Localize("Armor hit", "打中护甲", "Броня"),
             _ => Localize("Own armor", "自身护甲", "Своя броня"),
         };
 
@@ -376,13 +522,13 @@ public sealed partial class Plugin
             new Rect(264, 114, 343, 28),
             Localize("Selected", "当前", "Выбрано") + "  " + DisplayFile(pref.Value)
         );
-        for (int j = 0; j < (soundMode ? 5 : textIds.Length); j++)
+        for (int j = 0; j < (soundMode ? soundPrefs.Length : textIds.Length); j++)
         {
             if (
                 Button(
-                    24 + (soundMode ? 149 : 106) * (j % (soundMode ? 5 : 7)),
-                    151 + j / (soundMode ? 5 : 7) * 36,
-                    soundMode ? 141 : 103,
+                    24 + 106 * (j % 7),
+                    151 + j / 7 * 36,
+                    103,
                     soundMode ? SoundName(j) : PartName(textIds[j]),
                     j == (soundMode ? soundIndex : section)
                 )
@@ -417,14 +563,23 @@ public sealed partial class Plugin
                     )
             );
         }
-        int pages = (items.Count + 11) / 12;
-        for (int j = 0; j < 12 && listPage * 12 + j < items.Count; j++)
+        if (!soundMode)
         {
-            var item = items[listPage * 12 + j];
+            ProbeVisibleFonts();
+            for (int k = 0; k < 4; k++)
+                if (Button(24 + 186 * k, 226, 180, FontKindName(k), fontKind == k))
+                    SelectKind(k);
+        }
+        int count = soundMode ? 12 : 9;
+        int pages = Math.Max(1, (items.Count + count - 1) / count);
+        listPage = Math.Min(listPage, pages - 1);
+        for (int j = 0; j < count && listPage * count + j < items.Count; j++)
+        {
+            var item = items[listPage * count + j];
             if (
                 Button(
                     24 + (j % 3) * 248,
-                    230 + j / 3 * 36,
+                    (soundMode ? 230 : 262) + j / 3 * 36,
                     241,
                     DisplayFile(item),
                     item == pref.Value
@@ -461,9 +616,18 @@ public sealed partial class Plugin
                 clipping = TextClipping.Clip,
             };
             example.font = active[id];
+            example.fontStyle = FaceStyle(id, false);
+            int sampleKind = faceKinds.TryGetValue(pref.Value, out int type) ? type : 3;
             GUI.Label(
                 new Rect(276, 378, 479, 34),
-                "M4A1   53 / 60   +1   300°   生命   Урон",
+                sampleKind == 1 ? DigitSet
+                    : sampleKind == 2
+                        ? (
+                            active[id] && !active[id].HasCharacter('A')
+                                ? "auto   ak   bp   hud"
+                                : "AUTO   AK   BP   HUD"
+                        )
+                    : "M4A1   53 / 60   +1   300°",
                 example
             );
         }
@@ -471,7 +635,7 @@ public sealed partial class Plugin
             new Rect(24, 419, 448, 31),
             soundMode
                 ? "ResonanceHUD/Sounds/   ·   OGG Vorbis / WAV   ≤ 5s"
-                : "ResonanceHUD/Fonts/   ·   TTF / OTF    " + notice
+                : "ResonanceHUD/Fonts/   ·   TTF / OTF    " + ProbeStatus()
         );
         DetailLabel(new Rect(475, 420, 70, 28), Localize("Search", "搜索", "Поиск"));
         string query = GUI.TextField(new Rect(546, 418, 214, 30), filter, 48);

@@ -50,7 +50,8 @@ static partial class Hud
         ref Rect rect,
         bool mag,
         bool faded,
-        out Texture2D edge
+        out Texture2D edge,
+        bool stanceIcon = false
     )
     {
         edge = null;
@@ -105,6 +106,7 @@ static partial class Hud
                 }
             }
             readMagazine = mag;
+            readStanceIcon = stanceIcon;
             readKey = key;
             readTarget = temp;
             readWidth = w;
@@ -140,7 +142,8 @@ static partial class Hud
     static bool readingIcon,
         discardIcon,
         readMagazine;
-    static bool useLegacyRead;
+    static bool useLegacyRead,
+        readStanceIcon;
 
     static void LegacyRead(Exception ex)
     {
@@ -327,7 +330,16 @@ static partial class Hud
             mask = UploadIcon(w, h, pixels);
             if (readMagazine)
             {
-                int radius = Math.Max(1, (int)(Math.Max(width, height) * .05f + .5f));
+                int radius = Math.Max(
+                    1,
+                    (int)(Math.Max(width, height) * (readStanceIcon ? 0.012f : .05f) + .5f)
+                );
+                if (readStanceIcon)
+                {
+                    // Equalize faint native outlines before erosion, retaining the pose silhouette.
+                    for (int i = 0; i < alpha.Length; i++)
+                        alpha[i] = (byte)Math.Min(255, Math.Max(0, (alpha[i] - 4) * 7));
+                }
                 HudRules.OutlineMask(
                     alpha,
                     w,
@@ -372,7 +384,7 @@ static partial class Hud
             }
             whiteIcons[key] = (mask, edge, new Rect(x, y, width, height), Time.frameCount);
             mask = edge = null;
-            if (readMagazine ? !loggedMagazine : !loggedSilhouette)
+            if (!readStanceIcon && (readMagazine ? !loggedMagazine : !loggedSilhouette))
             {
                 if (readMagazine)
                 {
@@ -595,6 +607,8 @@ static partial class Hud
 
     static void RequestIcon(EFT.InventoryLogic.Weapon item)
     {
+        if (!Plugin.gunArt.Value)
+            return;
         if (iconWeapon == item.Pointer && iconMag == inserted && now < checkIcon)
         {
             return;
@@ -1365,12 +1379,12 @@ static partial class Hud
                 continue;
             }
             float delta = HudRules.Offset(bearing, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg);
-            float x = Mathf.Clamp(delta, -60, 60) * 4.5f;
-            if (delta <= -60)
+            float x = DialOffset(delta);
+            if (x <= -270)
             {
                 leftEdge = Math.Max(leftEdge, HudRules.SideFade(delta));
             }
-            if (delta >= 60)
+            if (x >= 270)
             {
                 rightEdge = Math.Max(rightEdge, HudRules.SideFade(delta));
             }
@@ -1411,6 +1425,7 @@ static partial class Hud
             float pinY = CompassY(
                 Plugin.compassDesign.Value switch
                 {
+                    4 => Math.Abs(pin.x) < 48 ? h - 10 : h - 71 + 1.75f * HudRules.DialBend(pin.x),
                     1 => Math.Abs(pin.x) < 48 ? h - 29 : h - 71 + HudRules.DialBend(pin.x),
                     3 => Math.Abs(pin.x) < 48 ? h - 26 : h - 65,
                     _ => h - 68,
@@ -2611,11 +2626,9 @@ static partial class Hud
                 var dir = entry.pos - me.Position;
                 float x =
                     cx
-                    + Mathf.Clamp(
-                        HudRules.Offset(bearing, Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg),
-                        -60,
-                        60
-                    ) * 4.5f;
+                    + DialOffset(
+                        HudRules.Offset(bearing, Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg)
+                    );
                 var matrix = BattleUI.matrix;
                 try
                 {
@@ -2625,7 +2638,8 @@ static partial class Hud
                             new Vector3(
                                 x,
                                 CompassY(
-                                    (Plugin.compassDesign.Value is 1 or 3) && Math.Abs(x - cx) < 48
+                                    (Plugin.compassDesign.Value is 1 or 3 or 4)
+                                    && Math.Abs(x - cx) < 48
                                         ? h - 11
                                         : h - 84
                                 ),

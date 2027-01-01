@@ -623,6 +623,73 @@ class Test
 
     static void Main()
     {
+        foreach(var (sw,sh) in new[]{(1024,768),(1920,1080),(2560,1440),(3440,1440),(5120,1440),(3840,2160)})
+        {
+            float p=DisplayScale(sw,sh), w=sw/p,h=sh/p;
+            foreach(float unit in new[]{.5f,.85f,1f,2f})
+            foreach(float size in new[]{.25f,1f,3f})
+            foreach(float delta in new[]{-1500f,-33f,0f,98f,2100f}){
+                float parent=w-347*unit-41,childWidth=146*unit*size;
+                float target=parent+(271+delta)*unit-childWidth/2;
+                float x=SafeClamp(target,w,childWidth,0,0);
+                float local=(x-parent)/unit;
+                float rendered=parent+(198*size+local-198*size)*unit;
+                if(System.Math.Abs(rendered-x)>.001f || rendered<-.001f || rendered+childWidth>w+.001f)
+                    throw new System.Exception("Weapon component bounds");
+            }
+            foreach(int lp in new[]{0,25,50,100})foreach(int rp in new[]{0,35,100}){
+                float safeLeft=WideInset(w,h,lp),safeRight=WideInset(w,h,rp);
+                foreach(float x in new[]{-300f,w/2,w+123}){
+                    float pos=SafeClamp(x,w,347,safeLeft,safeRight);
+                    if(pos<safeLeft-.001f || pos+347>w-safeRight+.001f)throw new System.Exception("Asymmetric safe area");
+                }
+                if(lp==100 && rp==100 && w>1440 && System.Math.Abs(w-safeLeft-safeRight-1440)>.01f)throw new System.Exception("16:9 safe area");
+            }
+            float mini=FitScale(w,h,1344,756);
+            foreach(float scale in new[]{mini,4f/3})
+            {
+                foreach(float localY in new[]{-13f,-10f,-12f})
+                foreach(float zoom in new[]{.5f,DialFactor,.85f,1f,2f})
+                {
+                    float anchor=sh*.88f;
+                    float expected=anchor+localY*scale*zoom;
+                    float translated=anchor+(localY-32)*scale*zoom;
+                    if(System.Math.Abs(translated+32*scale*zoom-expected)>.001f)
+                        throw new System.Exception("Local preview label origin");
+                }
+                float span=w*scale;
+                if(System.Math.Abs(span/(h*scale)-(float)sw/sh)>.0001f ||
+                    KeepInside(99999,470,span)+470>span/2+.01f ||
+                    KeepInside(-99999,470,span)<-span/2)throw new System.Exception("Preview frame");
+                foreach(int ax in new[]{0,1200,5000,9350,10000})
+                foreach(float factor in new[]{1f,DialFactor}){
+                    float available=w-600*factor;
+                    float x=DecodeAxis(ax,available,0);
+                    float projected=1207+(x-w/2)*scale;
+                    float restored=(projected-1207)/scale+w/2;
+                    if(EncodeAxis(restored,available)!=ax || System.Math.Abs(restored*p-x*p)>.01f)
+                        throw new System.Exception("Preview drag");
+                }
+            }
+        }
+        System.Console.WriteLine("Window and fullscreen projection, dial drag and panel bounds passed");
+        foreach (int testWidth in new[] { 1440, 1920, 2560, 3440, 3840, 5120 })
+        {
+            const float testHeight = 1440;
+            float extra = System.Math.Max(0, testWidth - 2560);
+            foreach (int percent in new[] { 0, 50, 100 })
+            {
+                float edge = WideInset(testWidth, testHeight, percent);
+                if (System.Math.Abs(edge - extra * percent / 200) > .01f ||
+                    DecodeAxis(5000, testWidth - 100, edge) != (testWidth - 100) / 2)
+                    throw new System.Exception("Ultrawide placement");
+            }
+        }
+        foreach (var pair in new[] { (1920,1080,0), (2560,1440,0), (2560,1080,50),
+            (3440,1440,50), (3840,1080,25), (5120,1440,25), (7680,2160,25) })
+            if (AutoInset(pair.Item1, pair.Item2) != pair.Item3)
+                throw new System.Exception("Aspect ratio detection");
+        System.Console.WriteLine("Ultrawide auto and manual anchors passed");
         TestPresets();
         if (
             !MediaName("Test.TTF", true)

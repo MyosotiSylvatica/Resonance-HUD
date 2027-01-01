@@ -43,17 +43,22 @@ static partial class Hud
     static readonly List<Friend> demoFriends = new();
     static bool opticDivider;
 
+    // Reference arc spans 378 of 1672 pixels at default zoom.
+    const float RetroCompassScale = HudRules.DialFactor;
+
     static void PlaceExtras(float W, float H, bool demo)
     {
         float cx = W / 2,
             cy = H / 2;
-        var sq = HudRules.SquadLayout(demo ? Plugin.marginLeft : Plugin.left.Value, H);
+        var sq = HudRules.SquadLayout((demo || tryingLayout) ? Plugin.marginLeft : Plugin.left.Value, H);
         void Place(int i, float x, float y, float width, float height, bool centered = true)
         {
             var cfg = places[i];
-            float k = (demo ? draftSize[i] : cfg.Size.Value) * .01f;
-            int dx = demo ? draftX[i] : cfg.X.Value,
-                dy = demo ? draftY[i] : cfg.Y.Value;
+            float k = ((demo || tryingLayout) ? draftSize[i] : cfg.Size.Value) * .01f;
+            if (i == 6 && compassDesign.Value == 4)
+                k *= RetroCompassScale;
+            int dx = (demo || tryingLayout) ? draftX[i] : cfg.X.Value,
+                dy = (demo || tryingLayout) ? draftY[i] : cfg.Y.Value;
             float w = width * k,
                 h = height * k;
             if (centered)
@@ -69,14 +74,16 @@ static partial class Hud
             }
             else
             {
-                x = HudRules.DecodeAxis(dx, W - w, x);
+                x = SafeX(i,W,H,w,dx,x);
                 y = HudRules.DecodeAxis(dy, H - h, y);
             }
             placed[i] = new Rect(x, y, w, h);
         }
-        float cs = (demo ? draftSize[6] : places[6].Size.Value) * .01f;
-        Place(6, cx, H - 55 * cs, 600, 110);
-        Place(7, sq.x, sq.y, 248, 244, false);
+        float cs = ((demo || tryingLayout) ? draftSize[6] : places[6].Size.Value) * .01f;
+        if (compassDesign.Value == 4)
+            cs *= RetroCompassScale;
+        Place(6, cx, H - (compassDesign.Value == 4 ? 131 : 55) * cs, 600, 110);
+        Place(7, sq.x + Plugin.EdgeInset(W, H), sq.y, 248, 244, false);
         Place(14, cx + 157, cy, 210, 46);
         Place(16, cx + 157, cy - 29, 210, 24);
         Place(17, cx + 157, cy + 30, 210, 28);
@@ -119,10 +126,10 @@ static partial class Hud
     internal static void DrawTacticalPanels(float W, float H, bool demo, Vector2 anchor)
     {
         var b = defaults[8];
-        float scale = (demo ? draftSize[8] : places[8].Size.Value) * .01f;
+        float scale = ((demo || tryingLayout) ? draftSize[8] : places[8].Size.Value) * .01f;
         var z = placed[8] = new Rect(
-            HudRules.DecodeAxis(demo ? draftX[8] : places[8].X.Value, W - b.width * scale, b.x),
-            HudRules.DecodeAxis(demo ? draftY[8] : places[8].Y.Value, H - b.height * scale, b.y),
+            SafeX(8,W,H,b.width*scale,(demo || tryingLayout) ? draftX[8] : places[8].X.Value,b.x),
+            HudRules.DecodeAxis((demo || tryingLayout) ? draftY[8] : places[8].Y.Value, H - b.height * scale, b.y),
             b.width * scale,
             b.height * scale
         );
@@ -149,8 +156,8 @@ static partial class Hud
         {
             if (
                 demo
-                    ? Plugin.AllInPreview || weapon.Value
-                    : weapon.Value && gun != "" && zoom10 > 0 && !inGL
+                    ? Plugin.AllInPreview || weapon.Value && gunZoom.Value
+                    : weapon.Value && gunZoom.Value && gun != "" && zoom10 > 0 && !inGL
             )
             {
                 textGroup = 8;
@@ -197,7 +204,7 @@ static partial class Hud
             if (demo && Plugin.AllInPreview || compass.Value)
             {
                 Transform(6);
-                inverted = demo ? draftFlip : flipCompass.Value;
+                inverted = (demo || tryingLayout) ? draftFlip : flipCompass.Value;
 
                 DrawCompass(300, 110, demo);
                 if (!demo)
@@ -219,7 +226,7 @@ static partial class Hud
                 slotIndex = 128;
                 for (int j = 0; j < 3; j++)
                 {
-                    if ((demo ? draftDamageAlpha[j] : damageAlpha[j].Value) == 0)
+                    if (((demo || tryingLayout) ? draftDamageAlpha[j] : damageAlpha[j].Value) == 0)
                         continue;
                     Transform(
                         j == 0 ? 16

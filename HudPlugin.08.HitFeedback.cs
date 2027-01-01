@@ -44,7 +44,7 @@ static partial class Hud
         {
             return;
         }
-        Feedback.QueueSound(HudRules.Cue(kind));
+        Feedback.QueueSound(Plugin.SoundCue(kind));
         if (time != pulseAt)
         {
             burstHit = HudRules.BurstHit(pulseKind, kind, time - pulseAt);
@@ -281,7 +281,7 @@ static partial class Hud
         if (!still && played != step)
         {
             played = step;
-            Feedback.Preview(kind == 8 ? 4 : HudRules.Cue(kind));
+            Feedback.Preview(kind == 8 ? 4 : Plugin.SoundCue(kind));
         }
         // The adjustment pane magnifies the selected element within its available space.
         float zoom = edit == 1 ? .86f : .65f;
@@ -392,6 +392,9 @@ static partial class Hud
         {
             if (local == null || inRange)
                 return;
+            if (HudHost.CombatEnabled && target == me && d?.DamageType == EDamageType.Bullet
+                && d.Player?.iPlayer?.ProfileId is string attacker && attacker.Length > 0 && attacker != local)
+                LastBullet = Time.unscaledTime;
             if (Plugin.compass.Value)
                 Incoming(target, d);
             if (

@@ -26,21 +26,30 @@ public sealed partial class Plugin
     static readonly string[] art = { "tab0", "tab1", "tab2", "tab3", "tab4" };
     static int sectionTab;
     static bool fullscreen,
-        toolsRight,
+        movingTools, showHidden,
         folded,
         modal;
     static Vector2 pointer;
-    internal static bool LiveEditor => expanded && fullscreen;
-    internal static bool AllInPreview => sectionTab == 1;
-    internal static bool PreviewingAmmo => expanded && AllInPreview;
+    internal static bool LiveEditor => expanded && fullscreen && !tryingLayout;
+    internal static bool AllInPreview => sectionTab == 1 && showHidden;
+    static bool InPreview(int id) => AllInPreview || (id switch
+    {
+        0=>showHealth.Value,1=>showEnergy.Value,2=>showWater.Value,4=>showWeight.Value,
+        3=>weapon.Value,8=>weapon.Value && gunZoom.Value,5=>GrenadesEnabled,6=>compass.Value,7=>team.Value,9=>aim.Value,
+        10 or 11=>hits.Value,12 or 13=>hits.Value && armor.Value,
+        14 or 16 or 17=>damageNumbers.Value && draftDamageAlpha[id==16?0:id==14?1:2]>0,
+        15=>targetVitals.Value,_=>true
+    });
+    internal static bool PreviewingAmmo => expanded && sectionTab==1;
 
     static void OpenStudio()
     {
-        sliding = false;
+        partDrag=partEditor=false;
+        movingTools = showHidden = sliding = false;
         LoadLayoutDraft();
         ReloadLayouts();
         sectionTab = 1;
-        editingFont = false;
+        editingFont = false; editorTab = 0;
         SelectElement(6, false);
         fullscreen = false;
         hintEnd = 0;
@@ -108,6 +117,7 @@ public sealed partial class Plugin
             return;
         }
         var c = GUI.color;
+        ink.a*=toolsOpacity;
         GUI.color = ink;
         GUI.DrawTexture(r, t ? t : Texture2D.whiteTexture);
         GUI.color = c;
@@ -164,6 +174,7 @@ public sealed partial class Plugin
             return;
         }
         var c = GUI.color;
+        ink.a*=toolsOpacity;
         GUI.color = ink;
         GUI.Label(r, value, Face(size, align, bold, wrap));
         GUI.color = c;
@@ -279,6 +290,8 @@ public sealed partial class Plugin
             expanded = false;
             return;
         }
+        int detail = i>=100 && i<=111 ? i-100 : -1;
+        if(detail>=0)i=4;
         bool openDamageColors = i == DamagePaletteSection;
         if (openDamageColors)
             i = 4;
@@ -291,9 +304,10 @@ public sealed partial class Plugin
         {
             2 => 1,
             3 => 8,
-            4 => openDamageColors ? 6 : 9,
+            4 => openDamageColors ? 6 : 11,
             _ => 7,
         };
+        if(detail>=0) page=detail;
         soundMode = i == 3;
         if (page == 8)
         {
@@ -352,6 +366,8 @@ public sealed partial class Plugin
                     return;
                 }
             }
+            if (dropdown == 6 && !HudHost.Registered)
+                dropdown = 0;
             bool blocked = dropdown != 0;
             if (blocked)
             {
@@ -473,12 +489,25 @@ public sealed partial class Plugin
                 }
                 GUI.color = Color.white;
                 DrawShortcutBar();
+                if (HudHost.Registered && DrawButton(new Rect(1280, 1012, 310, 42), HudHost.Title))
+                    dropdown = 6;
             }
             GUI.enabled = enabled;
             if (blocked && dropdown != 0)
             {
                 modal = true;
-                DrawSettingsDialog();
+                if (dropdown == 6 && HudHost.Registered)
+                {
+                    FillUi(0, 0, 1920, 1080, C(0x010709, .78f));
+                    PaintUi(new Rect(320, 120, 1280, 840), Pane);
+                    DrawText(360, 130, 1040, 66, HudHost.Title, 24, Ice, Left, true);
+                    if (DrawButton(new Rect(1510, 136, 58, 48), "×"))
+                        dropdown = 0;
+                    else
+                        HudHost.Paint(0, 0, 1, true, false, default, new Rect(360, 210, 1200, 710));
+                }
+                else
+                    DrawSettingsDialog();
                 modal = false;
             }
             if (hintEnd > Time.realtimeSinceStartup)
@@ -546,6 +575,17 @@ public sealed partial class Plugin
         }
     }
 
+    static Rect EditorBounds(int i,Rect r)
+    {
+        if(i==6 && compassDesign.Value==4){
+            float unit=r.width/600;
+            r.yMin-=unit*(draftFlip?36:16);
+            r.yMax+=unit*(draftFlip?16:36);
+        }
+        if(RetroStrip && (i<3 || i==4)) r.yMin-=r.height*.24f;
+        return r;
+    }
+
     static void DrawLayoutPreview()
     {
         bool edit = sectionTab == 1;
@@ -587,12 +627,19 @@ public sealed partial class Plugin
             DrawText(
                 767,
                 132,
-                530,
+                385,
                 74,
-                Localize("Shooting range · Sample values", "藏身处 · 模拟布局", "Тир · Пример"),
+                Localize("Hold F8 to play · Release to edit", "按住 F8 试用当前布局 · 松开返回", "Удерживайте F8 для игры"),
                 18,
                 Muted
             );
+            if(edit && DrawButton(new Rect(1170,149,253,40),
+                showHidden ? Localize("All panels","显示全部元素","Все элементы") : Localize("Enabled only","仅显示已开启项","Только активные"),showHidden,16))
+            {
+                showHidden=!showHidden;
+                if(!showHidden && !InPreview(selected))
+                    for(int n=0;n<places.Length;n++) if(InPreview(n)){SelectElement(n,false);break;}
+            }
             DrawButton(
                 new Rect(1438, 149, 146, 40),
                 Localize("Window", "窗口布局", "В окне"),
@@ -613,6 +660,7 @@ public sealed partial class Plugin
                     SwitchSection(1);
                 }
                 fullscreen = true;
+                movingTools = false;
                 folded = false;
                 drag = -1;
                 sliding = false;
@@ -621,10 +669,10 @@ public sealed partial class Plugin
             }
             DrawText(1753, 150, 119, 40, Screen.width + " × " + Screen.height, 16, Muted, Mid);
         }
-        float actual = Math.Min(Screen.width / 1440f, Screen.height / 810f),
+        float actual = HudRules.DisplayScale(Screen.width,Screen.height),
             W = Screen.width / actual,
             H = Screen.height / actual;
-        float k = full ? 4f / 3 : Math.Min(1344 / W, 756 / H);
+        float k = full ? actual / Mathf.Min(Screen.width/1920f,Screen.height/1080f) : HudRules.FitScale(W,H,1344,756);
         var stage = full
             ? new Rect(960 - W * k / 2, 540 - H * k / 2, W * k, H * k)
             : new Rect(1207 - W * k / 2, 585 - H * k / 2, W * k, H * k);
@@ -646,6 +694,13 @@ public sealed partial class Plugin
         var saved = GUI.matrix;
         var c = GUI.color;
         {
+            if(edit && editorTab==7 && W>H*16f/9f){
+                float a=EdgeInset(W,H)*k,b=EdgeInset(W,H,true)*k;
+                FillUi(stage.x,stage.y,a,stage.height,C(0x081117,.46f));
+                FillUi(stage.xMax-b,stage.y,b,stage.height,C(0x081117,.46f));
+                FillUi(stage.x+a,stage.y,1,stage.height,Gold);
+                FillUi(stage.xMax-b-1,stage.y,1,stage.height,Gold);
+            }
             if (edit && guide)
             {
                 var line = C(0x93d8fa, .39f);
@@ -669,6 +724,8 @@ public sealed partial class Plugin
                     );
                 Hud.DrawStatusAndWeaponPanels(W, H, true);
                 Hud.DrawTacticalPanels(W, H, true, new Vector2(W / 2, H / 2));
+                if (HudHost.Registered && Painting)
+                    Hud.PreviewExtension(W, H, edit);
             }
             finally
             {
@@ -679,6 +736,7 @@ public sealed partial class Plugin
             {
                 for (int i = 0; i < places.Length; i++)
                 {
+                    if(!InPreview(i)) continue;
                     var b = Hud.placed[i];
                     var r = new Rect(
                         stage.x + b.x * k,
@@ -686,10 +744,11 @@ public sealed partial class Plugin
                         b.width * k,
                         b.height * k
                     );
+                    r=EditorBounds(i,r);
                     var color = IsSelected(i) ? Ice : C(0xbacfdb, .45f);
                     Edge(r, color, IsSelected(i) ? 2 : 1);
-                    FillUi(r.xMax - 9, r.yMax - 9, 9, 9, color);
-                    if (i == selected)
+                    FillUi(r.xMax - 9, r.yMax-9, 9, 9, color);
+                    if (i == selected && !(editorTab==3 && partEditor))
                     {
                         float y = r.y - stage.y > 30 ? r.y - 29 : r.yMax + 1;
                         float x = Math.Min(r.x, stage.xMax - 190);
@@ -713,6 +772,10 @@ public sealed partial class Plugin
         {
             if (GUI.enabled)
             {
+                bool handled=PieceInput(stage,k);
+                if (handled && !Painting) return;
+                if (HudHost.Registered && !handled)
+                    HudHost.Edit(stage, pointer, k);
                 EditorInput(stage, pointer, W, H, k, actual);
             }
             else if (full)
@@ -751,19 +814,45 @@ public sealed partial class Plugin
         return ButtonPressed(r);
     }
 
+    static Vector2 toolsPos=new Vector2(1410,63), grabOffset;
+    static float toolsOpacity=1, fadeUntil;
     static bool FullTools(float W, float H, Action<int> zoom, Action<int, float, float, int> move)
     {
         var matrix = GUI.matrix;
         var original = pointer;
-        float dx = toolsRight ? 1370 : 0;
-        pointer.x -= dx;
+        float height=folded?72:906;
+        var e=Event.current;
+        var frame=new Rect(toolsPos.x,toolsPos.y,470,height);
+        bool border=frame.Contains(original) &&
+            !new Rect(frame.x+10,frame.y+10,450,height-20).Contains(original);
+        bool grip=border || new Rect(frame.x+154,frame.y+10,102,52).Contains(original);
+        if(GUI.enabled && drag<0 && !sliding && e.type==EventType.MouseDown && e.button==0 && grip)
+        {
+            movingTools=true;
+            grabOffset=original-toolsPos;
+            e.Use();
+        }
+        bool captured=movingTools;
+        if(movingTools && (e.type==EventType.MouseDrag || e.type==EventType.MouseUp))
+        {
+            toolsPos=original-grabOffset;
+            if(e.type==EventType.MouseUp) movingTools=false;
+            e.Use();
+        }
+        if(movingTools && (e.type==EventType.Ignore || !GUI.enabled)) movingTools=false;
+        toolsPos.x=960+HudRules.KeepInside(toolsPos.x-960,470,W*4/3);
+        toolsPos.y=540+HudRules.KeepInside(toolsPos.y-540,height,H*4/3);
+        var shift=toolsPos-new Vector2(40,63);
+        pointer=original-shift;
+        if(drag>=0 || sliding || partDrag) fadeUntil=Time.unscaledTime+.15f;
+        toolsOpacity=movingTools?.55f:Mathf.Lerp(.10f,1,Mathf.Clamp01((Time.unscaledTime-fadeUntil)/.17f));
         try
         {
-            GUI.matrix =
-                matrix * Matrix4x4.TRS(new Vector3(dx, 0, 0), Quaternion.identity, Vector3.one);
-            var panel = new Rect(40, 63, 470, folded ? 72 : 906);
-            PaintUi(panel, Pane);
-            Edge(panel, Line);
+            GUI.matrix = matrix * Matrix4x4.TRS(new Vector3(shift.x,shift.y,0),Quaternion.identity,Vector3.one);
+            var panel=new Rect(40,63,470,height);
+            PaintUi(panel,Pane);
+            Edge(panel,movingTools?Color.white:C(0xffffff,grip?.85f:.35f),movingTools?3:1);
+            for(int j=0;j<3;j++) FillUi(218,91+j*8,54,2,grip || movingTools?Color.white:Muted);
             if (
                 DrawButton(
                     new Rect(55, 77, 135, 45),
@@ -776,11 +865,6 @@ public sealed partial class Plugin
                 fullscreen = false;
                 sliding = false;
                 drag = -1;
-                return true;
-            }
-            if (DrawButton(new Rect(198, 77, 94, 45), Localize("Swap", "换边", "Край"), false, 16))
-            {
-                toolsRight = !toolsRight;
                 return true;
             }
             if (DrawButton(new Rect(300, 77, 62, 45), folded ? "+" : "−", true, 21))
@@ -826,11 +910,12 @@ public sealed partial class Plugin
                 }
                 LayoutTools(W, H, zoom, move);
             }
-            return drag < 0 && panel.Contains(pointer) && Event.current.type != EventType.KeyDown;
+            return captured || drag < 0 && panel.Contains(pointer) && Event.current.type != EventType.KeyDown;
         }
         finally
         {
             GUI.matrix = matrix;
+            toolsOpacity=1;
             pointer = original;
         }
     }
@@ -845,7 +930,11 @@ public sealed partial class Plugin
         layoutFonts.Clear();
         foreach (var name in fonts)
         {
-            if (name.Length > 0 && name.IndexOf(fontQuery, StringComparison.OrdinalIgnoreCase) >= 0)
+            if (
+                name.Length > 0
+                && MatchesKind(name)
+                && name.IndexOf(fontQuery, StringComparison.OrdinalIgnoreCase) >= 0
+            )
                 layoutFonts.Add(name);
         }
         fontPage = 0;
@@ -902,12 +991,19 @@ public sealed partial class Plugin
             fontQuery = query;
             FilterLayoutFonts();
         }
-        const int rows = 6;
+        ProbeVisibleFonts();
+        for (int k = 0; k < 4; k++)
+            if (
+                DrawButton(new Rect(65 + k * 106, 573, 101, 37), FontKindName(k), fontKind == k, 14)
+            )
+                SelectKind(k);
+        const int rows = 5;
         int pages = Math.Max(1, (layoutFonts.Count + rows - 1) / rows);
+        fontPage = Math.Min(fontPage, pages - 1);
         if (layoutFonts.Count == 0)
             DrawText(
                 65,
-                578,
+                622,
                 418,
                 40,
                 Localize("No fonts found", "没有匹配的字体", "Нет шрифтов"),
@@ -920,7 +1016,7 @@ public sealed partial class Plugin
             string name = layoutFonts[fontPage * rows + row];
             if (
                 DrawButton(
-                    new Rect(65, 573 + row * 43, 418, 39),
+                    new Rect(65, 616 + row * 43, 418, 39),
                     DisplayFile(name),
                     name == current,
                     17
@@ -946,32 +1042,21 @@ public sealed partial class Plugin
             )
         )
             scan = apply = true;
-        DrawText(65, 885, 418, 36, notice, 16, Gold);
+        DrawText(65, 885, 418, 36, ProbeStatus(), 16, Gold);
     }
 
     static void LayoutTools(float W, float H, Action<int> zoom, Action<int, float, float, int> move)
     {
         int i = selected;
-        DrawText(
-            65,
-            216,
-            187,
-            42,
-            Localize("Layout presets", "布局预设", "Профили"),
-            19,
-            Ice,
-            Left,
-            true
-        );
-
-        if (DrawButton(new Rect(65, 265, 226, 45), PresetName(presetIndex) + "    ▾", false, 17))
+        EditorTabs();
+        if (DrawButton(new Rect(65, 309, 226, 45), PresetName(presetIndex) + "    ▾", false, 17))
         {
             firstRow = 0;
             dropdown = 1;
         }
         if (
             DrawButton(
-                new Rect(300, 265, 100, 45),
+                new Rect(300, 309, 100, 45),
                 Localize("Save as", "另存为", "Создать"),
                 false,
                 17
@@ -983,24 +1068,14 @@ public sealed partial class Plugin
             GUI.FocusControl("");
         }
         bool old = GUI.enabled;
-        GUI.enabled = old && presetIndex >= 3;
-        if (DrawButton(new Rect(409, 265, 75, 45), Localize("Delete", "删除", "Убрать"), false, 16))
+        GUI.enabled = old && CanRemovePreset;
+        if (DrawButton(new Rect(409, 309, 75, 45), Localize("Delete", "删除", "Убрать"), false, 16))
         {
             dropdown = 4;
         }
         GUI.enabled = old;
-        FillUi(65, 327, 418, 1, Line);
-        DrawText(
-            65,
-            336,
-            420,
-            40,
-            Localize("Selected element", "当前元素", "Элемент"),
-            18,
-            Ice,
-            Left,
-            true
-        );
+        FillUi(65,365,418,1,Line);
+        if(EditorPanel()) return;
         bool hasFont = Array.IndexOf(textIds, i) >= 0;
         if (
             DrawButton(new Rect(65, 380, hasFont ? 260 : 418, 48), PartName(i) + "     ▾", true, 19)
@@ -1021,7 +1096,7 @@ public sealed partial class Plugin
             )
         )
         {
-            editingFont = !editingFont;
+            editingFont = !editingFont; editorTab = editingFont ? 4 : 0;
             GUI.FocusControl("");
             if (editingFont)
             {
@@ -1029,6 +1104,7 @@ public sealed partial class Plugin
                 FilterLayoutFonts();
             }
         }
+        if(editingFont && !hasFont){DrawText(65,445,418,44,Localize("Select a text element","请选择带文字的元素","Выберите текст"),17,Muted);return;}
         if (editingFont && hasFont)
         {
             LayoutFontTools(i);
@@ -1249,10 +1325,11 @@ public sealed partial class Plugin
                 Left,
                 true
             );
-            for (int n = 0; n < 4; n++)
+            for (int n = 0; n < 5; n++)
             {
                 var name = n switch
                 {
+                    4 => Localize("E Retro", "E 复古", "E Ретро"),
                     0 => Localize("A  Scale", "A 分段", "A Шкала"),
                     1 => Localize("B  Arc", "B 弧形", "B Дуга"),
                     2 => Localize("C  Amber", "C 琥珀", "C Янтарь"),
@@ -1260,7 +1337,7 @@ public sealed partial class Plugin
                 };
                 if (
                     DrawButton(
-                        new Rect(78 + n * 100, 894, 95, 41),
+                        new Rect(78 + n * 80, 894, 77, 41),
                         name,
                         compassDesign.Value == n,
                         16
@@ -1412,9 +1489,9 @@ public sealed partial class Plugin
             420,
             37,
             Localize(
-                "Layout editor shows hidden elements.",
-                "编辑布局时仍会显示隐藏元素。",
-                "Редактор показывает скрытые элементы."
+                "Toggle hidden items in the layout editor.",
+                "布局编辑中可切换显示全部元素。",
+                "Скрытые элементы можно показать."
             ),
             16,
             Muted
@@ -1431,7 +1508,7 @@ public sealed partial class Plugin
             {
                 heading = title;
             }
-            if (DrawButton(new Rect(65, 232 + row++ * 66, 420, 54), title, page == n, 20))
+            if (DrawButton(new Rect(65, 222 + row++ * 63, 420, 54), title, page == n, 20))
             {
                 CommitTint();
                 heading = title;
@@ -1524,9 +1601,10 @@ public sealed partial class Plugin
         }
         if (sectionTab == 4)
         {
+            Page(11, Localize("Themes & templates", "主题与模板", "Темы и шаблоны"));
             Page(
                 9,
-                Localize("Compass styles · A – D", "罗盘样式 · A – D", "Стиль компаса · A – D")
+                Localize("Compass styles · A – E", "罗盘样式 · A – E", "Стиль компаса · A – E")
             );
             Page(10, Localize("Squad markers", "队友标记", "Метки отряда"));
             Page(0, Localize("Vitals", "状态栏样式", "Состояние"));
@@ -1606,6 +1684,7 @@ public sealed partial class Plugin
                     }
                     else
                     {
+                        if(!InPreview(n)) showHidden=true;
                         SelectElement(n, false);
                     }
                     dropdown = 0;

@@ -55,11 +55,15 @@ static partial class Hud
             (color & 255) / 255f,
             alpha
         );
+        style.fontStyle = Plugin.FaceStyle(textGroup, Plugin.Retro && textGroup <= 4);
         if (style.font != Typeface(textGroup))
         {
             style.font = Typeface(textGroup);
         }
-        BattleUI.Label(new Rect(x, y, width, size + 8), text, style);
+        if (
+            !DialText(new Rect(x, y, width, size + 8), text, size, TextAnchor.MiddleLeft, textGroup)
+        )
+            BattleUI.Label(new Rect(x, y, width, size + 8), text, style);
     }
 
     sealed class GrenadeView
@@ -74,12 +78,11 @@ static partial class Hud
     static GrenadeView currentGrenade,
         priorGrenade;
     static float grenadeStart = -1;
-    static bool grenadeSwitch,
-        grenadeWarning;
+    static bool grenadeWarning;
 
     static void ReadGrenades(Player p)
     {
-        if (!Plugin.grenades.Value)
+        if (!Plugin.GrenadesEnabled)
         {
             currentGrenade = priorGrenade = null;
             return;
@@ -124,9 +127,7 @@ static partial class Hud
                 Debug.LogWarning("[Resonance HUD] grenade list: " + ex.Message);
             }
             grenadeWarning = true;
-            first = held;
-            heldListed = false;
-            amount = 0;
+            return;
         }
         if (held != null && !heldListed)
         {
@@ -142,7 +143,15 @@ static partial class Hud
             }
             return;
         }
-        priorGrenade = old;
+        priorGrenade = key == null || old?.key == key ? old : null;
+        if (old != null && key == old.key)
+        {
+            priorGrenade = new GrenadeView { key = old.key, amount = old.amount };
+            old.item = first;
+            old.amount = amount;
+            grenadeStart = Time.unscaledTime;
+            return;
+        }
         currentGrenade =
             first == null
                 ? null
@@ -153,7 +162,7 @@ static partial class Hud
                     label = DisplayName(first, "—"),
                     amount = amount,
                 };
-        grenadeSwitch = old != null && old.key != key && key != null;
+
         grenadeStart = old != null ? Time.unscaledTime : -1;
     }
 
@@ -192,65 +201,36 @@ static partial class Hud
         }
         var a = priorGrenade;
         var b = currentGrenade;
-        float t = HudRules.GrenadeSlide(Time.unscaledTime - grenadeStart);
-        if (t >= 1)
-        {
+        float age = Time.unscaledTime - grenadeStart;
+        float t = Mathf.SmoothStep(0, 1, Mathf.Clamp01(age / .18f));
+        if (age >= .28f)
             priorGrenade = a = null;
-        }
-        if (a == null && b == null)
-        {
-            return;
-        }
-        void Slide(GrenadeView v, float offset)
-        {
-            if (v == null)
-            {
-                return;
-            }
-            v.icon.Draw(v.item, new Rect(offset, 0, 28, 32), 1, false, Shade.Grenade);
-            if (grenadeSwitch)
-            {
-                DrawReadout(offset + 32, 5, 56, v.label, 16, grenadeInk);
-            }
-        }
-        BattleUI.BeginGroup(new Rect(0, 0, grenadeSwitch ? 89 : 29, 32));
-        try
-        {
-            float pitch = grenadeSwitch ? 92 : 32;
-            Slide(a, -pitch * t);
-            Slide(b, pitch * (1 - t));
-        }
-        finally
-        {
-            BattleUI.EndGroup();
-        }
         var view = b ?? a;
-        float alpha = b == null ? 1 - t : 1;
-        if (!grenadeSwitch)
-        {
-            DrawReadout(32, 5, 56, view.label, 16, grenadeInk, alpha);
-        }
+        if (view == null)
+            return;
+        float alpha = b != null ? 1 : Mathf.Clamp01((.28f - age) / .10f);
+        view.icon.Draw(view.item, new Rect(0, 0, 28, 32), alpha, false, Shade.Grenade);
+        DrawReadout(32, 5, 56, view.label, 16, grenadeInk, alpha);
         DrawReadout(91, 5.5f, 14, "×", 15, Tint(Shade.Grenade, 0x90ffed), alpha);
+        int count = b?.amount ?? 0;
+        bool down = a != null && count < a.amount;
+        int numberInk = down && age < .20f ? 0xff5545 : grenadeInk;
         BattleUI.BeginGroup(new Rect(107, 2.5f, 32, 28));
         try
         {
-            if (grenadeSwitch && a != null && a.amount != b.amount)
-            {
-                DrawReadout(0, 28 * t, 32, HudRules.CountText(a.amount), 21, grenadeInk);
-                DrawReadout(0, 28 * (t - 1), 32, HudRules.CountText(b.amount), 21, grenadeInk);
-            }
-            else
-            {
-                DrawReadout(
-                    0,
-                    0,
-                    32,
-                    HudRules.CountText((t < .5f && a != null ? a : view).amount),
-                    21,
-                    grenadeInk,
-                    alpha
-                );
-            }
+            float pitch = down ? 28 : -28;
+            bool roll = a != null && t < 1 && a.amount != count;
+            if (roll)
+                DrawReadout(0, pitch * t, 32, HudRules.CountText(a.amount), 21, numberInk, alpha);
+            DrawReadout(
+                0,
+                roll ? pitch * (t - 1) : 0,
+                32,
+                HudRules.CountText(count),
+                21,
+                numberInk,
+                alpha
+            );
         }
         finally
         {
@@ -270,87 +250,109 @@ static partial class Hud
         const float u = 0,
             right = HudRules.PanelWidth,
             baseY = 76;
-        if (demo && !ShowGun(u, baseY - 6))
+        using (new PieceScope(0))
+        if (Plugin.gunArt.Value && ShowGun(u, baseY - 6))
+            Halo(u + 95, baseY - 40, 155, 43, Tint(Shade.Gun, White), .27f);
+        using (new PieceScope(1))
+        if (Plugin.gunTitle.Value)
+            DrawReadout(u, baseY + 5, 156, gun, 23, Tint(Shade.Gun, White));
+        using (new PieceScope(2))
+        if (Plugin.gunAmmo.Value)
         {
-            DrawReadout(u, baseY - 60, 186, gun, 32, Tint(Shade.Gun, White));
-        }
-        else if (!demo && !ShowGun(u, baseY - 6))
-        {
-            DrawReadout(u, baseY - 60, 186, gun, 26, Tint(Shade.Gun, White));
-        }
-        DrawReadout(u, baseY + 5, 156, gun, 23, Tint(Shade.Gun, White));
-        bool empty = !demo && (inGL ? !glLoaded : emptyAmmo);
-        if (!demo && inGL)
-        {
-            caliber = empty ? glText : "";
-            ammo = glText;
-        }
-        if (empty)
-        {
-            ammo = "EMPTY";
-        }
-        if (!demo && !inGL && feed == Feed.Signal)
-        {
-            DrawReadout(0, 111, 156, caliber, 16, Tint(Shade.Ammo, White));
-        }
-        else
-        {
-            float ammoX = 0;
-            if (!demo && !inGL && GrenadeStock)
+            bool empty = !demo && (inGL ? !glLoaded : emptyAmmo);
+            if (!demo && inGL)
             {
-                ammoX = 53;
+                caliber = empty ? glText : "";
+                ammo = glText;
+            }
+            if (empty)
+            {
+                ammo = "EMPTY";
+            }
+            if (!demo && !inGL && feed == Feed.Signal)
+            {
+                DrawReadout(0, 111, 156, caliber, 16, Tint(Shade.Ammo, White));
+            }
+            else
+            {
+                float ammoX = 0;
+                if (!demo && !inGL && GrenadeStock)
+                {
+                    ammoX = 53;
+                    DrawReadout(
+                        u,
+                        baseY + 35,
+                        50,
+                        Plugin.Localize("NOW", "当前", "СЕЙЧАС"),
+                        12,
+                        0xc4d1d3
+                    );
+                }
+                else if (caliber.Length > 0 && !ammo.Contains(caliber))
+                {
+                    ammoX =
+                        caliber.Length <= 5 ? 58
+                        : caliber.Length <= 7 ? 75
+                        : 85;
+                    DrawReadout(u, baseY + 35, ammoX - 5, caliber, 16, Tint(Shade.Ammo, White));
+                }
                 DrawReadout(
-                    u,
+                    u + ammoX,
                     baseY + 35,
-                    50,
-                    Plugin.Localize("NOW", "当前", "СЕЙЧАС"),
-                    12,
-                    0xc4d1d3
+                    156 - ammoX,
+                    ammo,
+                    17,
+                    empty ? Tint(Shade.Empty, 0xff6552) : Tint(Shade.Ammo, 0xb5fff3)
                 );
             }
-            else if (caliber.Length > 0 && !ammo.Contains(caliber))
-            {
-                ammoX =
-                    caliber.Length <= 5 ? 58
-                    : caliber.Length <= 7 ? 75
-                    : 85;
-                DrawReadout(u, baseY + 35, ammoX - 5, caliber, 16, Tint(Shade.Ammo, White));
-            }
-            DrawReadout(
-                u + ammoX,
-                baseY + 35,
-                156 - ammoX,
-                ammo,
-                17,
-                empty ? Tint(Shade.Empty, 0xff6552) : Tint(Shade.Ammo, 0xb5fff3)
-            );
         }
+        bool zeroVisible = Plugin.gunZero.Value && (demo || zeroMeters > 0);
+        pieces[3].box = new Rect(zeroVisible ? 184 : 264,1,80,22);
         if (demo)
         {
-            DrawReadout(
-                right - 146,
-                baseY - 75,
-                146,
-                "AUTO   |   50 m",
-                16,
-                Tint(Shade.Fire, 0x90ffed),
-                1,
-                true,
-                TextAnchor.MiddleRight
-            );
+            bool zero = zeroVisible;
+            using (new PieceScope(3))
+            if (Plugin.gunMode.Value)
+            {
+                DrawReadout(right - (zero ? 157 : 77), baseY - 75, 69, "AUTO", 16,
+                    Tint(Shade.Fire, 0x90ffed), 1, true, TextAnchor.MiddleRight);
+                if (zero)
+                    DrawRectangle(right - 80, baseY - 72, 1, 16, White, .78f);
+            }
+            using (new PieceScope(4))
+            if (zero){
+                BattleUI.color=Ink(Shade.Zero,Color.white);
+                BattleUI.DrawTexture(new Rect(right-72,3,18,18),SightGlyph());
+                DrawReadout(right - 51, baseY - 75, 53, "50 m", 15, Tint(Shade.Zero, White), 1, false);
+            }
         }
         else
-        {
             DrawWeaponStatusLine(right, baseY - 75);
+        using (new PieceScope(7))
+        if (Plugin.gunRule.Value)
+        {
+            bool left = Plugin.gunArt.Value || Plugin.gunTitle.Value || Plugin.gunAmmo.Value;
+            bool tail = Plugin.gunCount.Value || Plugin.gunReserve.Value ||
+                Plugin.gunMode.Value || Plugin.gunZero.Value;
+            if (left || tail)
+                DrawRectangle(left ? u : right - 146, baseY,
+                    left ? (tail ? HudRules.PanelWidth : 186) : 146, 1, pieceInk>=0?pieceInk:White, .74f);
         }
-        DrawRectangle(u, baseY, HudRules.PanelWidth, 1, White, .74f);
+        using (new PieceScope(5))
+        {
         slotIndex = 12;
         if (!demo && !inGL && feed == Feed.Signal)
         {
-            DrawReadout(192, 26, 149, "SINGLE USE", 21, White, 1, true, TextAnchor.MiddleRight);
+            if (Plugin.gunCount.Value)
+                DrawReadout(192, 26, 149, "SINGLE USE", 21, Tint(Shade.Rounds,White), 1, true, TextAnchor.MiddleRight);
             return;
         }
-        DrawAmmoCounter(right, baseY, rounds, capacity, demo);
+        if (Plugin.gunCount.Value)
+            DrawAmmoCounter(right, baseY, rounds, capacity, demo);
+        }
+        if (!Plugin.gunReserve.Value)
+            return;
+        using var reserves=new PieceScope(6);
         slotIndex = 32;
         if (
             !demo
@@ -401,11 +403,15 @@ static partial class Hud
         } // Keep transient ammo animation labels separate from reserves, optics and grenades.
         slotIndex = 0;
         float k = Scale,
-            x = (demo ? Plugin.marginLeft : Plugin.left.Value),
-            y = H - (demo ? Plugin.marginBottom : Plugin.bottom.Value);
+            x = ((demo || tryingLayout) ? Plugin.marginLeft : Plugin.left.Value),
+            y = H - ((demo || tryingLayout) ? Plugin.marginBottom : Plugin.bottom.Value);
         var style = Plugin.vitalStyle.Value;
         float step = style == VitalStyle.Compact ? 46 : 58;
-        float l = x + 165,
+        if (HudHost.Registered)
+            UpdateAnchor(H, k, demo);
+        canvasW=W;canvasH=H;
+        float inset = Plugin.EdgeInset(W, H);
+        float l = x + inset + (Plugin.RetroStrip ? 145 : 165),
             t;
         // Keep the readout clear of the native stance and stamina panels.
         if (stance && stance.gameObject.activeInHierarchy)
@@ -417,7 +423,7 @@ static partial class Hud
                 l = Mathf.Max(l, edge + 12);
             }
         }
-        float Factor(int i) => (demo ? Plugin.draftSize[i] : Plugin.places[i].Size.Value) * .01f;
+        float Factor(int i) => ((demo || tryingLayout) ? Plugin.draftSize[i] : Plugin.places[i].Size.Value) * .01f;
         bool Visible(int i) =>
             demo && Plugin.AllInPreview
             || (
@@ -450,10 +456,10 @@ static partial class Hud
                 top,
                 bottom,
                 H,
-                (demo ? Plugin.marginBottom : Plugin.bottom.Value),
-                (demo ? Plugin.adjustY : Plugin.vitalY.Value)
+                ((demo || tryingLayout) ? Plugin.marginBottom : Plugin.bottom.Value),
+                ((demo || tryingLayout) ? Plugin.adjustY : Plugin.vitalY.Value)
             );
-            l = Mathf.Clamp(l + (demo ? Plugin.adjustX : Plugin.vitalX.Value), 0, W - BarWidth);
+            l = Mathf.Clamp(l + ((demo || tryingLayout) ? Plugin.adjustX : Plugin.vitalX.Value), 0, W - BarWidth);
             float row = layout.row / (HudRules.DefaultScale * .01f);
             float cursor = layout.top,
                 total = Math.Max(
@@ -475,7 +481,7 @@ static partial class Hud
                 top,
                 bottom,
                 H,
-                (demo ? Plugin.marginBottom : Plugin.bottom.Value),
+                ((demo || tryingLayout) ? Plugin.marginBottom : Plugin.bottom.Value),
                 0
             );
             baseline = native.top + 4 * native.row + 3 * native.gap;
@@ -486,11 +492,11 @@ static partial class Hud
                 style == VitalStyle.Icons ? 48
                 : style == VitalStyle.Compact ? 186
                 : 224;
-            l = Mathf.Clamp(l + (demo ? Plugin.adjustX : Plugin.vitalX.Value), 0, W - width);
+            l = Mathf.Clamp(l + ((demo || tryingLayout) ? Plugin.adjustX : Plugin.vitalX.Value), 0, W - width);
             float extent = Space(0, step) + Space(1, step) + Space(2, step) + Space(4, 42);
             baseline = y - 12;
             t = Mathf.Clamp(
-                baseline - extent + (demo ? Plugin.adjustY : Plugin.vitalY.Value),
+                baseline - extent + ((demo || tryingLayout) ? Plugin.adjustY : Plugin.vitalY.Value),
                 4,
                 H - extent
             );
@@ -501,9 +507,42 @@ static partial class Hud
             }
             defaults[4] = new Rect(Math.Min(W - BarWidth, l), t, BarWidth, 42);
         }
+        if (Plugin.RetroStrip)
+        {
+            // Share the native stance clearance and the single user offset calculated above.
+            float cursorX = l;
+            float baseY =
+                H
+                - ((demo || tryingLayout) ? Plugin.marginBottom : Plugin.bottom.Value)
+                - 10
+                + ((demo || tryingLayout) ? Plugin.adjustY : Plugin.vitalY.Value);
+            for (int j = 0; j <= 4; j++)
+            {
+                if (j == 3)
+                    continue;
+                float span = j == 4 ? 140 : 104;
+                defaults[j] = new Rect(
+                    cursorX,
+                    Mathf.Clamp(baseY - 50 * Factor(j), 0, H - 50 * Factor(j)),
+                    span,
+                    50
+                );
+                cursorX += Space(j, span);
+            }
+        }
+        else if (Plugin.Retro)
+        {
+            for (int j = 0; j <= 4; j++)
+            {
+                if (j == 3)
+                    continue;
+                var row = defaults[j];
+                defaults[j] = new Rect(row.x, row.y, 152, 50);
+            }
+        }
         // The last visible magazine digits end at 140. Keep the extra editor padding below them.
         defaults[3] = new Rect(
-            W - 41 - HudRules.PanelWidth * Factor(3),
+            W - Plugin.EdgeInset(W,H,true) - 41 - HudRules.PanelWidth * Factor(3),
             baseline - 140 * Factor(3),
             HudRules.PanelWidth + 3,
             148
@@ -513,10 +552,16 @@ static partial class Hud
             if (i == 5)
             {
                 var dock = placed[3];
-                bool manual = demo
+                bool manual = demo || tryingLayout
                     ? Plugin.draftX[i] >= 0 || Plugin.draftY[i] >= 0
                     : Plugin.places[i].X.Value >= 0 || Plugin.places[i].Y.Value >= 0;
-                bool hasGrenade = demo || Plugin.grenades.Value && currentGrenade != null;
+                bool hasGrenade =
+                    demo ? Plugin.AllInPreview || Plugin.GrenadesEnabled
+                    : Plugin.GrenadesEnabled
+                        && (
+                            currentGrenade != null
+                            || priorGrenade != null && Time.unscaledTime - grenadeStart < .28f
+                        );
 
                 var row = HudRules.OpticDock(
                     dock.x,
@@ -524,7 +569,7 @@ static partial class Hud
                     H,
                     Factor(3),
                     Factor(i),
-                    (demo ? Plugin.dockLeft : Plugin.grenadeLeft.Value),
+                    ((demo || tryingLayout) ? Plugin.dockLeft : Plugin.grenadeLeft.Value),
                     manual,
                     hasGrenade
                 );
@@ -532,25 +577,33 @@ static partial class Hud
                 opticDivider = row.divider;
                 defaults[8] = new Rect(row.opticX, row.opticY - 11 * Factor(8), 76, 22);
             }
-            if (!Visible(i) && (!demo || i != 3))
+            if (!Visible(i) && !demo)
             {
                 continue;
             }
             var basis = defaults[i];
             var cfg = Plugin.places[i];
-            int size = demo ? Plugin.draftSize[i] : cfg.Size.Value;
-            int ax = demo ? Plugin.draftX[i] : cfg.X.Value,
-                ay = demo ? Plugin.draftY[i] : cfg.Y.Value;
+            int size = (demo || tryingLayout) ? Plugin.draftSize[i] : cfg.Size.Value;
+            int ax = (demo || tryingLayout) ? Plugin.draftX[i] : cfg.X.Value,
+                ay = (demo || tryingLayout) ? Plugin.draftY[i] : cfg.Y.Value;
             float factor = size * .01f,
                 w = basis.width * factor,
                 h = basis.height * factor;
-            float px = HudRules.DecodeAxis(ax, W - w, basis.x),
+            float px = Plugin.SafeX(i,W,H,w,ax,basis.x),
                 py = HudRules.DecodeAxis(ay, H - h, basis.y);
             placed[i] = new Rect(px, py, w, h);
+            if (HudHost.Registered && i <= 4 && i != 3)
+            {
+                float safe = Mathf.Max(0, py - 10 - (Plugin.RetroStrip ? 10 * factor : 0));
+                if (demo)
+                    previewAnchor.y = Mathf.Min(previewAnchor.y, safe);
+                else
+                    liveAnchor.y = Mathf.Min(liveAnchor.y, safe);
+            }
             if (
                 demo
                 && !Plugin.AllInPreview
-                && (i == 3 && !Plugin.weapon.Value || i == 5 && !Plugin.grenades.Value)
+                && (!Visible(i) || i == 3 && !Plugin.weapon.Value || i == 5 && !Plugin.GrenadesEnabled)
             )
             {
                 continue;
@@ -560,7 +613,7 @@ static partial class Hud
                 || !demo
                     && (
                         i == 3 && (!Plugin.weapon.Value || gun == "")
-                        || i == 5 && !Plugin.grenades.Value
+                        || i == 5 && !Plugin.GrenadesEnabled
                     )
             )
             {
@@ -649,7 +702,9 @@ static partial class Hud
                         i == 0 ? 0xbde45e
                         : i == 1 ? 0xffc454
                         : 0x65d7ff;
-                    if (style == VitalStyle.Standard)
+                    if (Plugin.Retro)
+                        RetroReadout(i, value, rate, statusTone: Tint((Shade)i, tint), preview: demo, maximum: limit);
+                    else if (style == VitalStyle.Standard)
                     {
                         DrawVitalBar(i, 0, 0, basis.height, value, limit, rate, tint, demo);
                     }
@@ -664,6 +719,42 @@ static partial class Hud
                 BattleUI.PanelOpacity = 1;
                 BattleUI.matrix = prior;
                 BattleUI.color = color;
+            }
+        }
+        if (Plugin.Retro && (BattleUI.Active || Event.current.type == EventType.Repaint))
+        {
+            for (int i = 0; i <= 4; i++)
+            {
+                if (i == 3 || !Visible(i))
+                    continue;
+                var r = placed[i];
+                float nearest = 28;
+                for (int j = 0; j <= 4; j++)
+                {
+                    if (j == i || j == 3 || !Visible(j))
+                        continue;
+                    var other = placed[j];
+                    float gap = other.x - r.xMax;
+                    if (
+                        gap >= -3
+                        && gap < nearest
+                        && Math.Abs(other.center.y - r.center.y)
+                            < Math.Min(r.height, other.height) * .24f
+                    )
+                        nearest = gap;
+                }
+                if (nearest < 28)
+                {
+                    Halo(r.xMax + nearest * .5f - 3, r.center.y + 5, 2, 38, Plugin.RetroColor, .17f);
+                    DrawRectangle(
+                        r.xMax + nearest * .5f - 3,
+                        r.center.y - 14,
+                        1.2f,
+                        38,
+                        Plugin.RetroColor,
+                        .93f
+                    );
+                }
             }
         }
     }
@@ -798,7 +889,7 @@ static partial class Hud
                     DrawMuzzleReticle(cam, W, H, ref anchor);
                 }
             }
-            if (VitalsEnabled || Plugin.weapon.Value || Plugin.grenades.Value)
+            if (VitalsEnabled || Plugin.weapon.Value || Plugin.GrenadesEnabled || HudHost.Registered)
                 DrawStatusAndWeaponPanels(W, H, false);
             DrawTacticalPanels(W, H, false, anchor);
         }

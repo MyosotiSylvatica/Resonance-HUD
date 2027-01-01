@@ -41,6 +41,7 @@ static partial class Hud
     static void ReadPlayerStance(BattleStancePanel panel)
     {
         stance = panel.GetComponent<RectTransform>();
+        stanceTicks = panel._notchesPlaceholder;
         feetBar = panel._sprintFillImage?.rectTransform;
         handsBar = panel._handsFillImage?.rectTransform;
         stanceHead = null;
@@ -153,7 +154,7 @@ static partial class Hud
             return;
         }
         scan = now + 1;
-        bool needsStance = Plugin.mode.Value == HudMode.Full && !stance;
+        bool needsStance = (Plugin.mode.Value == HudMode.Full || HudHost.Registered) && !stance;
         if (!needsStance && weightPanel && nativeUp && nativeDown)
         {
             return;
@@ -449,8 +450,14 @@ static partial class Hud
                     );
                 }
             }
+            BuildVariants(3, pixels, 96);
             kettlebell.SetPixels(pixels);
             kettlebell.Apply(true, true);
+        }
+        if (Plugin.Retro && x == 0 && y == 0)
+        {
+            RetroReadout(4, 0, 0, kg, cap, tone);
+            return;
         }
         bool classic = Plugin.vitalStyle.Value != VitalStyle.Standard;
         var ink = new Color((tone >> 16) / 255f, (tone >> 8 & 255) / 255f, (tone & 255) / 255f);
@@ -483,11 +490,11 @@ static partial class Hud
                         side,
                         side
                     ),
-                    kettlebell
+                    PickIcon(3, kettlebell)
                 );
             }
             BattleUI.color = ink;
-            BattleUI.DrawTexture(r, kettlebell);
+            BattleUI.DrawTexture(r, PickIcon(3, kettlebell));
         }
         else
         {
@@ -495,7 +502,7 @@ static partial class Hud
             BattleUI.color = Symbol(tone);
             BattleUI.DrawTexture(
                 new Rect(x + start * .1f, y + h * .1f, start * .8f, h * .8f),
-                kettlebell
+                PickIcon(3, kettlebell)
             );
         }
         float fill = Mathf.Clamp01(kg / cap) * span;

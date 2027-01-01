@@ -4,19 +4,25 @@
 
 ## Resonance HUD
 
-[1.4.4 changes · 更新日志](CHANGELOG.md)
+![Retro row](media/retro-row.png)
 
-Use the SPT416 ZIP only on 4.1.6. All other 1.4.4 client downloads target SPT 5.0.x. 旧版请选择 SPT416 专用包，两个安装包不可混装。
+**1.4.5** · F12 → Layout → Weapon → Edit parts · 按住 F8 试用布局，松开返回编辑。
+
+[Ultrawide comparison · 超宽屏对比](media/wide-compare.jpg) · [Suit Assistant preview · 可选扩展预告](media/suit-preview.png)
+
+[1.4.5 changes · 更新日志](CHANGELOG.md)
+
+SPT 5.0.x only · [SPT 4.1.6 旧版下载 / previous build](https://github.com/MyosotiSylvatica/Resonance-HUD/releases/tag/v1.4.4)
 
 Keep Defaults next to the DLL. Use F12 → Panels for stow and idle fade settings.
 
 请保留 DLL 旁的 Defaults 文件夹。收枪渐隐和空闲隐藏可在 F12 的显示面板调整。
 
-**1.4.4** · [Build, test and verify](BUILD.md) · [MIT license](LICENSE)
+**1.4.5** · [Build, test and verify](BUILD.md) · [MIT license](LICENSE)
 
-**1.4.4** · [构建与验证](BUILD.md) · [MIT 许可证](LICENSE)
+**1.4.5** · [构建与验证](BUILD.md) · [MIT 许可证](LICENSE)
 
-**SPT 5.0.x / SPT 4.1.6 experimental · Client only · English / 中文 / Русский**
+**SPT 5.0.x · Client only · English / 中文 / Русский**
 
 Track your chamber, reload options and squad at a glance. Move the information you need into view and clear the center for aiming.
 
@@ -98,3 +104,4 @@ The damage and magazine clips show gameplay. Earlier diagrams are offline previe
 伤害与弹匣换弹为实战录像，旧版示意图为离线预览。Fika 撤离、倍镜定位及性能仍需实测。欢迎附上版本、地图、主客机身份和复现步骤。
 
 [Full changelog · 完整更新记录](CHANGELOG.md) · [All releases · 历史版本](https://github.com/MyosotiSylvatica/Resonance-HUD/releases)
+

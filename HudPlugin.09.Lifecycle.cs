@@ -23,6 +23,7 @@ static partial class Hud
 {
     static void ResetRaidState()
     {
+        Array.Clear(vitalSamples,0,vitalSamples.Length);
         ClearTarget();
         Array.Clear(ammoHistory, 0, ammoHistory.Length);
         previewRound.Set(null);
@@ -85,9 +86,12 @@ static partial class Hud
         reserves.Clear();
         found.Clear();
         lastWeapon = IntPtr.Zero;
-        stance = stanceHead = feetBar = handsBar = null;
+        stanceTicks = stance = stanceHead = feetBar = handsBar = null;
         world = null;
         me = null;
+        if (local != null)
+            RaidSerial++;
+        LastBullet = LastArmorBreak = -100;
         local = null;
         hitWarning = false;
         scan = 0;
@@ -160,6 +164,15 @@ static partial class Hud
         {
             UnityEngine.Object.Destroy(barAtlas);
         }
+        if (pointedBolt)
+            UnityEngine.Object.Destroy(pointedBolt);
+        if (glowStamp)
+            UnityEngine.Object.Destroy(glowStamp);
+        if (angularAtlas)
+            UnityEngine.Object.Destroy(angularAtlas);
+        foreach (var variant in variants)
+            if (variant)
+                UnityEngine.Object.Destroy(variant);
         if (kettlebell)
         {
             UnityEngine.Object.Destroy(kettlebell);
@@ -216,7 +229,7 @@ static partial class Hud
         }
     }
 
-    static float Scale => Math.Min(Screen.width / 1440f, Screen.height / 810f);
+    static float Scale => HudRules.DisplayScale(Screen.width, Screen.height);
 
     static void ReadPlayerVitals(Player player)
     {
@@ -242,13 +255,13 @@ static partial class Hud
             water = Mathf.CeilToInt(hydration.Current);
             waterRate = healthController.HydrationRate;
         }
-        if (VitalsEnabled)
+        if (VitalsEnabled || HudHost.Registered)
             BindNativePanels(player);
         if (Plugin.showWeight.Value)
             ReadWeight(player);
         try
         {
-            if (Plugin.grenades.Value && (!stowed || !Plugin.stowFade.Value))
+            if (Plugin.GrenadesEnabled && (!stowed || !Plugin.stowFade.Value))
                 ReadGrenades(player);
         }
         catch (Exception ex)
@@ -264,7 +277,7 @@ static partial class Hud
             bearing = (int)player.transform.eulerAngles.y;
         if (Plugin.mode.Value != HudMode.Full)
         {
-            stance = stanceHead = feetBar = handsBar = null;
+            stanceTicks = stance = stanceHead = feetBar = handsBar = null;
         }
     }
 
@@ -556,7 +569,7 @@ static partial class Hud
         && (
             VitalsEnabled
             || Plugin.weapon.Value
-            || Plugin.grenades.Value
+            || Plugin.GrenadesEnabled
             || Plugin.compass.Value
             || Plugin.aim.Value
             || Plugin.hits.Value
@@ -564,6 +577,7 @@ static partial class Hud
             || Plugin.outlines.Value
             || (Plugin.damageNumbers.Value && DamageVisible)
             || (Plugin.targetVitals.Value && TargetVisible)
+            || HudHost.Registered
         );
     static bool SquadEnabled =>
         Plugin.team.Value || Plugin.outlines.Value || Plugin.compass.Value && Plugin.markers.Value;
@@ -671,9 +685,9 @@ static partial class Hud
             rangeActive = shooting;
             me = player;
             local = player.ProfileId;
-            if (VitalsEnabled || Plugin.grenades.Value || Plugin.team.Value || Plugin.compass.Value)
+            if (VitalsEnabled || Plugin.GrenadesEnabled || Plugin.team.Value || Plugin.compass.Value)
                 ReadPlayerVitals(player);
-            if (Plugin.weapon.Value || Plugin.grenades.Value)
+            if (Plugin.weapon.Value || Plugin.GrenadesEnabled)
                 ReadEquippedItem(player);
             else
             {
