@@ -1,4 +1,4 @@
-## Legacy 1.4.4.3 · Experimental / 实验版
+## Legacy 1.4.7 · Experimental / 实验版
 **SPT 4.1.5 and 4.1.6 Mono only. No live client test yet.** Initial offline results suggest the missing combat HUD may be fixed. Please verify in a raid. Other 4.1.x patches remain unverified. SPT 5 users should use the separate 1.5 branch.
 
 **仅面向 SPT 4.1.5 和 4.1.6 Mono，尚未经过客户端实机测试。** 针对 F12 和布局预览可用、进入战局却不显示 HUD 的反馈，离线结果初步判断显示问题可能已修复，仍需实战确认。其他 4.1.x 补丁版本未验证。SPT 5 请使用独立的 1.5 分支。
