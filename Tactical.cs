@@ -311,6 +311,7 @@ static partial class Hud
                 blankRetry = now + 1;
                 return;
             }
+            if(readStanceIcon)HudRules.SolidLimb(alpha,w,h);
             var pixels = new Color32[w * h];
             HudRules.SmoothMask(
                 alpha,
@@ -531,31 +532,9 @@ static partial class Hud
                     }
                     return true;
                 }
-                if (white && part == Shade.Gun)
+                if (white && part is Shade.Gun or Shade.Grenade)
                 {
-                    // Reuse the cached alpha mask, keeping the silhouette itself at native HUD size.
-                    float r = w < 100 ? 1.05f : .85f;
-                    BattleUI.color = new Color(0, 0, 0, .82f * a);
-                    BattleUI.DrawTextureWithTexCoords(
-                        new Rect(d.x - r, d.y, d.width, d.height),
-                        src,
-                        v
-                    );
-                    BattleUI.DrawTextureWithTexCoords(
-                        new Rect(d.x + r, d.y, d.width, d.height),
-                        src,
-                        v
-                    );
-                    BattleUI.DrawTextureWithTexCoords(
-                        new Rect(d.x, d.y - r, d.width, d.height),
-                        src,
-                        v
-                    );
-                    BattleUI.DrawTextureWithTexCoords(
-                        new Rect(d.x, d.y + r, d.width, d.height),
-                        src,
-                        v
-                    );
+                    DrawSilhouetteEdge(d,src,v,part,a);
                 }
                 else if (white)
                 {
@@ -589,7 +568,7 @@ static partial class Hud
     }
 
     static NativePicture gunView;
-    static EFT.InventoryLogic.Weapon gunItem;
+    static EFT.InventoryLogic.Item gunItem;
     static IntPtr iconWeapon;
     static int iconHash;
     static string iconMag;

@@ -92,7 +92,8 @@ public sealed partial class Plugin
                 Hidden("Custom appearance")
             );
         foreach (var key in Config.Keys)
-            if (IsVisual(key) && Config[key] != aim)
+            if (IsVisual(key) && Config[key] != aim && Config[key] != hideNativeAmmo
+                && Config[key] != statusRow && Config[key] != poseTheme)
                 visualEntries.Add(Config[key]);
         retroVertical = Config.Bind(
             "10 Themes",
@@ -284,7 +285,7 @@ public sealed partial class Plugin
                         entry.Definition.Section is not ("12 Weapon layout" or "11 Display") && !(editorStyle && LayoutSetting(entry))
                         && entry != gunZoom && entry != gunArt && entry != gunTitle && entry != gunAmmo
                         && entry != gunMode && entry != gunZero && entry != gunCount
-                        && entry != gunReserve && entry != gunRule
+                        && entry != statusRow && entry != poseTheme && entry != gunReserve && entry != gunRule
                         && Array.IndexOf<ConfigEntryBase>(iconModes, entry) < 0
                     )
                         entry.BoxedValue = entry.DefaultValue;
@@ -2047,7 +2048,7 @@ static partial class Hud
                 Plugin.RetroStrip ? 34 : 94,
                 Plugin.RetroStrip ? -10 : 17,
                 56,
-                rate.ToString("+0.00;-0.00"),
+                HudRules.CompactRate(rate),
                 12,
                 Plugin.Tint(
                     rate > 0 ? Shade.Gain : Shade.Loss,

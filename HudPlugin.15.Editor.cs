@@ -19,6 +19,8 @@ public sealed partial class Plugin
         {
             if(!DrawButton(new Rect(65+n%5*85,214+n/5*44,79,38), title,editorTab==n,14)) return;
             editorTab=n;
+            partEditor=partDrag=false;
+            editingEdges=false;
             editingFont=n==4;
             GUI.FocusControl("");
             if(editingFont){fontQuery="";FilterLayoutFonts();}
@@ -89,6 +91,8 @@ public sealed partial class Plugin
                 if(Cell(1,9,Localize("Test recovery","预览恢复","Лечение"))) Hud.TestVital(true);
                 break;
             case 2:
+                Flag(0,8,statusRow,Localize("Active effects","姿态上方状态","Эффекты"));
+                Flag(1,8,poseTheme,Localize("Tint stance","姿态跟随配色","Цвет стойки"));
                 Heading(Localize("Status icons","状态图标 · 可逐项混搭","Значки статуса"));
                 for(int j=0;j<4;j++){
                     Heading(PartName(j==3?4:j),1+j*2);
@@ -97,12 +101,14 @@ public sealed partial class Plugin
                         if(Cell(m,1+j*2,name,iconModes[j].Value==m,3)) iconModes[j].Value=m;
                     }
                 }
-                Heading(Localize("Energy shape","能量图形","Молния"),9);
+                
                 if(Cell(0,9,Localize("Bolt I","闪电一","Молния I"),!sharpBolt.Value)) sharpBolt.Value=false;
                 if(Cell(1,9,Localize("Bolt II","闪电二","Молния II"),sharpBolt.Value)) sharpBolt.Value=true;
                 break;
             case 3:
+                if(editingEdges){EdgeSettings();return true;}
                 if(partEditor){PieceTools();return true;}
+                if(DrawButton(new Rect(65,828,418,42),OutlineTitle+"  ›",false,16))editingEdges=true;
                 Flag(0,6,gunZoom,PartName(8));
                 if(Cell(1,6,Localize("Edit parts ›","单独排版与配色 ›","Элементы ›")))partEditor=true;
                 Heading(Localize("Weapon components","武器栏组件","Элементы оружия"));
@@ -147,6 +153,31 @@ public sealed partial class Plugin
                 Flag(0,6,hits,Localize("Hit and kill", "命中与击杀", "Попадания и убийства"));
                 Flag(1,6,overlayTest,Localize("Overlay rendering", "Overlay 渲染", "Рендеринг Overlay"));
                 Flag(0,7,rangeTest,Localize("Hideout range HUD", "藏身处靶场测试 HUD", "HUD в тире"));
+                if(Cell(0,8,Localize("Native game UI", "游戏原生 UI", "Интерфейс игры")+" ›",false,1))editorTab=10;
+                break;
+            case 10:
+                Heading(Localize("Native game UI · independent","游戏原生 UI · 独立保存","Интерфейс игры"));
+                void Choice(int row,ConfigEntry<bool> option,string title,bool inverse=false)
+                {
+                    bool useMod=option.Value!=inverse;
+                    if(Cell(0,row,title+" · "+Localize("Native","原生","Игра"),!useMod))option.Value=inverse;
+                    if(Cell(1,row,title+" · HUD",useMod))option.Value=!inverse;
+                }
+                Choice(0,moveBody,Localize("Health","健康人形","Здоровье"));
+                Choice(1,replacePose,Localize("Stance","姿态刻度","Стойка"));
+                Choice(2,statusRow,Localize("Effects","异常状态","Эффекты"));
+                Choice(3,hideNativeAmmo,Localize("Weapon hints","武器提示","Оружие"));
+                Choice(4,moveCommand,Localize("Prompt position","喊话位置","Подсказка"));
+                Heading(Localize("Stamina & speed","耐力与移动速度","Выносливость"),6);
+                for(int j=0;j<3;j++)
+                    if(Cell(j,6,j==0?Localize("Native","原生","Игра"):j==1?Localize("Thin","细双线","Линии"):Localize("Retro","复古分段","Сегменты"),stanceLayout.Value==j,3))
+                        stanceLayout.Value=j;
+                Flag(0,7,poseTheme,Localize("Tint stance","原生姿态染色","Цвет стойки"));
+                if(Cell(0,9,Localize("‹ Panels","‹ 返回显示","‹ Панели")))editorTab=6;
+                if(Cell(1,9,Localize("Restore native UI","恢复原生 UI","Вернуть UI игры"))){
+                    stanceLayout.Value=0;
+                    moveBody.Value=replacePose.Value=statusRow.Value=hideNativeAmmo.Value=moveCommand.Value=poseTheme.Value=false;
+                }
                 break;
             case 8:
                 for(int g=0;g<5;g++){
@@ -178,7 +209,7 @@ public sealed partial class Plugin
                 if(Cell(0,8,Localize("Reset color","恢复当前默认色","Сброс цвета"),false,1)) overrides[chosen].Value=-1;
                 break;
             case 9:
-                Heading(Localize("Detailed settings","详细设置 · 打开对应面板","Настройки"));
+                Heading(Localize("Appearance","外观细节","Оформление"));
                 if(Cell(0,0,Localize("Themes & templates", "主题与模板", "Темы и шаблоны")+" ›")) NavigateToSection(100+11);
                 if(Cell(1,0,Localize("Compass styles · A – E", "罗盘样式 · A – E", "Стиль компаса · A – E")+" ›")) NavigateToSection(100+9);
                 if(Cell(0,1,Localize("Squad markers", "队友标记", "Метки отряда")+" ›")) NavigateToSection(100+10);
@@ -189,8 +220,13 @@ public sealed partial class Plugin
                 if(Cell(1,3,Localize("Colors", "界面配色", "Цвета")+" ›")) NavigateToSection(100+6);
                 if(Cell(0,4,Localize("Fonts", "区块字体", "Шрифты")+" ›")) NavigateToSection(100+8);
                 if(Cell(1,4,Localize("Mode and margins", "模式与边距", "Режим и отступы")+" ›")) NavigateToSection(100+3);
+                Heading(Localize("Combat feedback","战斗反馈","Боевая индикация"),6);
                 if(Cell(0,6,Section(2)+" ›")) NavigateToSection(2);
                 if(Cell(1,6,Section(3)+" ›")) NavigateToSection(3);
+                Heading(Localize("Share positions & scale","分享布局位置与缩放","Обмен расположением"),8);
+                if(Cell(0,8,Localize("Copy layout code","复制布局码","Копировать код"))) ShareDraft(false);
+                if(Cell(1,8,Localize("Paste & preview","粘贴并预览","Вставить код"))) ShareDraft(true);
+                Heading(Localize("Full preset · Layouts/*.rhud","含外观的完整预设 · Layouts/*.rhud","С оформлением · Layouts/*.rhud"),10);
                 break;
             case 7:
                 Heading(Screen.width+" × "+Screen.height);
@@ -206,8 +242,18 @@ public sealed partial class Plugin
                 }else Heading(Localize("Inset","两侧内收","Отступ")+"   "+l+"%",4);
                 Heading(Localize("100% = centered 16:9","100% 为居中 16:9 · 仅超宽屏生效","100% = центр 16:9"),5);
                 DrawText(65,685,418,37,Mathf.RoundToInt(EdgeInset(Screen.width,Screen.height))+" px   |   "+Mathf.RoundToInt(EdgeInset(Screen.width,Screen.height,true))+" px",16,Gold);
-                if(UiSwitch(745,Localize("Center snap","中线吸附","Привязка"),draftSnap)) draftSnap=!draftSnap;
-                if(UiSwitch(796,Localize("Show guides","显示参考线","Направляющие"),guide)) guide=!guide;
+                if(Cell(0,6,Localize("Center snap","中线吸附","Привязка")+(draftSnap?" ✓":""),draftSnap)) draftSnap=!draftSnap;
+                if(Cell(1,6,Localize("Guides","显示参考线","Направляющие")+(guide?" ✓":""),guide)) guide=!guide;
+                Flag(0,7,limbHitEnabled,Localize("Damage flash","受伤闪红","Вспышка урона"));
+                Flag(1,7,limbCareEnabled,Localize("Healing glow","治疗呼吸光","Сияние лечения"));
+                DrawText(65,832,418,36,Localize("Stance & stamina · Full HUD","姿态与耐力 · 完整 HUD","Стойка и выносливость"),16,Ice,Left,true);
+                for(int j=0;j<3;j++)
+                    if(Cell(j,9,j==0?Localize("Native","游戏原版","Игра"):j==1?Localize("Thin","细双线","Линии"):Localize("Retro","复古分段","Сегменты"),stanceLayout.Value==j && replacePose.Value==(j!=0) && moveBody.Value==(j!=0),3))
+                    {
+                        stanceLayout.Value=j;
+                        replacePose.Value=moveBody.Value=j!=0;
+                        if(j==0)poseTheme.Value=false;
+                    }
                 break;
         }
         DrawText(65,930,418,29,Localize("Style saves automatically · Save layout to apply","外观自动保存 · 位置调整请点保存布局","Стиль сохраняется сразу"),14,Muted);

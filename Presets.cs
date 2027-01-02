@@ -80,6 +80,16 @@ public static partial class HudRules
         return ValidLayout(result) ? result : null;
     }
 
+    // Read only the numeric layout. A clipboard import must never apply theme settings.
+    public static int[] ReadSharedLayout(string text)
+    {
+        if (string.IsNullOrEmpty(text) || text.Length > 516) return null;
+        string code = text.Trim();
+        if (code.IndexOf('\n') >= 0 || code.IndexOf('\r') >= 0 || code.IndexOf('\0') >= 0)
+            return null;
+        return ReadLayout(code);
+    }
+
     public static string WriteLayout(int[] v) =>
         ValidLayout(v)
             ? "RHUD1|" + string.Join(",", v.Select(x => x.ToString(CultureInfo.InvariantCulture)))
@@ -482,8 +492,9 @@ public sealed partial class Plugin
                 }
                 catch (IOException) { }
             }
+            var current = CaptureLayoutDraft();
             var match = layouts.FindIndex(a =>
-                a.name == lastProfile.Value && a.values.SequenceEqual(CaptureLayoutDraft())
+                a.name == lastProfile.Value && a.values.SequenceEqual(current)
             );
             if (match >= 0)
                 presetIndex = match + 3;
@@ -494,6 +505,33 @@ public sealed partial class Plugin
             ShowSettingsNotice(
                 Localize("Cannot read Layouts", "无法读取预设目录", "Ошибка чтения")
             );
+        }
+    }
+
+    static void ShareDraft(bool import)
+    {
+        try
+        {
+            if (!import)
+            {
+                string code = HudRules.WriteLayout(CaptureLayoutDraft());
+                UnityEngine.GUIUtility.systemCopyBuffer = code;
+                ShowSettingsNotice(Localize("Layout code copied", "已复制布局码", "Код скопирован"));
+                return;
+            }
+            var values = HudRules.ReadSharedLayout(UnityEngine.GUIUtility.systemCopyBuffer);
+            if (values == null)
+            {
+                ShowSettingsNotice(Localize("Invalid layout code", "布局码无效，当前布局未变", "Неверный код"));
+                return;
+            }
+            CaptureUndoState();
+            RestoreLayoutDraft(values);
+            ShowSettingsNotice(Localize("Preview · Save or undo", "已导入预览，可保存或撤销", "Просмотр · Сохранить или отменить"));
+        }
+        catch (Exception)
+        {
+            ShowSettingsNotice(Localize("Cannot share layout", "操作失败，请检查剪贴板和布局", "Ошибка обмена"));
         }
     }
 

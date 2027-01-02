@@ -98,7 +98,7 @@ static partial class Hud
         {
             return fallback;
         }
-        string key = item.StringTemplateId + " ShortName";
+        string key = HudRules.ShortKey(item.StringTemplateId);
         return HudRules.ItemLabel(key, key.Localized(), item.ShortName, fallback);
     }
 

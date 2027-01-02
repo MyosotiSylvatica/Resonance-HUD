@@ -253,7 +253,7 @@ static partial class Hud
                 DrawKill(
                     kill.x,
                     kill.y,
-                    demo ? .55f : Time.unscaledTime - killTime,
+                    demo ? .25f : Time.unscaledTime - killTime,
                     demo || killHead,
                     demo ? "Scav" : killTitle,
                     demo ? "M32A1   /   86 m   /   +120 XP" : killDetail,
@@ -262,7 +262,7 @@ static partial class Hud
                 );
                 if (!demo)
                 {
-                    killTiming.Draw(Time.unscaledTime - killTime, HudRules.KillLife);
+                    killTiming.Draw(Time.unscaledTime - killTime, activeBannerSeconds);
                 }
                 // With Overlay enabled, only the muzzle-dependent elements wait for the camera.
                 if (demo || !BattleUI.Active || !aim.Value)

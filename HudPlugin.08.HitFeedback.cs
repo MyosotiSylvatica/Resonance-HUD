@@ -258,9 +258,7 @@ static partial class Hud
             edit != 0
             && (
                 sample < 0
-                || elapsed
-                    >= (sample == 9 ? 2 * HudRules.PreviewGap : 0)
-                        + (sample >= 6 ? HudRules.KillLife : .8f)
+                || (sample is not (6 or 7 or 9) && elapsed >= (sample >= 8 ? 2f : .8f))
             );
         if (still)
         {
@@ -268,7 +266,7 @@ static partial class Hud
             elapsed =
                 edit == 1
                     ? (Plugin.clearSight.Value ? .025f : .11f) * Plugin.stroke.duration.Value * .01f
-                    : .5f;
+                    : .25f;
         }
         if (category && still)
         {
@@ -301,7 +299,7 @@ static partial class Hud
         int step = HudRules.PreviewStep(sample, elapsed);
         int kind = HudRules.PreviewKind(sample, step);
         float age = elapsed - step * (sample == 10 ? HudRules.BurstGap : HudRules.PreviewGap);
-        if (age >= HudRules.KillLife)
+        if (age >= (kind is 6 or 7 ? Plugin.BannerSeconds : 2f))
         {
             return;
         }

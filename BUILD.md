@@ -1,4 +1,4 @@
-# Resonance HUD 1.4.6 — build and verify
+# Resonance HUD 1.5.0.2 — build and verify
 
 Use the source archive or commit associated with the release you are checking. Keep the
 original file contents and the seven compressed image resources intact. The build runs
@@ -109,6 +109,7 @@ The seven gzip resources contain image data. Each starts with two little-endian 
 For an independent comparison of muzzle projection see [Simple Crosshair](https://github.com/DrakiaXYZ/SPT-SimpleCrosshair/blob/cff5bbe125d2c7b549b86c4521f9c9ccbad84286/UI/SimpleCrosshairComponent.cs#L235-L310).
 
 The -Test step also exports the five original mono 24 kHz PCM WAV files into bin/Defaults from the built-in fallback synthesizer. Package this folder beside the DLL. The offline harness simulates Unity APIs and cannot measure real mixer output or game frame times.
+
 
 
 

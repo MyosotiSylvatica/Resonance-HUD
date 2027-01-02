@@ -71,6 +71,7 @@ static partial class Hud
         emptyHandsSince = -1;
         WakeWeapon();
         Feedback.ClearPendingSounds();
+        ClearPoseEffects();
         ResetReticleState();
         pulseAt = armorTime = selfTime = -10;
         cracked = false;
@@ -95,7 +96,7 @@ static partial class Hud
         local = null;
         hitWarning = false;
         scan = 0;
-        gun = "";
+        special=Special.None; gun = "";
     }
 
     public static void ReleaseResources()
@@ -121,6 +122,8 @@ static partial class Hud
                 UnityEngine.Object.Destroy(disc);
             }
         }
+        ClearPoseEffects();
+        ReleaseStanceArt();
         ReleaseBodyTextures();
         Uninstall();
         ResetRaidState();
@@ -255,8 +258,9 @@ static partial class Hud
             water = Mathf.CeilToInt(hydration.Current);
             waterRate = healthController.HydrationRate;
         }
-        if (VitalsEnabled || HudHost.Registered)
+        if (CustomStance || VitalsEnabled || HudHost.Registered || Plugin.statusRow.Value || Plugin.poseTheme.Value)
             BindNativePanels(player);
+        SamplePoseEffects(player);
         if (Plugin.showWeight.Value)
             ReadWeight(player);
         try
@@ -315,6 +319,7 @@ static partial class Hud
         bool holdingGrenade =
             hands?.TryCast<Player.BaseGrenadeHandsController>() != null
             || held?.TryCast<ThrowWeap>() != null;
+        bool melee=Plugin.weapon.Value && !holdingGrenade && held?.TryCast<Knife>()!=null;
         var heldWeapon = Plugin.weapon.Value && !holdingGrenade ? held?.TryCast<Weapon>() : null;
         var stationary =
             mount?.Item?.TryCast<Weapon>()
@@ -325,7 +330,7 @@ static partial class Hud
             !mount
             && stationary == null
             && !holdingGrenade
-            && heldWeapon == null
+            && !melee && heldWeapon == null
             && (Plugin.weapon.Value || held?.TryCast<Weapon>() == null);
         if (!occupied)
             emptyHandsSince = -1;
@@ -363,8 +368,24 @@ static partial class Hud
             mountedIndicator = default;
             mountedKey = IntPtr.Zero;
         }
+        if (melee && !mount && stationary==null)
+        {
+            carry=default;
+            if(special!=Special.Melee || iconWeapon!=held.Pointer){
+                ResetWeaponAnimation();
+                zeroWeapon=IntPtr.Zero;
+                zeroMeters=zeroDir=0;
+                iconWeapon=held.Pointer;
+                gunItem=held;
+                gunView=new NativePicture();
+            }
+            special=Special.Melee;
+            gun=DisplayName(held,"—");
+            return;
+        }
         if (mount || stationary != null)
         {
+            special=Special.None;
             carry = default;
             ReadMountedWeapon(stationary, mount);
         }
@@ -405,6 +426,10 @@ static partial class Hud
             }
             classified = true;
             feed = mode;
+            specialKey=item.StringTemplateId;
+            special=specialKey=="620109578d82e67e7911abf2"?Special.Pistol:
+                mode==Feed.Signal || (mode==Feed.Disposable && SignalLabel(specialKey).Item2.Length>0)
+                ?Special.Flare:mode==Feed.Disposable?Special.Launcher:Special.None;
             feedMag = magazine?.Pointer ?? IntPtr.Zero;
             capacity = magazine?.MaxCount ?? (detachable ? 0 : (item.Chambers?.Length ?? 0));
             gun = DisplayName(item, "—");
@@ -549,6 +574,7 @@ static partial class Hud
             liveMagazine = null;
             if (gun == "")
             {
+                special=Special.None;
                 ResetWeaponAnimation();
                 zeroWeapon = IntPtr.Zero;
                 zeroMeters = zeroDir = 0;
@@ -577,7 +603,7 @@ static partial class Hud
             || Plugin.outlines.Value
             || (Plugin.damageNumbers.Value && DamageVisible)
             || (Plugin.targetVitals.Value && TargetVisible)
-            || HudHost.Registered
+            || CustomStance || Plugin.statusRow.Value || Plugin.poseTheme.Value || HudHost.Registered
         );
     static bool SquadEnabled =>
         Plugin.team.Value || Plugin.outlines.Value || Plugin.compass.Value && Plugin.markers.Value;
@@ -621,6 +647,7 @@ static partial class Hud
             FinishIcon();
         }
         now = Time.unscaledTime;
+        if(shiftedHint && (!moveCommand.Value || !VitalsEnabled || !Retro))RestoreQuickCommand();
         if (now < next)
         {
             if (local != null && (!inRange || rangeActive))
@@ -685,7 +712,7 @@ static partial class Hud
             rangeActive = shooting;
             me = player;
             local = player.ProfileId;
-            if (VitalsEnabled || Plugin.GrenadesEnabled || Plugin.team.Value || Plugin.compass.Value)
+            if (poseReady || tintedPanel || CustomStance || Plugin.statusRow.Value || Plugin.poseTheme.Value || VitalsEnabled || Plugin.GrenadesEnabled || Plugin.team.Value || Plugin.compass.Value)
                 ReadPlayerVitals(player);
             if (Plugin.weapon.Value || Plugin.GrenadesEnabled)
                 ReadEquippedItem(player);
@@ -693,7 +720,7 @@ static partial class Hud
             {
                 gunController = IntPtr.Zero;
                 liveMagazine = null;
-                gun = "";
+                special=Special.None; gun = "";
             }
             if (targetVitals.Value && !inRange)
                 WarmBodyMask();

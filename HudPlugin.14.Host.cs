@@ -215,10 +215,11 @@ static partial class Hud
             top = height - head.TransformPoint(new Vector3(0, head.rect.yMax, 0)).y / scale;
         }
         var anchor = new Vector2(Mathf.Clamp(x, 0, 1440), Mathf.Max(0, top - 10));
+        if(CustomStance) DrawStanceReplacement(ref anchor,height,scale,demo);
         if (demo)
-            previewAnchor = anchor;
+            previewAnchor = DrawEffectStack(anchor,demo);
         else
-            liveAnchor = anchor;
+            liveAnchor = DrawEffectStack(anchor,demo);
     }
 
     internal static void PaintExtension()

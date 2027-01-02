@@ -29,6 +29,18 @@ static partial class Hud
             _ => Tint(normal, White),
         };
 
+    static int overflowCount;
+    static string overflowText;
+    static string OverflowLabel(int count)
+    {
+        if (count != overflowCount || overflowText == null)
+        {
+            overflowCount = count;
+            overflowText = "+" + HudRules.CountText(count);
+        }
+        return overflowText;
+    }
+
     static void DrawReservePanel(bool compact)
     {
         var row = new HudRules.ReserveRow(compact);
@@ -69,12 +81,23 @@ static partial class Hud
             float ratio = HudRules.Ratio(n, cap);
             int col = AmmoTint(cap > 0 ? ratio : -1, Shade.Mag);
             float width = moving ? 34 * stretch : 34;
-            pic.Draw(
+            bool ready = pic.Draw(
                 item,
                 new Rect(x + 20 - width / 2, y, width, row.icon),
                 alpha,
                 fill: cap > 0 ? ratio : -1
             );
+            if (!ready)
+            {
+                // Keep the slot visible when a modded magazine has no usable atlas sprite.
+                float left = x + 12, h = row.icon - 5;
+                DrawRectangle(left, y+2, 16, 1, col, alpha);
+                DrawRectangle(left, y+2+h, 16, 1, col, alpha);
+                DrawRectangle(left, y+2, 1, h, col, alpha);
+                DrawRectangle(left+15, y+2, 1, h, col, alpha);
+                if (cap > 0 && n > 0)
+                    DrawRectangle(left+2, y+1+h-(h-3)*ratio, 12, (h-3)*ratio, col, .75f*alpha);
+            }
             DrawRectangle(x + 7, y + row.bar, 26, 1, White, .28f * alpha);
             if (n > 0)
             {
@@ -84,7 +107,7 @@ static partial class Hud
                 x,
                 y + row.text,
                 40,
-                HudRules.CountText(n),
+                n < 0 ? "—" : HudRules.CountText(n),
                 row.font,
                 col,
                 alpha,
@@ -123,7 +146,7 @@ static partial class Hud
         {
             var more = reserves[3];
             float alpha = u >= 1 ? 1 : Mathf.SmoothStep(0, 1, (ease - .34f) / .66f);
-            more.pic.Draw(
+            bool illustrated = more.pic.Draw(
                 more.item,
                 new Rect(edge + HudRules.MagStep * (1 - ease), top, 34, row.icon),
                 alpha,
@@ -131,10 +154,10 @@ static partial class Hud
                 fill: more.cap > 0 ? HudRules.Ratio(more.n, more.cap) : -1
             );
             DrawReadout(
-                edge + 24,
+                edge + (illustrated ? 24 : 4),
                 top + (row.icon - 18) / 2,
-                36,
-                "+" + (reserves.Count - visible),
+                illustrated ? 36 : 52,
+                OverflowLabel(reserves.Count - visible),
                 12,
                 Tint(Shade.Mag, 0xe1e9ef),
                 alpha

@@ -14,8 +14,8 @@ using EFT.UI;
 using HarmonyLib;
 using UnityEngine;
 
-[assembly: System.Reflection.AssemblyVersion("1.4.6.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.6.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.0.2")]
+[assembly: System.Reflection.AssemblyFileVersion("1.5.0.2")]
 
 namespace ResonanceHUD;
 
@@ -61,11 +61,13 @@ public enum HudMode
 }
 
 [BepInDependency("com.sptushonka.core", "~5.0.0")]
-[BepInPlugin("resonance.standalone.hud", "Echo-ResonanceHUD", "1.4.6")]
+[BepInPlugin("resonance.standalone.hud", "Echo-ResonanceHUD", "1.5.0.2")]
 public sealed partial class Plugin : BasePlugin
 {
     internal static ConfigEntry<Reticle> reticle;
     internal static ConfigEntry<HitStyle> hitStyle;
+    internal static ConfigEntry<int> bannerTenths;
+    internal static float BannerSeconds => bannerTenths.Value / 10f;
     static ConfigEntry<bool> classicClear,
         alternativeClear;
 
@@ -502,7 +504,12 @@ public sealed partial class Plugin : BasePlugin
                 new ConfigurationManagerAttributes { Browsable = false }
             )
         );
+        BindSilhouetteEdges();
         BindFeedbackKit();
+        bannerTenths = Config.Bind("02 Modules", "Kill banner tenths", HudRules.DefaultBannerTenths,
+            new ConfigDescription("Kill banner duration in tenths of a second",
+                new AcceptableValueRange<int>(HudRules.MinBannerTenths, HudRules.MaxBannerTenths),
+                new ConfigurationManagerAttributes { Browsable = false }));
         hitStyle = Config.Bind(
             "02 Modules",
             "Hit marker style",
@@ -602,7 +609,7 @@ public sealed partial class Plugin : BasePlugin
         hideNativeAmmo = Config.Bind(
             "02 Modules",
             "Hide native ammo panel",
-            true,
+            false,
             new ConfigDescription(
                 "启用武器 HUD 时隐藏原版倍率、归零、射击模式和查弹提示 / Hide native zoom, zeroing, mode and ammo",
                 null,
@@ -639,6 +646,20 @@ public sealed partial class Plugin : BasePlugin
         gunCount = Panel("Weapon round counter");
         gunReserve = Panel("Weapon reserves");
         gunRule = Panel("Weapon divider");
+        ConfigEntry<bool> StanceFeedback(string name) => Config.Bind("14 Stance",name,true,
+            new ConfigDescription(name,null,new ConfigurationManagerAttributes{Browsable=false}));
+        limbHitEnabled=StanceFeedback("Limb damage flash");
+        limbCareEnabled=StanceFeedback("Limb treatment glow");
+        stanceLayout = Config.Bind("14 Stance","Layout",0,new ConfigDescription("0 native, 1 thin, 2 segmented",new AcceptableValueRange<int>(0,2),new ConfigurationManagerAttributes{Browsable=false}));
+        ConfigEntry<bool> NativeOption(string name,bool initial=false) => Config.Bind("14 Stance",name,initial,
+            new ConfigDescription(name,null,new ConfigurationManagerAttributes{Browsable=false}));
+        // Carry the previous combined selection over once, without touching existing entries.
+        moveBody=NativeOption("Move health silhouette",stanceLayout.Value>0);
+        replacePose=NativeOption("Simplified stance",stanceLayout.Value>0);
+        moveCommand=NativeOption("Avoid vital overlap",stanceLayout.Value>0);
+        statusRow = Panel("Player effect icons",false);
+        poseTheme = Panel("Theme native stance",false);
+
         autoWide = Config.Bind("11 Display", "Automatic ultrawide inset", true,
             new ConfigDescription("Adapt edge panels to the game aspect ratio", null,
                 new ConfigurationManagerAttributes { Browsable = false }));

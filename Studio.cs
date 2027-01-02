@@ -44,7 +44,7 @@ public sealed partial class Plugin
 
     static void OpenStudio()
     {
-        partDrag=partEditor=false;
+        editingEdges=partDrag=partEditor=false;
         movingTools = showHidden = sliding = false;
         LoadLayoutDraft();
         ReloadLayouts();
@@ -1558,6 +1558,20 @@ public sealed partial class Plugin
                 false,
                 true
             );
+            DrawText(65, 715, 410, 40,
+                Localize("Kill banner duration", "击杀提示持续时间", "Время уведомления")
+                + "    " + BannerSeconds.ToString("0.0") + Localize(" s", " 秒", " с"), 19, Paper);
+            int duration = Mathf.RoundToInt(GUI.HorizontalSlider(new Rect(65, 762, 410, 32),
+                bannerTenths.Value, HudRules.MinBannerTenths, HudRules.MaxBannerTenths));
+            if (duration != bannerTenths.Value)
+                bannerTenths.Value = duration;
+            if (DrawButton(new Rect(65, 806, 202, 42), Localize("Preview kill", "预览击杀", "Просмотр"), false, 18))
+            {
+                page = 1;
+                Replay(6);
+            }
+            if (DrawButton(new Rect(279, 806, 204, 42), Localize("Reset duration", "恢复默认时长", "Сброс времени"), false, 18))
+                bannerTenths.Value = HudRules.DefaultBannerTenths;
         }
         if (sectionTab == 3)
         {
@@ -1734,19 +1748,12 @@ public sealed partial class Plugin
                     ReloadLayouts();
                     firstRow = 0;
                 }
-                TextUi(
-                    new Rect(846, y + 673, 395, 69),
-                    Localize(
-                        "Share .rhud files in ResonanceHUD/Layouts/",
-                        "共享预设文件夹  ResonanceHUD/Layouts/",
-                        "Файлы .rhud в ResonanceHUD/Layouts/"
-                    ),
-                    16,
-                    Muted,
-                    Left,
-                    false,
-                    true
-                );
+                if (DrawButton(new Rect(840, y + 682, 194, 46),
+                    Localize("Copy layout code","复制布局码","Копировать код"),false,16))
+                    ShareDraft(false);
+                if (DrawButton(new Rect(1046, y + 682, 195, 46),
+                    Localize("Paste & preview","粘贴并预览","Вставить код"),false,16))
+                    ShareDraft(true);
             }
         }
         else if (dropdown == 3)

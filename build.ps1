@@ -32,7 +32,7 @@ try {
         $_.Name -match '^(BepInEx.*|Il2CppInterop\.Runtime|0Harmony)\.dll$'
     }
     $interop = Get-ChildItem -LiteralPath "$Root/BepInEx/interop" -Filter '*.dll' -File | Where-Object {
-        $_.Name -match '^(Assembly-CSharp|PlayerEnums|Comfort|CoreServices|Il2Cppmscorlib|Il2CppSystem|Diz\.Binding|UnityEngine.*|Unity\.TextMeshPro|Sirenix\.Serialization)\.dll$'
+        $_.Name -match '^(Assembly-CSharp|NetworkPackets|PlayerEnums|Comfort|CoreServices|Il2Cppmscorlib|Il2CppSystem|Diz\.Binding|UnityEngine.*|Unity\.TextMeshPro|Sirenix\.Serialization)\.dll$'
     }
     $patcher = Get-Item -LiteralPath "$Root/BepInEx/plugins/sptushonka/SPTushonka.Reflection.dll"
     [string[]] $libraries = @($runtime; $core; $interop; $patcher).FullName

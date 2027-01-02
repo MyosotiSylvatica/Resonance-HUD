@@ -703,7 +703,7 @@ public sealed partial class Plugin
     }
 
     internal static ConfigEntry<bool> gunZoom, gunArt, gunTitle, gunAmmo, gunMode, gunZero,
-        gunCount, gunReserve, gunRule;
+        gunCount, gunReserve, gunRule, statusRow, poseTheme;
     internal static ConfigEntry<int> wideInset;
     internal static ConfigEntry<bool> autoWide;
 

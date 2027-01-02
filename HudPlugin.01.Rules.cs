@@ -496,22 +496,30 @@ public static partial class HudRules
         float grenade,
         bool leftAligned,
         bool manual,
-        bool visible
+        bool visible,
+        float optic = 0,
+        float safeLeft = 0
     )
     {
         float height = 148 * weapon,
             split = x + (PanelWidth - 80) * weapon;
+        // On automatic anchors reserve the actual zoom width, including independent zoom scaling.
+        if (optic > 0)
+        {
+            split = Math.Max(safeLeft, Math.Min(split, x + PanelWidth * weapon - 76 * optic));
+            if (visible && !manual) split = Math.Max(split, safeLeft + 139 * grenade);
+        }
         float gx = split - 139 * grenade;
         if (leftAligned)
         {
             gx = Math.Min(x, gx);
         }
-        bool paired = !manual && gx >= 0;
+        bool paired = !manual && gx >= -.001f;
         if (!paired)
         {
             gx = x;
         }
-        float half = Math.Max(11 * weapon, paired ? 16 * grenade : 0);
+        float half = Math.Max(11 * Math.Max(weapon,optic), paired ? 16 * grenade : 0);
         float center = y - 4 * weapon - half;
         if (center < half)
         {
@@ -606,7 +614,28 @@ public static partial class HudRules
         PanelWidth = 344,
         ReserveStart = 162;
 
+    // Cache lookup keys only. Localized text may change during a session.
+    [System.ThreadStatic] static System.Collections.Generic.Dictionary<string,string> shortKeys;
+    [System.ThreadStatic] static System.Collections.Generic.Dictionary<string,string> caliberLabels;
+    public static string ShortKey(string id)
+    {
+        id ??= "";
+        var map = shortKeys ??= new(StringComparer.Ordinal);
+        if (map.TryGetValue(id, out var key)) return key;
+        if (map.Count >= 256) map.Clear();
+        return map[id] = id + " ShortName";
+    }
+
     public static string Caliber(string raw)
+    {
+        if (string.IsNullOrEmpty(raw)) return "";
+        var map = caliberLabels ??= new(StringComparer.Ordinal);
+        if (map.TryGetValue(raw, out var label)) return label;
+        if (map.Count >= 128) map.Clear();
+        return map[raw] = FormatCaliber(raw);
+    }
+
+    static string FormatCaliber(string raw)
     {
         string key = (raw ?? "").Replace("Caliber", "");
         return key switch
@@ -822,7 +851,7 @@ public static partial class HudRules
         : 0;
 
     public static float MarkerLife(int kind, bool alternative) =>
-        kind >= 6 ? .48f
+        kind >= 6 ? .30f
         : alternative ? .36f
         : .28f;
 
@@ -1290,17 +1319,20 @@ public static partial class HudRules
         return counts[value] ??= value.ToString();
     }
 
-    public const float KillLife = 2.02f;
+    public const float ChainWindow = 2.02f;
+    public const int DefaultBannerTenths = 12;
+    public const int MinBannerTenths = 5, MaxBannerTenths = 30;
+    public const float BannerFade = .20f;
 
-    public static int Chain(int prior, float gap) => gap >= 0 && gap < KillLife ? prior + 1 : 1;
+    public static int Chain(int prior, float gap) => gap >= 0 && gap < ChainWindow ? prior + 1 : 1;
 
-    public static (float x, float y, float alpha) BannerFrame(float age)
+    public static (float x, float y, float alpha) BannerFrame(float age, float lifetime)
     {
         float enter = Open(age / .105f);
         return (
-            (.84f + .16f * enter) * Open((KillLife - age) / .24f),
-            (.8f + .2f * enter) * Open((1.94f - age) / .24f),
-            (.78f + .22f * enter) * Math.Clamp((KillLife - age) / .17f, 0, 1)
+            (.84f + .16f * enter) * Open((lifetime - age) / BannerFade),
+            (.8f + .2f * enter) * Open((lifetime - age) / BannerFade),
+            (.78f + .22f * enter) * Math.Clamp((lifetime - age) / BannerFade, 0, 1)
         );
     }
 
@@ -1432,6 +1464,56 @@ public static partial class HudRules
         && Math.Abs(rate) >= .005f
         && (rate < 0 ? value > 0 : id == 0 || value < cap);
 
+    public static float HintLift(float x,float w,float top,float bottom,float left,float right,float y0,float y1) =>
+        x+w<=left || x>=right || top>=y1 || bottom<=y0-12 ? 0 : Math.Min(top, bottom-y0+20);
+
+    public static float AvoidVital(float x,float width,float top,float bottom,float left,float right,float y0,float y1,float screen)
+    {
+        if(bottom<=y0 || top>=y1 || x+width<=left || x>=right || right+10+width>screen)return x;
+        return right+10;
+    }
+
+    public static int LimbInk(float ratio) =>
+        ratio<=0?0x000000:ratio<=.20f?0xff4740:ratio<=.55f?0xff9036:ratio<1?0xffdf82:0xe1e8ed;
+
+    // A gap between fractional damage ticks does not imply a new impact.
+    public static bool StartLimbFlash(float loss,float age) =>
+        age>=.64f && loss>=1f;
+
+    public static float LimbFlash(float elapsed)
+    {
+        if(elapsed<0 || elapsed>=.64f)return 0;
+        return (float)Math.Max(0,1-Math.Abs(elapsed% .32f-.105f)/.105f);
+    }
+    public static float CarePulse(float elapsed) =>
+        .55f-.35f*(float)Math.Cos(2*Math.PI*elapsed/1.5);
+
+    public static bool DestroyedLimb(bool destroyed,float current,float max) =>
+        destroyed || (max>0 && current<=0);
+
+    // Each native body sprite is a single limb. Fill between its two bright contour edges.
+    public static void SolidLimb(byte[] alpha,int w,int h)
+    {
+        int peak=0;
+        for(int p=0;p<w*h;p++)peak=Math.Max(peak,(int)alpha[p]);
+        int threshold=Math.Max(8,peak*2/5);
+        for(int y=0;y<h;y++){
+            int lo=y*w,hi=lo+w-1;
+            while(lo<=hi && alpha[lo]<threshold)alpha[lo++]=0;
+            while(hi>=lo && alpha[hi]<threshold)alpha[hi--]=0;
+            for(int k=lo;k<=hi;k++)alpha[k]=255;
+        }
+    }
+    public static string CompactRate(float rate) =>
+        rate.ToString(Math.Abs(rate)>=100?"+0;-0":Math.Abs(rate)>=10?"+0.0;-0.0":"+0.00;-0.00",
+            System.Globalization.CultureInfo.InvariantCulture);
+
+    public static float PoseMark(float height,bool prone) =>
+        prone?1f:(1f-Math.Max(0f,Math.Min(1f,height)))*6f/7f;
+    public static float StaminaCell(float fraction,int index) =>
+        Math.Max(0f,Math.Min(1f,fraction*16-index));
+
+    public static int EffectColumns(float width) => Math.Max(1, Math.Min(5,(int)((width+5)/25)));
     public static int StatusIndex(string name) =>
         name switch
         {
@@ -1615,6 +1697,14 @@ public static partial class HudRules
     public static float FitScale(float w,float h,float boxW,float boxH) => Math.Min(boxW/w,boxH/h);
     public static float KeepInside(float start,float size,float span) =>
         Math.Clamp(start,-span/2,span/2-size);
+
+    public static float ClearBottomPanel(float x, float y, float w, float h,
+        float px, float py, float pw, float ph, float padding)
+    {
+        if (x+w <= px || px+pw <= x || y+h+padding <= py || py+ph <= y)
+            return y;
+        return Math.Max(0, py-h-padding);
+    }
 
     public static float SafeClamp(float x,float width,float size,float left,float right) =>
         Math.Clamp(x,left,Math.Max(left,width-size-right));

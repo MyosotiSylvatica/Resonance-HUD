@@ -238,6 +238,72 @@ static partial class Hud
         }
     }
 
+    enum Special { None, Melee, Flare, Pistol, Launcher }
+    static Special special;
+    static string specialKey,loadedSignal;
+    static (int,string) SignalLabel(string key) => key switch {
+        "6217726288ed9f0845317459" or "62389aaba63f32501b1b444f" => (0x5ee99e,Localize("GREEN","绿色","ЗЕЛЁНЫЙ")),
+        "62178be9d0050232da3485d9" or "62389bc9423ed1685422dc57" => (0xffffff,Localize("WHITE","白色","БЕЛЫЙ")),
+        "624c0b3340357b5f566e8766" or "66d9f1abb16d9aacf5068468" or "62389be94d5d474bf712e709" => (0xffdc45,Localize("YELLOW","黄色","ЖЁЛТЫЙ")),
+        "66d98233302686954b0c6f81" => (0x51acff,Localize("BLUE","蓝色","СИНИЙ")),
+        "675ea3d6312c0a5c4e04e317" => (-1,Localize("NEW YEAR","新年","НОВЫЙ ГОД")),
+        "62178c4d4ecf221597654e3d" or "62389ba9a63f32501b1b4451" => (0xff5343,Localize("RED","红色","КРАСНЫЙ")),
+        "635267f063651329f75a4ee8" => (0xb5ff24,Localize("ACID GREEN","荧光绿","САЛАТОВЫЙ")),
+        _ => (-1,"")
+    };
+    static void SpecialPanel(string title,int count)
+    {
+        bool knife=special==Special.Melee,pistol=special==Special.Pistol,flare=special==Special.Flare;
+        float left=knife?148:flare?70:0;
+        var (rgb,label)=SignalLabel(pistol?loadedSignal:specialKey);
+        string once=Localize("SINGLE USE","一次性","ОДНОРАЗОВЫЙ");
+        if(gunArt.Value)using(new PieceScope(0)){
+            float w=flare?158:190;
+            if(gunView?.Draw(gunItem,new Rect(left,2,w,68),1,false,Shade.Gun)==true)
+                Halo(left+w/2,36,w*.8f,43,Tint(Shade.Gun,White),.27f);
+        }
+        if(gunTitle.Value)using(new PieceScope(1))
+            DrawReadout(left,81,knife?196:flare?145:185,flare && label!=""?"RSP-30":title,
+                knife?17:22,Tint(Shade.Gun,White),1,true,knife?TextAnchor.MiddleRight:TextAnchor.MiddleLeft,true,true);
+        if(gunRule.Value && (gunArt.Value || gunTitle.Value || !knife && (gunAmmo.Value || gunCount.Value || pistol && gunReserve.Value)))
+            using(new PieceScope(7)){
+                int color=pieceInk>=0?pieceInk:White;
+                DrawRectangle(left,76,344-left,1,color,.74f);
+                DrawRectangle(252,75,92,2,pieceInk>=0?pieceInk:Tint(Shade.Gun,White));
+            }
+        if(knife)return;
+        if(gunCount.Value)using(new PieceScope(5)){
+            if(pistol){
+                DrawReadout(198,21,92,count>0?"1":"0",42,AmmoTint(count>0?1:0,Shade.Rounds),1,true,TextAnchor.MiddleRight);
+                DrawReadout(294,40,50,"/ 1",22,Tint(Shade.Rounds,White),1,true,TextAnchor.MiddleRight);
+            }
+            else DrawReadout(flare?232:198,34,flare?112:146,flare?once:
+                count>0?Localize("READY","待发","ГОТОВ"):Localize("EMPTY","空","ПУСТО"),
+                flare?17:23,Tint(Shade.Rounds,White),1,true,TextAnchor.MiddleRight,true,true);
+        }
+        if(gunAmmo.Value)using(new PieceScope(2)){
+            int ink=Tint(Shade.Ammo,White);
+            if(pistol){
+                DrawReadout(0,108,64,"26×75",16,ink);
+                if(rgb>=0)DrawRectangle(68,114,10,10,rgb);
+                DrawReadout(84,108,122,label.Length>0?label:ammo,15,ink,1,true,TextAnchor.MiddleLeft,true,true);
+            }else{
+                if(flare && rgb>=0)DrawRectangle(222,89,12,12,rgb);
+                DrawReadout(238,81,106,flare?label:once,17,ink,1,true,TextAnchor.MiddleRight,true,true);
+            }
+        }
+        if(pistol && gunReserve.Value)using(new PieceScope(6)){
+            int total=0;
+            if(OneStock)total=stockCount;
+            else foreach(var stack in shells)total+=stack.n;
+            for(int j=0;j<Math.Min(3,total);j++){
+                DrawRectangle(242+j*13,90,9,21,Tint(Shade.Mag,White));
+                DrawRectangle(241+j*13,112,11,3,Tint(Shade.Mag,White));
+            }
+            DrawReadout(282,90,62,"× "+HudRules.CountText(total),19,Tint(Shade.Mag,White),1,true,TextAnchor.MiddleRight);
+        }
+    }
+
     static void DrawWeaponPanel(
         bool demo,
         string gun,
@@ -247,6 +313,7 @@ static partial class Hud
         int capacity
     )
     {
+        if(!demo && !inGL && special!=Special.None){SpecialPanel(gun,rounds);return;}
         const float u = 0,
             right = HudRules.PanelWidth,
             baseY = 76;
@@ -407,7 +474,7 @@ static partial class Hud
             y = H - ((demo || tryingLayout) ? Plugin.marginBottom : Plugin.bottom.Value);
         var style = Plugin.vitalStyle.Value;
         float step = style == VitalStyle.Compact ? 46 : 58;
-        if (HudHost.Registered)
+        if (CustomStance || HudHost.Registered || Plugin.statusRow.Value)
             UpdateAnchor(H, k, demo);
         canvasW=W;canvasH=H;
         float inset = Plugin.EdgeInset(W, H);
@@ -563,6 +630,10 @@ static partial class Hud
                             || priorGrenade != null && Time.unscaledTime - grenadeStart < .28f
                         );
 
+                bool freeZoom = demo || tryingLayout
+                    ? draftX[8] >= 0 || draftY[8] >= 0
+                    : places[8].X.Value >= 0 || places[8].Y.Value >= 0;
+                bool dockZoom = !freeZoom && (demo && AllInPreview || weapon.Value && gunZoom.Value);
                 var row = HudRules.OpticDock(
                     dock.x,
                     dock.y,
@@ -571,10 +642,11 @@ static partial class Hud
                     Factor(i),
                     ((demo || tryingLayout) ? Plugin.dockLeft : Plugin.grenadeLeft.Value),
                     manual,
-                    hasGrenade
+                    hasGrenade,
+                    dockZoom ? Factor(8) : 0, inset
                 );
                 defaults[i] = new Rect(row.grenadeX, row.grenadeY, 139, 32);
-                opticDivider = row.divider;
+                opticDivider = row.divider && dockZoom;
                 defaults[8] = new Rect(row.opticX, row.opticY - 11 * Factor(8), 76, 22);
             }
             if (!Visible(i) && !demo)
@@ -651,7 +723,7 @@ static partial class Hud
                     {
                         DrawWeaponPanel(true, "M4A1", "5.56×45", "SOST", 27, 30);
                     }
-                    else if (demo && feed == Feed.Magazine && !inGL)
+                    else if (demo && special==Special.None && feed == Feed.Magazine && !inGL)
                     {
                         DrawWeaponPanel(
                             true,
@@ -720,6 +792,26 @@ static partial class Hud
                 BattleUI.matrix = prior;
                 BattleUI.color = color;
             }
+        }
+        if(!demo && (BattleUI.Active || Event.current.type==EventType.Repaint))
+            PositionQuickCommand(W,H,k);
+        // Resolve only the automatic compass. The same geometry feeds both editor modes.
+        if ((demo || tryingLayout) ? draftX[6] < 0 && draftY[6] < 0
+            : places[6].X.Value < 0 && places[6].Y.Value < 0)
+        {
+            var dial = placed[6];
+            float unit = dial.width / 600;
+            float tail = compassDesign.Value == 4 ? 36*unit : 0;
+            for (int j = 0; j <= 4; j++)
+            {
+                if (!Visible(j) || j == 3 && !(weapon.Value || demo && AllInPreview)) continue;
+                var panel = placed[j];
+                if (panel.y < H*.5f) continue;
+                float extra = Plugin.RetroStrip && j != 3 ? panel.height*.24f : 0;
+                dial.y = HudRules.ClearBottomPanel(dial.x+30*unit,dial.y,540*unit,dial.height,
+                    panel.x,panel.y-extra,panel.width,panel.height+extra,tail+6);
+            }
+            placed[6] = dial;
         }
         if (Plugin.Retro && (BattleUI.Active || Event.current.type == EventType.Repaint))
         {
@@ -889,7 +981,7 @@ static partial class Hud
                     DrawMuzzleReticle(cam, W, H, ref anchor);
                 }
             }
-            if (VitalsEnabled || Plugin.weapon.Value || Plugin.GrenadesEnabled || HudHost.Registered)
+            if (VitalsEnabled || Plugin.weapon.Value || Plugin.GrenadesEnabled || CustomStance || Plugin.statusRow.Value || HudHost.Registered)
                 DrawStatusAndWeaponPanels(W, H, false);
             DrawTacticalPanels(W, H, false, anchor);
         }

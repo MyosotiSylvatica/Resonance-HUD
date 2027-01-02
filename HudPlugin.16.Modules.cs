@@ -68,7 +68,7 @@ public sealed partial class Plugin
         Add(3,"Mode",new Rect(193,1,71,22));
         Add(4,"Zero",new Rect(264,1,80,22));
         Add(5,"Count",new Rect(198,23,146,52));
-        Add(6,"Reserve",new Rect(198,78,146,69));
+        Add(6,"Reserve",new Rect(HudRules.ReserveStart,78,HudRules.PanelWidth-HudRules.ReserveStart,69));
         Add(7,"Rule",new Rect(0,73,344,7));
         rightInset=Field("Right inset",-1,-1,100);
         visualEntries.Add(autoWide);
@@ -84,7 +84,7 @@ public sealed partial class Plugin
     internal static float SafeX(int id,float width,float height,float itemWidth,int anchor,float fallback)
     {
         float x=HudRules.DecodeAxis(anchor,width-itemWidth,fallback);
-        if(id>8 || id==6 || autoWide.Value || rightInset.Value<0) return x;
+        if(id>8 || id==6 || (anchor>=0 && (autoWide.Value || rightInset.Value<0))) return x;
         return HudRules.SafeClamp(x,width,itemWidth,EdgeInset(width,height),EdgeInset(width,height,true));
     }
     static ConfigEntry<bool> PartFlag(int n)=> n switch{

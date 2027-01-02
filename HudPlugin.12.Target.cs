@@ -476,6 +476,7 @@ static partial class Hud
     static readonly int[] limbY = { 10, 31, 70, 53, 53, 116, 116 };
     static readonly int[] limbEdge = { 98, 91, 123, 76, 138, 87, 127 };
 
+    static readonly BodyPartImage[] ownImages = new BodyPartImage[7];
     static readonly Texture2D[] nativeTextures = new Texture2D[7];
     static readonly Rect[] nativeRects = new Rect[7];
     static readonly Rect[] nativeUvs = new Rect[7];
@@ -532,6 +533,7 @@ static partial class Hud
                 );
                 if (a.x == b.x || a.y == b.y || src.width <= 0 || src.height <= 0)
                     return false;
+                ownImages[i] = part;
                 nativeTextures[i] = tex;
                 nativeUvs[i] = new Rect(
                     (a.x < b.x ? src.xMin : src.xMax) / tex.width,

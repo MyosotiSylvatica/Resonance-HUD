@@ -22,6 +22,8 @@ using static ResonanceHUD.Plugin;
 static partial class Hud
 {
     static float killTime = -10;
+    // Capture once per event so moving the slider cannot revive an expired banner.
+    static float activeBannerSeconds;
     static string killTitle = "",
         killDetail = "";
     static int chain;
@@ -243,6 +245,7 @@ static partial class Hud
             float time = Time.unscaledTime;
             chain = HudRules.Chain(chain, time - killTime);
             killTime = time;
+            activeBannerSeconds = Plugin.BannerSeconds;
             if (Plugin.hits.Value)
             {
                 killTiming.Start(__state.stamp);
@@ -429,7 +432,8 @@ static partial class Hud
         bool preview = false
     )
     {
-        if (age < 0 || age >= HudRules.KillLife)
+        float lifetime = preview ? Plugin.BannerSeconds : activeBannerSeconds;
+        if (age < 0 || age >= lifetime)
         {
             return;
         }
@@ -444,7 +448,7 @@ static partial class Hud
         }
         PrepareKill();
         float Open(float t) => HudRules.Open(t);
-        var (x, y, alpha) = HudRules.BannerFrame(age);
+        var (x, y, alpha) = HudRules.BannerFrame(age, lifetime);
         int tint = Tint(killHead ? Shade.HeadKill : Shade.Banner, killHead ? 0xffcb72 : 0xecfaff);
         var matrix = BattleUI.matrix;
         var color = BattleUI.color;

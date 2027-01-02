@@ -341,6 +341,22 @@ class Test
             n += Heading(i).Length + CountText(i % 100, true).Length + CountText(i % 100).Length;
         }
         long cached = System.GC.GetAllocatedBytesForCurrentThread() - start;
+        for(int j=0;j<520;j++){
+            string id="demo"+j;
+            if(ShortKey(id)!=id+" ShortName" || Caliber("Caliber"+id)!="")
+                throw new System.Exception("lookup eviction");
+        }
+        string[] ids={"gun","ammo","magazine"};
+        foreach(var id in ids) ShortKey(id);
+        if(Caliber("Caliber762x51")!="7.62×51")throw new System.Exception("caliber label");
+        long beginLookup=System.GC.GetAllocatedBytesForCurrentThread();
+        for(int j=0;j<100000;j++){
+            if(ShortKey(ids[j%3]).Length<=10 || Caliber("Caliber762x51")!="7.62×51")
+                throw new System.Exception("lookup mismatch");
+        }
+        long lookupBytes=System.GC.GetAllocatedBytesForCurrentThread()-beginLookup;
+        if(lookupBytes!=0)throw new System.Exception("lookup allocation");
+        System.Console.WriteLine("100k warm short keys and caliber lookups: "+lookupBytes+" B");
         start = System.GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 100000; i++)
         {
@@ -398,7 +414,23 @@ class Test
         {
             throw new System.Exception("feed icon");
         }
-        for (int n = 2; n <= 6; n++)
+        int checkedDrums=0;
+        for(int n=1;n<=MaxDrum;n++){
+            for(int mask=0;mask<=Cells(n);mask++){
+                int expected=0;
+                for(int j=0;j<n;j++) expected+=(mask>>j)&1;
+                if(LoadedCells(mask,n)!=expected || FiredCells(mask,0,0,true)!=mask)
+                    throw new System.Exception("extended drum count");
+                checkedDrums++;
+            }
+            foreach(bool lower in new[]{true,false}){
+                var dots=DrumMarkers(n,lower);
+                if(n>=3 && (dots.size+dots.ring)*.46f >= (lower?42:32)*System.Math.Sin(System.Math.PI/n))
+                    throw new System.Exception("drum marker overlap");
+            }
+        }
+        System.Console.WriteLine($"{checkedDrums} drum masks passed");
+        for (int n = 2; n <= MaxDrum; n++)
         {
             for (int a = 0; a < n; a++)
             {
@@ -557,6 +589,12 @@ class Test
             v[48] = n % 2;
             v[49] = n % 2;
             var text = WriteLayout(v);
+            if (!System.Linq.Enumerable.SequenceEqual(v, ReadSharedLayout(" " + text + "\r\n")))
+                    throw new System.Exception("shared layout");
+            if (ReadSharedLayout(text+"\n10 Themes|Selection|MQ==")!=null ||
+                ReadSharedLayout(text+"\0")!=null || ReadSharedLayout(new string(' ',517)+text)!=null ||
+                ReadSharedLayout(null)!=null || ReadSharedLayout(text.Replace("RHUD1","RHUD2"))!=null)
+                throw new System.Exception("bad clipboard accepted");
             var w = ReadLayout(text);
             if (!System.Linq.Enumerable.SequenceEqual(v, w))
             {
@@ -567,7 +605,7 @@ class Test
             expanded[50] = expanded[51] = expanded[53] = expanded[54] = -1;
             expanded[52] = 75;
             expanded[55] = 100;
-            if (!System.Linq.Enumerable.SequenceEqual(expanded, ReadLayout(WriteLayout(expanded))))
+            if (!System.Linq.Enumerable.SequenceEqual(expanded, ReadSharedLayout(WriteLayout(expanded))))
                 throw new System.Exception("target preset");
             var split = new int[65];
             System.Array.Copy(expanded, split, 56);
@@ -576,7 +614,7 @@ class Test
             split[62] = n % 101;
             split[63] = 0;
             split[64] = 100;
-            if (!System.Linq.Enumerable.SequenceEqual(split, ReadLayout(WriteLayout(split))))
+            if (!System.Linq.Enumerable.SequenceEqual(split, ReadSharedLayout(WriteLayout(split))))
                 throw new System.Exception("split layout");
             split[56 + n % 9] = int.MaxValue;
             if (ValidLayout(split))
@@ -1372,6 +1410,65 @@ class Test
             }
         }
         System.Console.WriteLine("Grenade timing, direction and 5304 placement cases passed");
+        if(EffectColumns(126)!=5 || EffectColumns(119)!=4 || EffectColumns(0)!=1) throw new System.Exception("status columns");
+        if(PoseMark(1,false)!=0 || PoseMark(0,false)!=6f/7 || PoseMark(.5f,false)!=3f/7 || PoseMark(1,true)!=1)
+            throw new System.Exception("pose indicator");
+        for(int z=0;z<=100;z++){
+            float total=0;
+            for(int q=0;q<16;q++)total+=StaminaCell(z*.01f,q);
+            if(System.Math.Abs(total-z*.16f)>.0001f)throw new System.Exception("stamina fill");
+        }
+        if(!DestroyedLimb(true,1,65)||!DestroyedLimb(false,0,65)||DestroyedLimb(false,.1f,65)||DestroyedLimb(false,0,0))
+            throw new System.Exception("destroyed limb flag");
+        var limbSample=new byte[]{0,0,0,0,0, 12,230,33,246,9, 0,0,0,0,0};
+        SolidLimb(limbSample,5,3);
+        for(int ix=0;ix<15;ix++)if(limbSample[ix]!=(ix>=6&&ix<=8?255:0))throw new System.Exception("solid limb alpha");
+        if(CompactRate(1132f)!="+1132" || CompactRate(-8.78f)!="-8.78")throw new System.Exception("compact rate");
+        System.Console.WriteLine("Destroyed limb, silhouette and rate tests passed");
+        if(LimbInk(1)!=0xe1e8ed || LimbInk(.99f)!=0xffdf82 || LimbInk(.55f)!=0xff9036 ||
+            LimbInk(.2f)!=0xff4740 || LimbInk(0)!=0)throw new System.Exception("limb palette");
+        int peaks=0;
+        for(int ms=1;ms<900;ms++)
+            if(LimbFlash(ms*.001f)>.5f && LimbFlash((ms-1)*.001f)<=.5f)peaks++;
+        for(int tick=1;tick<=900;tick++)
+            if(StartLimbFlash(.1f,tick) || StartLimbFlash(.99f,tick))
+                throw new System.Exception("periodic chip damage flashed");
+        if(!StartLimbFlash(1f,.64f) || StartLimbFlash(4,.63f) || !StartLimbFlash(4,1) || StartLimbFlash(-5,1) || peaks!=2 || LimbFlash(.64f)!=0 || CarePulse(0)>.21f || CarePulse(.75f)<.89f ||
+            System.Math.Abs(CarePulse(1.5f)-CarePulse(0))>.001f)throw new System.Exception("limb response");
+        System.Console.WriteLine("Limb colors, double flash and treatment cycle passed");
+        if(AvoidVital(157,85,770,790,187,311,748,788,1440)!=321 ||
+           AvoidVital(321,85,770,790,187,311,748,788,1440)!=321 ||
+           AvoidVital(157,85,720,740,187,311,748,788,1440)!=157 ||
+           AvoidVital(157,85,770,790,187,311,748,788,390)!=157)throw new System.Exception("quick hint");
+        System.Console.WriteLine("Quick command collision, stable placement and bounds passed");
+        if(HintLift(157,85,770,790,165,254,739.5f,782)!=70.5f ||
+           HintLift(157,85,699.5f,719.5f,165,254,739.5f,782)!=0 ||
+           HintLift(20,85,770,790,165,254,739.5f,782)!=0)throw new System.Exception("row hint");
+        System.Console.WriteLine("Horizontal quick command clearance passed");
+        int screens=0;
+        foreach(var (sw,sh) in new[]{(1024,768),(1280,1024),(1280,720),(1366,768),(1920,1080),(1920,1200),(2560,1440),(3840,2160),(2560,1080),(3440,1440),(3840,1600),(5120,1440),(7680,2160)})
+        foreach(int pct in new[]{0,50,100,AutoInset(sw,sh)})
+        foreach(float gunScale in new[]{.5f,.85f,1f,2f})
+        foreach(float opticScale in new[]{.5f,.85f,1f,2f})
+        foreach(float grenadeScale in new[]{.5f,.85f,1f,2f})
+        foreach(bool leftSlot in new[]{false,true}){
+            float k=DisplayScale(sw,sh), screenW=sw/k,screenH=sh/k, inset=WideInset(screenW,screenH,pct);
+            foreach(float px in new[]{inset,screenW-inset-41-344*gunScale})
+            foreach(float py in new[]{0f,screenH-148*gunScale}){
+                var dock=OpticDock(px,py,screenH,gunScale,grenadeScale,leftSlot,false,true,opticScale,inset);
+                if(dock.grenadeX<inset-.01f || dock.opticX+76*opticScale>screenW-inset+.01f ||
+                    dock.grenadeX+139*grenadeScale>dock.opticX+.01f ||
+                    dock.opticY-11*opticScale<-.01f || dock.opticY+11*opticScale>screenH+.01f ||
+                    dock.grenadeY<-.01f || dock.grenadeY+32*grenadeScale>screenH+.01f ||
+                    (py==0?dock.opticY-11*opticScale<148*gunScale:dock.opticY+11*opticScale>py))
+                    throw new System.Exception($"dock {sw} {sh} {dock}");
+                screens++;
+            }
+        }
+        if(ClearBottomPanel(450,700,540,110,165,720,384,50,6)!=604 ||
+           ClearBottomPanel(557,700,326,66,165,720,384,50,6)!=700)
+            throw new System.Exception("dial clearance");
+        System.Console.WriteLine($"{screens} scaled docks across 13 resolutions passed");
         int layouts = 0;
         foreach (float w in new[] { .5f, .85f, 1f, 1.5f, 2f })
         {
@@ -1713,7 +1810,7 @@ class Test
         for (int i = 0; i <= 2020; i++)
         {
             float t = i * .001f;
-            var (x, y, opacity) = BannerFrame(t);
+            var (x, y, opacity) = BannerFrame(t, DefaultBannerTenths / 10f);
             if (i == 0 && (x < .8f || y < .8f || opacity < .75f) || opacity < 0 || opacity > 1)
             {
                 throw new System.Exception("banner latency");
@@ -1723,6 +1820,17 @@ class Test
                 throw new System.Exception("fold bounds");
             }
         }
+        for (int d = MinBannerTenths; d <= MaxBannerTenths; d++)
+        {
+            float duration = d / 10f;
+            if (BannerFrame(duration - .201f, duration).alpha < .999f
+                || System.Math.Abs(BannerFrame(duration - .1f, duration).alpha - .5f) > .00001f
+                || BannerFrame(duration, duration).alpha != 0
+                || BannerFrame(duration + .1f, duration).alpha != 0
+                || Chain(1, 1.9f) != 2 || Chain(1, 2.02f) != 1)
+                throw new System.Exception("Independent banner duration and chain window");
+        }
+        System.Console.WriteLine("All 26 banner durations, 200 ms fade and 2.02 s chain window passed");
         System.Console.WriteLine("Skull, chain and 2021 animation samples passed");
         for (int i = 0; i <= 3600; i++)
         {
@@ -2211,7 +2319,7 @@ class Test
         if (
             MarkerLife(0, true) != .36f
             || MarkerLife(0, false) != .28f
-            || MarkerLife(7, true) != .48f
+            || MarkerLife(7, true) != .30f
         )
         {
             throw new System.Exception("marker time");
@@ -2226,7 +2334,7 @@ class Test
                     {
                         throw new System.Exception("legacy marker");
                     }
-                    if (k >= 6 && MarkerDuration(k, alt, true, burst) != .48f)
+                    if (k >= 6 && MarkerDuration(k, alt, true, burst) != .30f)
                     {
                         throw new System.Exception("kill");
                     }

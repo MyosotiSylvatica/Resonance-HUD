@@ -1,3 +1,20 @@
+## Resonance HUD 1.5.0.2 · SPT 5.0.x only / 仅限 SPT 5.0.x
+
+### Special weapons / 特殊武器
+- Melee weapons show the item silhouette and name. RSP-30 flares show the signal color or holiday variant and a single-use label. The SP-81 shows the chambered round separately from the total compatible spare rounds. Disposable launchers show ready or empty status. These layouts hide unrelated firearm controls.
+- 近战仅保留剪影和名称。RSP-30 显示信号颜色或节日款标识及一次性提示。SP-81 单独显示膛内弹种与全部兼容散装备弹总数。一次性发射器显示待发或空置状态。特殊布局会隐藏无关的射击模式和归零信息。
+
+### Health and stamina / 健康与耐力
+- New installs keep native UI components. Choose replacements independently under F12 → Layout Editor → Display → Native game UI. Switching layout or color presets preserves your choices.
+- 新装默认保留原生组件。在 F12 → 布局编辑 → 显示 → 游戏原生 UI 中逐项切换，横竖排和配色预设保留个人选择。
+- The optional body display uses native artwork and colors for destroyed limbs. Damage flashes and treatment glow have separate switches. Losses below 1 HP per limb per sample no longer retrigger flashes during gradual damage such as M.U.L.E. use.
+- 可选健康人形沿用原生损毁贴图和颜色。受伤闪红与治疗绿光可独立开关。单部位单次采样掉血不足 1 点时不再闪红，减少使用 M.U.L.E. 等持续扣血效果带来的反复闪烁。
+- Thin and segmented stamina bars show a red × when sprinting is unavailable. Status icons wrap upwards and preserve their original padding. Adjust silhouette outlines and kill notification duration in the HUD settings.
+- 细双线与复古分段耐力条在无法冲刺时显示红色 ×。状态图标向上换行并保留原图留白。可调整武器和手雷剪影描边、击杀提示时长。
+
+Close the game, merge BepInEx into the game root and keep one ResonanceHUD.dll with Defaults beside it. Special weapon layouts still need in-game feedback.
+退出游戏后合并 BepInEx，只保留一份 ResonanceHUD.dll 和同目录的 Defaults。特殊武器布局仍欢迎实机反馈。
+
 ## Resonance HUD 1.4.6 · Kill feedback / 击杀反馈
 
 **SPT 5.0.x · Client only / 仅客户端**  
@@ -495,5 +512,6 @@ Fika compatibility is unverified. Please share feedback and bug reports in the c
 Fika 联机兼容性待验证。欢迎在评论区提出建议或反馈问题。
 
 </details>
+
 
 

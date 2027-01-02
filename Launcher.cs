@@ -41,7 +41,26 @@ public static partial class HudRules
         caliber.StartsWith("40", StringComparison.Ordinal) && (barrel || cylinder);
 
     public static int FiredCells(int before, int live, int spent, bool triggered) =>
-        before & ~live & (triggered ? 63 : spent);
+        before & ~live & (triggered ? Cells(MaxDrum) : spent);
+
+    public const int MaxDrum = 12;
+    public static int LoadedCells(int mask, int n)
+    {
+        int bits = mask & Cells(n), total = 0;
+        while (bits != 0) { bits &= bits - 1; total++; }
+        return total;
+    }
+
+    public static (float size, float ring) DrumMarkers(int n, bool lower)
+    {
+        float size = lower ? 16 : 11;
+        if (n > 6)
+        {
+            float pitch = (lower ? 42 : 32) * (float)Math.Sin(Math.PI / n);
+            size = Math.Min(size, pitch * .76f);
+        }
+        return (size, size + Math.Min(5f, size * .46f));
+    }
 
     public static int Cells(int n) => (1 << Math.Clamp(n, 0, 20)) - 1;
 
@@ -165,15 +184,7 @@ public static partial class HudRules
 
     public static int VisibleCells(int capacity) => capacity > 20 ? 0 : Math.Max(0, capacity);
 
-    public static int Loaded6(int mask)
-    {
-        int n = 0;
-        for (int i = 0; i < 6; i++)
-        {
-            n += (mask >> i) & 1;
-        }
-        return n;
-    }
+    public static int Loaded6(int mask) => LoadedCells(mask, 6);
 
     public static string PairAmmo(string left, string right)
     {
@@ -358,6 +369,7 @@ static partial class Hud
         stockTotal = null;
         Array.Fill(fillStarted, -10f);
         loadedPicture.Set(null);
+        loadedSignal=null;
         foreach (var pic in loosePictures)
         {
             pic.Set(null);
@@ -573,7 +585,7 @@ static partial class Hud
         var cylinder = mag?.TryCast<CylinderMagazine>();
         var ptr = mag?.Pointer ?? item.Pointer;
         bool sameDrum = drum == ptr && camora >= 0 && tubes == count;
-        if (count < 1 || count > 6)
+        if (count < 1 || count > (feed == Feed.Cylinder ? HudRules.MaxDrum : 6))
         {
             ForgetLauncher();
             SampleAmmoCount(fallbackCount, false);
@@ -624,8 +636,9 @@ static partial class Hud
         if (count == 1 && feed == Feed.Barrel)
         {
             loadedPicture.Set(current);
+            loadedSignal=current?.StringTemplateId;
         }
-        if (drum == ptr && camora >= 0)
+        if (sameDrum)
         {
             MarkFill(live & ~liveBits);
             flashed &= ~live;
@@ -635,7 +648,7 @@ static partial class Hud
         {
             nextShells = 0;
         }
-        if (drum != ptr || camora < 0)
+        if (!sameDrum)
         {
             startTurn = targetTurn = index;
             nextShells = 0;
@@ -652,7 +665,7 @@ static partial class Hud
         liveBits = live;
         usedBits = spent;
         capacity = count;
-        SampleAmmoCount(HudRules.Loaded6(live), sameDrum);
+        SampleAmmoCount(HudRules.LoadedCells(live, count), sameDrum);
         liveMagazine = null;
         chamberBonus = false;
         emptyAmmo = rounds == 0 || GrenadeStock && current == null;
@@ -971,9 +984,8 @@ static partial class Hud
                 float turn = Turn(),
                     cx = lower ? 193 : 207.5f,
                     cy = lower ? 110 : 44.5f;
-                float radius = lower ? 21 : 16,
-                    size = lower ? 16 : 11,
-                    ring = lower ? 21 : 16;
+                float radius = lower ? 21 : 16;
+                var (size, ring) = HudRules.DrumMarkers(tubes, lower);
                 // Trim each chord at the visible outer radius. All geometry shares the same turn.
                 if (tubes >= 3)
                 {
