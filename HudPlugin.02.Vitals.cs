@@ -40,11 +40,11 @@ static partial class Hud
     static void ReadPlayerStance(BattleStancePanel panel)
     {
         stance = panel.GetComponent<RectTransform>();
-        feetBar = panel._sprintFillImage?.rectTransform;
-        handsBar = panel._handsFillImage?.rectTransform;
+        feetBar = LegacyRead<UnityEngine.UI.Image >(panel, "_sprintFillImage")?.rectTransform;
+        handsBar = LegacyRead<UnityEngine.UI.Image >(panel, "_handsFillImage")?.rectTransform;
         stanceHead = null;
         // Use the tallest pose slot so crouching does not move the entire HUD.
-        var slots = panel._battleStances;
+        var slots = LegacyRead<System.Collections.Generic.List<EFT.UI.BattleStance> >(panel, "_battleStances");
         float highest = float.MinValue;
         if (slots == null)
         {
@@ -171,8 +171,8 @@ static partial class Hud
             if (needsStance)
             {
                 var battle = ui.EftBattleUIScreen;
-                var panel = battle ? battle._battleStancePanel : null;
-                if (panel && panel._player == player)
+                var panel = battle ? LegacyRead<EFT.UI.BattleStancePanel >(battle, "_battleStancePanel") : null;
+                if (panel && LegacyRead<EFT.Player >(panel, "_player") == player)
                 {
                     ReadPlayerStance(panel);
                 }
@@ -182,28 +182,28 @@ static partial class Hud
                 return;
             }
             var inventory = ui.InventoryScreen;
-            var items = inventory ? inventory._itemsPanel : null;
-            var health = items ? items._healthParametersPanel : null;
+            var items = inventory ? LegacyRead<EFT.UI.ItemsPanel >(inventory, "_itemsPanel") : null;
+            var health = items ? LegacyRead<EFT.UI.Health.HealthParametersPanel >(items, "_healthParametersPanel") : null;
             if (!health)
             {
                 return;
             }
-            if (!weightPanel && health._weight)
+            if (!weightPanel && LegacyRead<EFT.UI.Health.HealthParameterPanel >(health, "_weight"))
             {
-                weightPanel = health._weight;
+                weightPanel = LegacyRead<EFT.UI.Health.HealthParameterPanel >(health, "_weight");
                 nextPalette = 0;
             }
             if (!nativeUp || !nativeDown)
             {
-                var arrows = health._overallHealth;
-                if (!arrows || !arrows._upBuffArrow || !arrows._downBuffArrow)
+                var arrows = LegacyRead<EFT.UI.Health.BuffableHealthParameterPanel >(health, "_overallHealth");
+                if (!arrows || !LegacyRead<UnityEngine.UI.Image >(arrows, "_upBuffArrow") || !LegacyRead<UnityEngine.UI.Image >(arrows, "_downBuffArrow"))
                 {
-                    arrows = health._energy;
+                    arrows = LegacyRead<EFT.UI.Health.BuffableHealthParameterPanel >(health, "_energy");
                 }
-                if (arrows && arrows._upBuffArrow && arrows._downBuffArrow)
+                if (arrows && LegacyRead<UnityEngine.UI.Image >(arrows, "_upBuffArrow") && LegacyRead<UnityEngine.UI.Image >(arrows, "_downBuffArrow"))
                 {
-                    nativeUp = arrows._upBuffArrow.sprite;
-                    nativeDown = arrows._downBuffArrow.sprite;
+                    nativeUp = LegacyRead<UnityEngine.UI.Image >(arrows, "_upBuffArrow").sprite;
+                    nativeDown = LegacyRead<UnityEngine.UI.Image >(arrows, "_downBuffArrow").sprite;
                 }
             }
         }
@@ -344,15 +344,15 @@ static partial class Hud
                 nextPalette = now + 10;
                 if (weightPanel)
                 {
-                    var a = weightPanel._warningColor;
-                    var z = weightPanel._alternativeWarningColor;
+                    var a = LegacyRead<UnityEngine.Color >(weightPanel, "_warningColor");
+                    var z = LegacyRead<UnityEngine.Color >(weightPanel, "_alternativeWarningColor");
                     if (Rgb(a) != 0 && Rgb(z) != 0 && Rgb(a) != Rgb(z))
                     {
                         bool red = a.r - a.g > z.r - z.g;
                         amberWeight = Rgb(red ? z : a);
                         redWeight = Rgb(red ? a : z);
                     }
-                    var plain = weightPanel._defaultColor;
+                    var plain = LegacyRead<UnityEngine.Color >(weightPanel, "_defaultColor");
                     if (plain.grayscale > .3f)
                     {
                         normalWeight = Rgb(plain);
@@ -367,11 +367,11 @@ static partial class Hud
             if (
                 weightPanel
                 && weightPanel.isActiveAndEnabled
-                && Math.Abs(weightPanel._cachedCurrentValue - kg) < .06f
-                && weightPanel._currentValue
+                && Math.Abs(LegacyRead<System.Single >(weightPanel, "_cachedCurrentValue") - kg) < .06f
+                && LegacyRead<TMPro.TMP_Text >(weightPanel, "_currentValue")
             )
             {
-                weightColor = Rgb(weightPanel._currentValue.color);
+                weightColor = Rgb(LegacyRead<TMPro.TMP_Text >(weightPanel, "_currentValue").color);
             }
         }
         catch (Exception e)

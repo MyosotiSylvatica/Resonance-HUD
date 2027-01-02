@@ -188,7 +188,7 @@ static partial class Hud
             if (
                 shot
                 && damageNumbers.Value
-                && !HudRules.NewImpact(damageEvents, shotId._ammoId, Time.frameCount, d.FireIndex)
+                && !HudRules.NewImpact(damageEvents, LegacyRead<System.String >(shotId, "_ammoId"), Time.frameCount, d.FireIndex)
             )
                 return;
 
@@ -496,7 +496,7 @@ static partial class Hud
         {
             var ui = CommonUI.Instantiated ? CommonUI.Instance : null;
             var battle = ui ? ui.EftBattleUIScreen : null;
-            var panel = battle ? battle._characterHealthPanel : null;
+            var panel = battle ? LegacyRead<EFT.UI.CharacterHealthPanel >(battle, "_characterHealthPanel") : null;
             if (!panel)
                 return false;
             var root = panel.transform;
@@ -508,15 +508,15 @@ static partial class Hud
             {
                 var part = i switch
                 {
-                    0 => panel._headImage,
-                    1 => panel._chestImage,
-                    2 => panel._stomachImage,
-                    3 => panel._rightHandImage,
-                    4 => panel._leftHandImage,
-                    5 => panel._rightLegImage,
-                    _ => panel._leftLegImage,
+                    0 => LegacyRead<EFT.UI.BodyPartImage >(panel, "_headImage"),
+                    1 => LegacyRead<EFT.UI.BodyPartImage >(panel, "_chestImage"),
+                    2 => LegacyRead<EFT.UI.BodyPartImage >(panel, "_stomachImage"),
+                    3 => LegacyRead<EFT.UI.BodyPartImage >(panel, "_rightHandImage"),
+                    4 => LegacyRead<EFT.UI.BodyPartImage >(panel, "_leftHandImage"),
+                    5 => LegacyRead<EFT.UI.BodyPartImage >(panel, "_rightLegImage"),
+                    _ => LegacyRead<EFT.UI.BodyPartImage >(panel, "_leftLegImage"),
                 };
-                var image = part ? part._bodyPartImage : null;
+                var image = part ? LegacyRead<UnityEngine.UI.Image >(part, "_bodyPartImage") : null;
                 var sprite = image ? image.sprite : null;
                 if (!sprite || !sprite.texture)
                     return false;

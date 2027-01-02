@@ -579,6 +579,31 @@ static partial class Hud
     static bool SquadEnabled =>
         Plugin.team.Value || Plugin.outlines.Value || Plugin.compass.Value && Plugin.markers.Value;
 
+    // Mono checks field accessibility when compiling the entire caller, even for disabled branches.
+    static readonly System.Collections.Generic.Dictionary<(Type, string), FieldInfo> legacyFields = new();
+    static T LegacyRead<T>(object owner, string name)
+    {
+        if (owner == null) return default;
+        var key = (owner.GetType(), name);
+        if (!legacyFields.TryGetValue(key, out var field))
+        {
+            for (Type t = key.Item1; t != null && field == null; t = t.BaseType)
+                field = t.GetField(name, BindingFlags.Public | BindingFlags.NonPublic |
+                    BindingFlags.Instance | BindingFlags.DeclaredOnly);
+            legacyFields[key] = field;
+            if (field == null)
+                UnityEngine.Debug.LogWarning("[Resonance HUD] Missing field " + key);
+        }
+        if (field == null) return default;
+        try { return field.GetValue(owner) is T value ? value : default; }
+        catch (Exception e)
+        {
+            legacyFields[key] = null;
+            Plugin.Warn(e);
+            return default;
+        }
+    }
+
     public static void UpdateHudState()
     {
         if (inRange)
@@ -642,7 +667,7 @@ static partial class Hud
             bool hideout =
                 hideoutPlayer != null
                 || activeWorld && activeWorld.TryCast<HideoutGameWorld>() != null;
-            bool shooting = Plugin.rangeTest.Value && hideoutPlayer?._isInShootingRange == true;
+            bool shooting = Plugin.rangeTest.Value && LegacyRead<System.Boolean >(hideoutPlayer, "_isInShootingRange") == true;
             if (
                 !player
                 || hideout

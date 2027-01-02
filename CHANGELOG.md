@@ -1,3 +1,7 @@
+## 1.4.8 · SPT 4.1.6
+Fixed a field access error that could prevent the in-raid HUD from appearing even when F12 and the layout preview worked. The reporting player confirmed the fix on SPT 4.1.6. Related game fields are now read with cached reflection and fallback handling. IMGUI rendering, layouts and bundled sounds are unchanged from 1.4.7. SPT 4.1.5 has not been verified in game.
+修复 F12 设置和布局预览正常、进入战局后 HUD 不显示的问题。原反馈玩家已在 SPT 4.1.6 验证通过。靶场状态等字段改用缓存反射读取，并增加读取失败时的回退处理。沿用 1.4.7 的 IMGUI 渲染、布局和内置音效。SPT 4.1.5 尚未实机验证。
+
 ## Legacy 1.4.7 · Experimental / 实验版
 **SPT 4.1.5 and 4.1.6 Mono only. No live client test yet.** Initial offline results suggest the missing combat HUD may be fixed. Please verify in a raid. Other 4.1.x patches remain unverified. SPT 5 users should use the separate 1.5 branch.
 

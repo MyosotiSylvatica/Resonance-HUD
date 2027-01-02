@@ -1,3 +1,5 @@
-SPT 4.1.5 / 4.1.6 Mono only. IMGUI-only diagnostic, no combat Canvas.
-Close the game, back up your existing ResonanceHUD DLL outside BepInEx, merge BepInEx. Keep one DLL. Start a raid with Full mode, close F12, wait 10 seconds, report lines containing [Legacy] from BepInEx/LogOutput.log.
-仅供 SPT 4.1.5 / 4.1.6 Mono 排查。已移除战斗 Canvas。退出游戏并把旧插件备份到 BepInEx 之外，然后合并 BepInEx 文件夹。只保留一个 HUD DLL。选择 Full 模式，进入战局，关闭 F12，等待十秒。请提供 BepInEx/LogOutput.log 中带 [Legacy] 的行，特别是 Runtime、HUD state、First HUD draw completed。注意隐私脱敏。尚未实机验证。
+# Echo-ResonanceHUD 1.4.8 · SPT 4.1.6
+A player confirmed the HUD now displays on SPT 4.1.6. SPT 4.1.5 remains unverified. For SPT 5 use the separate 1.5 branch.
+Close the game. Back up the old plugin outside BepInEx and merge the BepInEx folder into the game directory. Keep only one ResonanceHUD.dll. Existing settings can be kept.
+玩家已在 SPT 4.1.6 确认 HUD 恢复显示。4.1.5 尚未实机验证。SPT 5 请使用独立的 1.5 分支。
+退出游戏，将旧插件备份至 BepInEx 目录外，再将压缩包中的 BepInEx 文件夹合并到游戏根目录。仅保留一份 ResonanceHUD.dll，可保留原有配置。

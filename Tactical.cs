@@ -704,14 +704,14 @@ static partial class Hud
             {
                 if (skin)
                 {
-                    Skin(skin._lods);
+                    Skin(LegacyRead<Diz.Skinning.AbstractSkin[] >(skin, "_lods"));
                 }
             }
             foreach (var dress in actor.GetComponentsInChildren<EFT.Visual.SkinDress>(true))
             {
                 if (dress)
                 {
-                    Skin(dress._lods);
+                    Skin(LegacyRead<Diz.Skinning.AbstractSkin[] >(dress, "_lods"));
                 }
             } // Unity groups may have many distinct pieces in the same level.
             foreach (var group in actor.GetComponentsInChildren<LODGroup>(true))

@@ -13,8 +13,8 @@ using EFT.UI;
 using HarmonyLib;
 using UnityEngine;
 
-[assembly: System.Reflection.AssemblyVersion("1.4.7")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.7")]
+[assembly: System.Reflection.AssemblyVersion("1.4.8")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.8")]
 
 namespace ResonanceHUD;
 
@@ -60,7 +60,7 @@ public enum HudMode
 }
 
 [BepInDependency("com.SPT.core", "4.1.5")]
-[BepInPlugin("resonance.standalone.hud", "Echo-ResonanceHUD", "1.4.7")]
+[BepInPlugin("resonance.standalone.hud", "Echo-ResonanceHUD", "1.4.8")]
 public sealed partial class Plugin : BaseUnityPlugin
 {
     internal static ConfigEntry<Reticle> reticle;

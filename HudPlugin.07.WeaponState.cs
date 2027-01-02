@@ -890,7 +890,7 @@ static partial class Hud
         try
         {
             var screen = __instance.GetComponentInParent<EftBattleUIScreen>();
-            if (!screen || screen._opticCratePanel != __instance)
+            if (!screen || LegacyRead<EFT.UI.AnimatedTextPanel >(screen, "_opticCratePanel") != __instance)
             {
                 return true;
             } // Only this panel belongs to magnification. Tactical interaction text shares Show().
