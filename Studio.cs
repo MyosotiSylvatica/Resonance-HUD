@@ -1341,7 +1341,6 @@ public sealed partial class Plugin
         Switch(Localize("Team outlines / ADS", "队友轮廓与开镜角标", "Контуры и метки"), outlines);
         Switch(PartName(9), aim);
         Switch(Localize("Hit and kill", "命中与击杀", "Попадания и убийства"), hits);
-        Switch(Localize("Overlay rendering", "Overlay 渲染", "Рендеринг Overlay"), overlayTest);
         Switch(Localize("Hideout range HUD", "藏身处靶场测试 HUD", "HUD в тире"), rangeTest);
         if (row > visibleRows)
         {

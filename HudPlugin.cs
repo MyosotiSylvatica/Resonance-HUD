@@ -13,8 +13,8 @@ using EFT.UI;
 using HarmonyLib;
 using UnityEngine;
 
-[assembly: System.Reflection.AssemblyVersion("1.4.4.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.4.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.4.3")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.4.3")]
 
 namespace ResonanceHUD;
 
@@ -59,8 +59,8 @@ public enum HudMode
     Vanilla,
 }
 
-[BepInDependency("com.SPT.core", "4.1.6")]
-[BepInPlugin("resonance.standalone.hud", "Echo-ResonanceHUD", "1.4.4")]
+[BepInDependency("com.SPT.core", "4.1.5")]
+[BepInPlugin("resonance.standalone.hud", "Echo-ResonanceHUD", "1.4.4.3")]
 public sealed partial class Plugin : BaseUnityPlugin
 {
     internal static ConfigEntry<Reticle> reticle;
@@ -175,7 +175,7 @@ public sealed partial class Plugin : BaseUnityPlugin
     static readonly ConfigEntry<bool>[] dimReticles = new ConfigEntry<bool>[6];
     internal static ConfigEntry<bool> dimReticle =>
         dimReticles[Math.Clamp((int)reticle.Value, 0, dimReticles.Length - 1)];
-    internal static ConfigEntry<bool> overlayTest;
+
     internal static ConfigEntry<HudMode> mode;
     internal static ConfigEntry<bool> gameAudio,
         hitAudio,
@@ -233,17 +233,31 @@ public sealed partial class Plugin : BaseUnityPlugin
             warnings++;
             try
             {
-                Debug.LogWarning("[Resonance HUD] " + e);
+                legacyLog?.LogWarning("[Legacy] " + e);
             }
             catch { }
         }
     }
 
+    static BepInEx.Logging.ManualLogSource legacyLog;
+    internal static void LegacyError(string stage, Exception e) =>
+        legacyLog?.LogError("[Legacy] " + stage + " failed: " + e);
+    internal static void LegacyInfo(string text) => legacyLog?.LogInfo("[Legacy] " + text);
+
     private void Awake()
     {
         mainId = Environment.CurrentManagedThreadId;
+        legacyLog = Logger;
+        string stage = "platform";
         try
         {
+            var core = BepInEx.Bootstrap.Chainloader.PluginInfos["com.SPT.core"].Metadata.Version;
+            LegacyInfo("SPT " + core + " | EFT " + Application.version + " | Unity " + Application.unityVersion);
+            if (core.Major != 4 || core.Minor != 1)
+            {
+                Logger.LogError("[Legacy] Requires SPT 4.1.x. Use the separate 5.x build for SPT 5.");
+                return;
+            }
             if (Application.isBatchMode)
             {
                 return;
@@ -264,12 +278,15 @@ public sealed partial class Plugin : BaseUnityPlugin
             {
                 Warn(ex);
             }
+            LegacyInfo("Runtime " + typeof(BaseUnityPlugin).Assembly.FullName + " / " + typeof(HarmonyLib.Harmony).Assembly.FullName); stage = "media";
             BindMedia();
+            stage = "settings and components";
             InitializeHud();
+            LegacyInfo("Ready | renderer=" + "IMGUI-only" + " | mode=" + mode.Value + " | hideout shooting range=" + rangeTest.Value);
         }
         catch (Exception e)
         {
-            Warn(e);
+            LegacyError(stage, e);
         }
     }
 
@@ -665,16 +682,7 @@ public sealed partial class Plugin : BaseUnityPlugin
                 new ConfigurationManagerAttributes { Browsable = false }
             )
         );
-        overlayTest = Config.Bind(
-            "02 Modules",
-            "Full HUD Overlay",
-            true,
-            new ConfigDescription(
-                "Full combat HUD Overlay",
-                null,
-                new ConfigurationManagerAttributes { Browsable = false }
-            )
-        );
+
         compassDesign = Config.Bind(
             "02 Modules",
             "Compass design",
@@ -773,6 +781,7 @@ public sealed partial class Plugin : BaseUnityPlugin
 
 public sealed class Overlay : MonoBehaviour
 {
+    bool stateFailed;
     public void Update()
     {
         try
@@ -789,7 +798,8 @@ public sealed class Overlay : MonoBehaviour
         }
         catch (Exception e)
         {
-            Plugin.Warn(e);
+            if (!stateFailed) Plugin.LegacyError("UpdateHudState", e);
+            stateFailed = true;
         }
         try
         {
@@ -813,10 +823,7 @@ public sealed class Overlay : MonoBehaviour
         }
     }
 
-    public void LateUpdate()
-    {
-        Hud.OverlayTick();
-    }
+
 
     public void OnDestroy()
     {
@@ -839,10 +846,7 @@ public sealed class OverlayGui : MonoBehaviour
 {
     public void OnGUI()
     {
-        if (Event.current.type == EventType.Repaint)
-        {
-            BattleUI.InitializeGuiTemplate();
-        }
+
         if (Hud.WarmPending && Event.current.type == EventType.Repaint)
         {
             Hud.WarmKillAssets();
@@ -852,7 +856,7 @@ public sealed class OverlayGui : MonoBehaviour
             if (
                 Hud.HasVisuals
                 && Event.current.type == EventType.Repaint
-                && (!BattleUI.Live || Hud.NeedsCameraRepaint)
+                
             )
             {
                 Hud.DrawHudRepaint();
@@ -892,3 +896,4 @@ static class ManagedIdentity
     public static T TryCast<T>(this object value)
         where T : class => value as T;
 }
+

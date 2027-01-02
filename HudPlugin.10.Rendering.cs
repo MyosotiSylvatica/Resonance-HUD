@@ -682,7 +682,7 @@ static partial class Hud
         BattleUI.SceneOpacity = rangeAlpha;
         try
         {
-            DrawRepaintCore();
+            DrawCombat();
         }
         finally
         {
@@ -692,73 +692,12 @@ static partial class Hud
         }
     }
 
-    static void DrawRepaintCore()
-    {
-        if (!BattleUI.Live)
-        {
-            DrawCombat();
-            return;
-        }
-        if (
-            !me
-            || Cursor.visible
-            || Plugin.mode.Value == HudMode.Vanilla
-            || Screen.width <= 0
-            || Screen.height <= 0
-        )
-        {
-            return;
-        }
-        var cam = View();
-        if (!cam)
-        {
-            return;
-        }
-        bool drawSquad = Plugin.outlines.Value && liveMates;
-        bool aiming = drawSquad && IsAimingDownSights();
-        if (drawSquad && !aiming)
-        {
-            PaintCurrentOutline(cam);
-        }
-        var old = BattleUI.matrix;
-        var color = BattleUI.color;
-        float scale = Scale;
-        try
-        {
-            BattleUI.matrix = Matrix4x4.TRS(
-                Vector3.zero,
-                Quaternion.identity,
-                new Vector3(scale, scale, 1)
-            );
-            if (aiming)
-            {
-                TeamBadges(cam, true);
-            }
-            if (Plugin.aim.Value)
-            {
-                float width = Screen.width / scale;
-                float height = Screen.height / scale;
-                var anchor = new Vector2(width / 2, height / 2);
-                DrawMuzzleReticle(cam, width, height, ref anchor);
-                if (Plugin.hits.Value)
-                {
-                    DrawAnchoredFeedback(width, height, false, anchor);
-                }
-            }
-        }
-        finally
-        {
-            BattleUI.color = color;
-            BattleUI.matrix = old;
-        }
-    }
-
     static void DrawCombat()
     {
         if (
             !BattleUI.Active && Event.current.type != EventType.Repaint
             || !me
-            || Cursor.visible
+            || MenuCursor
             || Plugin.mode.Value == HudMode.Vanilla
             || !me.gameObject.activeInHierarchy
             || me.HealthController?.IsAlive != true
@@ -800,18 +739,17 @@ static partial class Hud
             if (VitalsEnabled || Plugin.weapon.Value || Plugin.grenades.Value)
                 DrawStatusAndWeaponPanels(W, H, false);
             DrawTacticalPanels(W, H, false, anchor);
+            if (!legacyFrameLogged && me)
+            {
+                legacyFrameLogged = true;
+                Plugin.LegacyInfo("First HUD draw completed | " + (BattleUI.Active ? "Canvas" : "IMGUI") + " | " + Screen.width + "x" + Screen.height);
+            }
         }
         catch (Exception e)
         {
-            if (BattleUI.Active)
-            {
-                throw;
-            }
-            if (!drawFailed)
-            {
-                Debug.LogWarning("[Resonance HUD] draw " + e);
-            }
+            if (!drawFailed) Plugin.LegacyError("draw", e);
             drawFailed = true;
+            if (BattleUI.Active) throw;
         }
         finally
         {
@@ -823,3 +761,4 @@ static partial class Hud
 
 
 // Build the existing two-weight alpha atlas once from the local Windows font.
+

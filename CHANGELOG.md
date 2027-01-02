@@ -1,3 +1,19 @@
+## Legacy 1.4.4.3 · Experimental / 实验版
+**SPT 4.1.5 and 4.1.6 Mono only. No live client test yet.** Initial offline results suggest the missing combat HUD may be fixed. Please verify in a raid. Other 4.1.x patches remain unverified. SPT 5 users should use the separate 1.5 branch.
+
+**仅面向 SPT 4.1.5 和 4.1.6 Mono，尚未经过客户端实机测试。** 针对 F12 和布局预览可用、进入战局却不显示 HUD 的反馈，离线结果初步判断显示问题可能已修复，仍需实战确认。其他 4.1.x 补丁版本未验证。SPT 5 请使用独立的 1.5 分支。
+
+### Changes and verification / 改动与验证
+- Removed the combat Canvas Overlay path and its toggle. Combat HUD now uses IMGUI only. Startup logs include the loaded BepInEx and Harmony versions.
+- 移除战斗 Canvas Overlay 绘制路径及开关，战斗 HUD 统一使用 IMGUI。启动日志新增实际加载的 BepInEx 和 Harmony 版本。
+- Nine simulated conditions checked. The normal raid and locked-cursor cases reached the drawing calls. This verifies the code path only. The original cause remains unconfirmed.
+- 已模拟九种条件，正常战局和锁定光标时均能进入绘制调用。离线测试仅验证调用路径，尚未确认实际画面和原始根因。
+
+### How to test / 如何反馈
+Back up the old DLL outside BepInEx. Merge BepInEx, keep one ResonanceHUD.dll, choose Full, enter a raid, close F12 and wait 10 seconds. If the HUD is missing, share the redacted [Legacy] lines from BepInEx/LogOutput.log including Runtime, HUD state and First HUD draw completed if present.
+
+将旧 DLL 备份到 BepInEx 目录外，合并新版，只保留一份插件。选 Full 模式，进入正式战局，关闭 F12 等待 10 秒。若仍不显示，请提供脱敏后的 BepInEx/LogOutput.log 中带 [Legacy] 的记录，尤其是 Runtime、HUD state 和首次绘制记录（如有）。
+
 ## Resonance HUD 1.4.4
 
 **Choose one ZIP for your SPT version. Install only one copy of ResonanceHUD.dll.**  
@@ -402,3 +418,4 @@ Fika compatibility is unverified. Please share feedback and bug reports in the c
 Fika 联机兼容性待验证。欢迎在评论区提出建议或反馈问题。
 
 </details>
+

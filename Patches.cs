@@ -6,17 +6,53 @@ using EFT.Ballistics;
 using EFT.InventoryLogic;
 using EFT.UI;
 using HarmonyLib;
-using SPT.Reflection.Patching;
+
 using UnityEngine;
 
 namespace ResonanceHUD;
 
 static partial class Hud
 {
-    static readonly System.Collections.Generic.List<ModulePatch> activeHooks = new();
+    // One owner per hook, so changing feedback options cannot remove another mod's patch.
+    abstract class LegacyHook
+    {
+        protected abstract MethodBase GetTargetMethod();
+        Harmony owner;
+        MethodBase target;
+
+        public void Enable()
+        {
+            var type = GetType();
+            target = GetTargetMethod() ?? throw new MissingMethodException(type.Name);
+            const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly;
+            var before = type.GetMethod("Prefix", flags);
+            var after = type.GetMethod("Postfix", flags);
+            if (before == null && after == null) throw new MissingMethodException(type.Name, "Prefix/Postfix");
+            owner = new Harmony("resonance.standalone.hud.legacy." + type.Name);
+            try
+            {
+                owner.Patch(target, before == null ? null : new HarmonyMethod(before),
+                    after == null ? null : new HarmonyMethod(after));
+            }
+            catch
+            {
+                try { Disable(); } catch (Exception cleanup) { Plugin.Warn(cleanup); }
+                throw;
+            }
+        }
+
+        public void Disable()
+        {
+            if (owner == null) return;
+            owner.Unpatch(target, HarmonyPatchType.All, owner.Id);
+            owner = null;
+        }
+    }
+
+    static readonly System.Collections.Generic.List<LegacyHook> activeHooks = new();
 
     static void Install<T>()
-        where T : ModulePatch, new()
+        where T : LegacyHook, new()
     {
         try
         {
@@ -26,7 +62,7 @@ static partial class Hud
         }
         catch (Exception e)
         {
-            Debug.LogWarning("[Resonance HUD] " + typeof(T).Name + " " + e.Message);
+            Plugin.LegacyError("hook " + typeof(T).Name, e);
         }
     }
 
@@ -52,7 +88,7 @@ static partial class Hud
     static int feedbackMask = -1;
 
     static void SetHook<T>(bool needed)
-        where T : ModulePatch, new()
+        where T : LegacyHook, new()
     {
         for (int i = 0; i < activeHooks.Count; i++)
         {
@@ -112,12 +148,12 @@ static partial class Hud
 
     static Type managerType;
 
-    sealed class ManagerDraw : ModulePatch
+    sealed class ManagerDraw : LegacyHook
     {
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(managerType, "OnGUI", Type.EmptyTypes);
 
-        [PatchPrefix]
+        [HarmonyPrefix]
         static bool Prefix() => !Plugin.LiveEditor;
     }
 
@@ -215,7 +251,7 @@ static partial class Hud
         }
     }
 
-    sealed class LooseStart : ModulePatch
+    sealed class LooseStart : LegacyHook
     {
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(
@@ -224,11 +260,11 @@ static partial class Hud
                 new[] { typeof(AmmoPack), typeof(Comfort.Common.Callback) }
             );
 
-        [PatchPrefix]
+        [HarmonyPrefix]
         static void Prefix(Player.FirearmController __instance) => ReloadAction(__instance, true);
     }
 
-    sealed class MagazineStart : ModulePatch
+    sealed class MagazineStart : LegacyHook
     {
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(
@@ -237,11 +273,11 @@ static partial class Hud
                 new[] { typeof(Magazine), typeof(ItemAddress), typeof(Comfort.Common.Callback) }
             );
 
-        [PatchPrefix]
+        [HarmonyPrefix]
         static void Prefix(Player.FirearmController __instance) => ReloadAction(__instance, false);
     }
 
-    sealed class QuickMagazineStart : ModulePatch
+    sealed class QuickMagazineStart : LegacyHook
     {
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(
@@ -250,11 +286,11 @@ static partial class Hud
                 new[] { typeof(Magazine), typeof(Comfort.Common.Callback) }
             );
 
-        [PatchPrefix]
+        [HarmonyPrefix]
         static void Prefix(Player.FirearmController __instance) => ReloadAction(__instance, false);
     }
 
-    sealed class MagFeed : ModulePatch
+    sealed class MagFeed : LegacyHook
     {
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(
@@ -263,7 +299,7 @@ static partial class Hud
                 Type.EmptyTypes
             );
 
-        [PatchPostfix]
+        [HarmonyPostfix]
         static void Postfix(Player.FirearmController __instance)
         {
             if (!Plugin.MainThread)
@@ -298,12 +334,12 @@ static partial class Hud
         }
     }
 
-    sealed class ChamberShot : ModulePatch
+    sealed class ChamberShot : LegacyHook
     {
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(typeof(Player.FirearmController), "InitiateShot");
 
-        [PatchPrefix]
+        [HarmonyPrefix]
         static void Prefix(Player.FirearmController __instance, Ammo __1)
         {
             if (!Plugin.MainThread)
@@ -352,7 +388,7 @@ static partial class Hud
         }
     }
 
-    sealed class ChamberEject : ModulePatch
+    sealed class ChamberEject : LegacyHook
     {
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(
@@ -361,7 +397,7 @@ static partial class Hud
                 Type.EmptyTypes
             );
 
-        [PatchPostfix]
+        [HarmonyPostfix]
         static void Postfix(Player.FirearmController __instance)
         {
             if (!Plugin.MainThread)
@@ -382,7 +418,7 @@ static partial class Hud
         }
     }
 
-    sealed class ChamberFeed : ModulePatch
+    sealed class ChamberFeed : LegacyHook
     {
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(
@@ -391,7 +427,7 @@ static partial class Hud
                 Type.EmptyTypes
             );
 
-        [PatchPostfix]
+        [HarmonyPostfix]
         static void Postfix(Player.FirearmController __instance)
         {
             if (!Plugin.MainThread)
@@ -418,7 +454,7 @@ static partial class Hud
         }
     }
 
-    sealed class Trigger : ModulePatch
+    sealed class Trigger : LegacyHook
     {
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(
@@ -427,7 +463,7 @@ static partial class Hud
                 new[] { typeof(bool) }
             );
 
-        [PatchPrefix]
+        [HarmonyPrefix]
         static void Prefix(Player.FirearmController __instance, bool __0)
         {
             if (!Plugin.MainThread)
@@ -445,7 +481,7 @@ static partial class Hud
         }
     }
 
-    sealed class Zero : ModulePatch
+    sealed class Zero : LegacyHook
     {
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(
@@ -455,7 +491,7 @@ static partial class Hud
             );
 
         // Suppress the native notification only when our HUD replaces it. Fail open.
-        [PatchPrefix]
+        [HarmonyPrefix]
         static bool Prefix(GamePlayerOwner __instance, string __0)
         {
             if (!Plugin.MainThread)
@@ -474,7 +510,7 @@ static partial class Hud
         }
     }
 
-    sealed class FirePanel : ModulePatch
+    sealed class FirePanel : LegacyHook
     {
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(
@@ -484,7 +520,7 @@ static partial class Hud
             );
 
         // Suppress the native notification only when our HUD replaces it. Fail open.
-        [PatchPrefix]
+        [HarmonyPrefix]
         static bool Prefix()
         {
             if (!Plugin.MainThread)
@@ -503,7 +539,7 @@ static partial class Hud
         }
     }
 
-    sealed class Message : ModulePatch
+    sealed class Message : LegacyHook
     {
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(
@@ -513,7 +549,7 @@ static partial class Hud
             );
 
         // Suppress the native notification only when our HUD replaces it. Fail open.
-        [PatchPrefix]
+        [HarmonyPrefix]
         static bool Prefix(string __0)
         {
             if (!Plugin.MainThread)
@@ -532,13 +568,13 @@ static partial class Hud
         }
     }
 
-    sealed class Optic : ModulePatch
+    sealed class Optic : LegacyHook
     {
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(typeof(AnimatedTextPanel), "Show", new[] { typeof(string) });
 
         // Suppress the native notification only when our HUD replaces it. Fail open.
-        [PatchPrefix]
+        [HarmonyPrefix]
         static bool Prefix(AnimatedTextPanel __instance, string __0)
         {
             if (!Plugin.MainThread)
@@ -557,12 +593,12 @@ static partial class Hud
         }
     }
 
-    sealed class ArmorHook : ModulePatch
+    sealed class ArmorHook : LegacyHook
     {
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(typeof(ArmorComponent), "ApplyDamage");
 
-        [PatchPrefix]
+        [HarmonyPrefix]
         static void Prefix(ArmorComponent __instance, out bool __state)
         {
             __state = default;
@@ -580,7 +616,7 @@ static partial class Hud
             }
         }
 
-        [PatchPostfix]
+        [HarmonyPostfix]
         static void Postfix(ArmorComponent __instance, ref DamageInfo __0, bool __state)
         {
             if (!Plugin.MainThread)
@@ -598,12 +634,12 @@ static partial class Hud
         }
     }
 
-    sealed class KillHook : ModulePatch
+    sealed class KillHook : LegacyHook
     {
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(typeof(BaseStatisticsManager), "OnEnemyKill");
 
-        [PatchPrefix]
+        [HarmonyPrefix]
         static void Prefix(
             BaseStatisticsManager __instance,
             DamageInfo __0,
@@ -632,7 +668,7 @@ static partial class Hud
             }
         }
 
-        [PatchPostfix]
+        [HarmonyPostfix]
         static void Postfix(BaseStatisticsManager __instance, KillSample __state)
         {
             if (!Plugin.MainThread)
@@ -650,7 +686,7 @@ static partial class Hud
         }
     }
 
-    sealed class RemoteFire : ModulePatch
+    sealed class RemoteFire : LegacyHook
     {
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(
@@ -661,7 +697,7 @@ static partial class Hud
                 "HandleShotInfoPacket"
             );
 
-        [PatchPostfix]
+        [HarmonyPostfix]
         static void Postfix(Player.FirearmController __instance)
         {
             if (!Plugin.MainThread || friends.Count == 0)
@@ -694,12 +730,12 @@ static partial class Hud
         }
     }
 
-    sealed class TeamFire : ModulePatch
+    sealed class TeamFire : LegacyHook
     {
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(typeof(Player), "OnMakingShot");
 
-        [PatchPostfix]
+        [HarmonyPostfix]
         static void Postfix(Player __instance)
         {
             if (!Plugin.MainThread || friends.Count == 0)
@@ -717,7 +753,7 @@ static partial class Hud
         }
     }
 
-    sealed class BaseShot : ModulePatch
+    sealed class BaseShot : LegacyHook
     {
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(
@@ -733,7 +769,7 @@ static partial class Hud
                 }
             );
 
-        [PatchPostfix]
+        [HarmonyPostfix]
         static void Postfix(
             Player __instance,
             DamageInfo __0,
@@ -757,7 +793,7 @@ static partial class Hud
         }
     }
 
-    sealed class BaseDamage : ModulePatch
+    sealed class BaseDamage : LegacyHook
     {
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(
@@ -772,7 +808,7 @@ static partial class Hud
                 }
             );
 
-        [PatchPostfix]
+        [HarmonyPostfix]
         static void Postfix(Player __instance, DamageInfo __0, EBodyPart __1)
         {
             if (!Plugin.MainThread)
@@ -790,7 +826,7 @@ static partial class Hud
         }
     }
 
-    sealed class FikaShot : ModulePatch
+    sealed class FikaShot : LegacyHook
     {
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(
@@ -806,7 +842,7 @@ static partial class Hud
                 }
             );
 
-        [PatchPostfix]
+        [HarmonyPostfix]
         static void Postfix(
             Player __instance,
             DamageInfo __0,
@@ -830,7 +866,7 @@ static partial class Hud
         }
     }
 
-    sealed class FikaDamage : ModulePatch
+    sealed class FikaDamage : LegacyHook
     {
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(
@@ -845,7 +881,7 @@ static partial class Hud
                 }
             );
 
-        [PatchPostfix]
+        [HarmonyPostfix]
         static void Postfix(Player __instance, DamageInfo __0, EBodyPart __1)
         {
             if (!Plugin.MainThread)
@@ -864,7 +900,7 @@ static partial class Hud
     }
 
     // Fika supplies the fatal body part separately from the local shot callbacks.
-    sealed class ObservedDeathPart : ModulePatch
+    sealed class ObservedDeathPart : LegacyHook
     {
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(
@@ -872,7 +908,7 @@ static partial class Hud
                 "SetAggressorData"
             );
 
-        [PatchPostfix]
+        [HarmonyPostfix]
         static void Postfix(Player __instance, EBodyPart __1)
         {
             if (!Plugin.MainThread)
@@ -892,13 +928,13 @@ static partial class Hud
     static MethodInfo clientShotMethod;
 
     // Fika dispatches client shots directly, bypassing both ApplyShot overrides.
-    sealed class ObservedClientShot : ModulePatch
+    sealed class ObservedClientShot : LegacyHook
     {
         static bool logged;
 
         protected override MethodBase GetTargetMethod() => clientShotMethod;
 
-        [PatchPostfix]
+        [HarmonyPostfix]
         static void Postfix(
             Player __instance,
             DamageInfo __0,
@@ -927,7 +963,7 @@ static partial class Hud
         }
     }
 
-    sealed class ObservedShot : ModulePatch
+    sealed class ObservedShot : LegacyHook
     {
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(
@@ -943,7 +979,7 @@ static partial class Hud
                 }
             );
 
-        [PatchPostfix]
+        [HarmonyPostfix]
         static void Postfix(
             Player __instance,
             DamageInfo __0,
@@ -967,7 +1003,7 @@ static partial class Hud
         }
     }
 
-    sealed class ObservedDamage : ModulePatch
+    sealed class ObservedDamage : LegacyHook
     {
         protected override MethodBase GetTargetMethod() =>
             AccessTools.DeclaredMethod(
@@ -982,7 +1018,7 @@ static partial class Hud
                 }
             );
 
-        [PatchPostfix]
+        [HarmonyPostfix]
         static void Postfix(Player __instance, DamageInfo __0, EBodyPart __1)
         {
             if (!Plugin.MainThread)

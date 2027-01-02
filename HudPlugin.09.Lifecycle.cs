@@ -20,8 +20,21 @@ using static ResonanceHUD.Plugin;
 // Clear raid-specific references on world changes. Release shared textures on shutdown.
 static partial class Hud
 {
+    static bool legacyFrameLogged;
+    static string legacyStatus;
+    static float nextLegacyReport;
+    internal static bool MenuCursor => Cursor.visible && Cursor.lockState != CursorLockMode.Locked;
+    static void ReportStatus(string status)
+    {
+        if (legacyStatus == status || Time.realtimeSinceStartup < nextLegacyReport) return;
+        legacyStatus = status;
+        nextLegacyReport = Time.realtimeSinceStartup + 2;
+        Plugin.LegacyInfo("HUD state: " + status);
+    }
     static void ResetRaidState()
     {
+        legacyFrameLogged = false;
+        broken = drawFailed = false;
         ClearTarget();
         Array.Clear(ammoHistory, 0, ammoHistory.Length);
         previewRound.Set(null);
@@ -35,7 +48,6 @@ static partial class Hud
         {
             Feedback.RaidEnded();
         }
-        BattleUI.ReleaseOverlay();
         ClearEvents();
         candidates.Clear();
         visibleParts.Clear();
@@ -576,7 +588,7 @@ static partial class Hud
                 || !me
                 || !world
                 || world != Singleton<GameWorld>.Instance
-                || Cursor.visible && !rangeActive
+                || MenuCursor && !rangeActive
             )
             {
                 ResetRaidState();
@@ -647,6 +659,10 @@ static partial class Hud
                 || !player.HealthController.IsAlive
             )
             {
+                ReportStatus(!activeWorld ? "waiting for GameWorld" : !player ? "waiting for MainPlayer"
+                    : hideout && !shooting ? (!Plugin.rangeTest.Value ? "hideout range disabled" : "outside shooting range")
+                    : Plugin.mode.Value == HudMode.Vanilla ? "Vanilla mode"
+                    : "health unavailable or dead");
                 if (world || local != null)
                 {
                     ResetRaidState();
@@ -663,6 +679,7 @@ static partial class Hud
                 ResetRaidState();
                 world = activeWorld;
                 inRange = hideout;
+                Plugin.LegacyInfo("Entered " + (hideout ? "shooting range" : "raid") + " | active hooks=" + activeHooks.Count);
                 rangeAlpha = hideout ? 0 : 1;
                 if (!hideout)
                     Feedback.RaidStarted();
@@ -670,6 +687,10 @@ static partial class Hud
             rangeActive = shooting;
             me = player;
             local = player.ProfileId;
+            ReportStatus(local == null ? "missing profile ID" : !HasVisuals ? "no enabled panels"
+                : !player.gameObject.activeInHierarchy ? "player inactive"
+                : MenuCursor ? "cursor open" : rangeAlpha <= 0 ? "range faded"
+                : BattleUI.Live ? "drawing Canvas" : "drawing IMGUI");
             if (VitalsEnabled || Plugin.grenades.Value || Plugin.team.Value || Plugin.compass.Value)
                 ReadPlayerVitals(player);
             if (Plugin.weapon.Value || Plugin.grenades.Value)
@@ -700,7 +721,7 @@ static partial class Hud
             FreeOutline();
             if (!broken)
             {
-                Debug.LogWarning("[Resonance HUD] " + e);
+                Plugin.LegacyError("player state", e);
             }
             broken = true;
             next = now + 1;

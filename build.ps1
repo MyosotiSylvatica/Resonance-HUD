@@ -24,7 +24,7 @@ try {
     $folders = @(
         'bepinex.baselib/lib/netstandard2.0', 'escapefromtushonka.gamelibs/ref/netstandard2.0',
         'harmonyx/lib/netstandard2.0', 'netstandard.library.ref/ref/netstandard2.1',
-        'sptushonka.modules/lib/netstandard2.1', 'unityengine.modules/lib/netstandard2.0'
+        'unityengine.modules/lib/netstandard2.0'
     )
     [string[]] $libraries = foreach ($folder in $folders) {
         (Get-ChildItem -LiteralPath (Join-Path $Root $folder) -Filter '*.dll' -File).FullName
