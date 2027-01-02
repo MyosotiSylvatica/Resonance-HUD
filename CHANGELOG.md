@@ -1,4 +1,4 @@
-## Resonance HUD 1.5.0.2 · SPT 5.0.x only / 仅限 SPT 5.0.x
+## Resonance HUD 1.5.1 · SPT 5.0.x only / 仅限 SPT 5.0.x
 
 ### Special weapons / 特殊武器
 - Melee weapons show the item silhouette and name. RSP-30 flares show the signal color or holiday variant and a single-use label. The SP-81 shows the chambered round separately from the total compatible spare rounds. Disposable launchers show ready or empty status. These layouts hide unrelated firearm controls.

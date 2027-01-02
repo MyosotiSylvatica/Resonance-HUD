@@ -1,4 +1,4 @@
-# Resonance HUD 1.5.0.2 — build and verify
+# Resonance HUD 1.5.1 — build and verify
 
 Use the source archive or commit associated with the release you are checking. Keep the
 original file contents and the seven compressed image resources intact. The build runs
